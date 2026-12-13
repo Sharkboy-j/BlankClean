@@ -149,7 +149,27 @@ const { pathToFileURL } = require('node:url')
       await p.goto(pathToFileURL('ui/index.html').href)
       await p.waitForFunction(() => !demo && online && !mapBusy && data.mapStamp === 121)
       await click('#station')
-      assert.equal(await p.locator('#dockReadings dd').count(), 5)
+      const readings = p.locator('#dockReadings dd')
+      const ru = locale === 'ru-RU'
+      const ok = ru ? 'Норма' : 'OK'
+      const missing = ru ? 'Не установлен' : 'Missing'
+      const unknown = ru ? 'Нет данных' : 'No data'
+      assert.deepEqual((await p.locator('#dockReadings dt').allTextContents()).slice(0, 2),
+        ru ? ['Бак чистой воды', 'Бак грязной воды'] : ['Clean water tank', 'Wastewater tank'])
+      assert.deepEqual(await readings.allTextContents(), [ok, ok, ok, ok])
+      const tanks = async (cleanTank, drainTank, expected, warnings) => {
+        await p.evaluate(async ([clean, drain]) => {
+          Object.assign(x90, { cleanTank: clean, drainTank: drain, baseWater: 0 })
+          await poll()
+        }, [cleanTank, drainTank])
+        assert.deepEqual(await readings.allTextContents(), [...expected, ok, ok])
+        assert.equal(await p.locator('#dockReadings dd.warning').count(), warnings)
+      }
+      await tanks(3, 1, [ru ? 'Мало воды' : 'Low water', missing], 2)
+      await tanks(2, 2, ru ? ['Требуется обслуживание', 'Проверьте бак'] : ['Service required', 'Check tank'], 2)
+      await tanks(1, 0, [missing, ok], 1)
+      await tanks(null, 99, [unknown, unknown], 0)
+      await tanks(0, 0, [ok, ok], 0)
       assert.equal(await p.locator('[data-dock=checkWater]').count(), 0)
       await shot('station')
       assert(await p.locator('#stationPanel').evaluate((d) => d.scrollHeight <= d.clientHeight + 1))

@@ -67,13 +67,13 @@
   ]
   const labels = {
     ...Object.fromEntries(groups.flatMap(([, rows]) => rows.map(([key, title]) => [key, title]))),
-    cleanTank: t('Чистая вода', 'Clean water'),
-    drainTank: t('Грязная вода', 'Dirty water'),
+    cleanTank: t('Бак чистой воды', 'Clean water tank'),
+    drainTank: t('Бак грязной воды', 'Wastewater tank'),
     dustBag: t('Мешок для пыли', 'Dust bag'),
     washTray: t('Поддон', 'Wash tray'),
     stationError: t('Ошибка базы', 'Dock error'),
     deviceMessage: t('Сообщение робота', 'Robot message'),
-    baseWater: t('Вода на станции', 'Dock water level'),
+    baseWater: t('Данные станции о воде', 'Dock water reading'),
     plumbed: t('Подключение к водопроводу', 'Water hookup'),
     waterCheck: t('Проверка подачи воды', 'Water supply check'),
     totalSeconds: t('Всего секунд уборки', 'Total cleaning seconds'),
@@ -120,25 +120,30 @@
     refill: t('Долив воды в робот', 'Refilling the robot tank'),
     other: tr('Работа станции'),
   }
+  const ok = t('Норма', 'OK'), missing = t('Не установлен', 'Missing')
+  const tankStates = {
+    cleanTank: [ok, missing, t('Требуется обслуживание', 'Service required'), t('Мало воды', 'Low water')],
+    drainTank: [ok, missing, t('Проверьте бак', 'Check tank')],
+  }
   function readings() {
-    const ok = t('Норма', 'OK'), missing = t('Не установлен', 'Missing')
     const values = {
-      cleanTank: [ok, missing, t('Недоступен', 'Unavailable'), t('Мало воды', 'Low water')],
-      drainTank: [ok, missing, t('Проверьте бак', 'Check tank')],
+      ...tankStates,
       dustBag: [ok, missing],
       washTray: [ok, missing],
-      baseWater: typeof data.baseWater === 'number' && data.baseWater <= 100 ? data.baseWater + '%' : null,
       stationError: data.stationError ? deermaAlerts.fault(data.stationError) : null,
       deviceMessage: deermaAlerts.notice(data.deviceMessage),
     }
     const rows = []
     for (const [key, states] of Object.entries(values)) {
+      const reported = online && wasRead(key)
       const reading = Array.isArray(states) ? states[data[key]] : states
-      if (reading == null || !wasRead(key)) continue
+      const tank = Object.hasOwn(tankStates, key)
+      if (tank === false && (reported === false || reading == null)) continue
       const title = document.createElement('dt'), status = document.createElement('dd')
       title.textContent = labels[key]
-      status.textContent = reading
-      if (key === 'stationError' || (Array.isArray(states) && data[key] !== 0)) status.className = 'warning'
+      const available = reported && (tank === false || Number.isInteger(data[key])) && reading != null
+      status.textContent = available ? reading : tr('Нет данных')
+      if (key === 'stationError' || (available && Array.isArray(states) && data[key] !== 0)) status.className = 'warning'
       rows.push(title, status)
     }
     deermaService.plumbing(rows, element)
@@ -644,7 +649,7 @@
     layers: deermaLayers, quickScenes: true,
     refreshService: () => $('#robotService .serviceStatus')?.dispatchEvent(new Event('refresh')),
     groups, labels, jobs, tools, service, obstacleName, zoneLimit: 5, alerts: deermaAlerts,
-    values: { job: { 12: jobs.carpetClean }, carpet: { 3: t('Только проход', 'Pass through only') } },
+    values: { ...tankStates, job: { 12: jobs.carpetClean }, carpet: { 3: t('Только проход', 'Pass through only') } },
     dock: { commands: station, tasks, stop, readings, show: showDock, can: canDock, monitor: 'checkWater' },
     demo: { cleanTank: 0, drainTank: 0, dustBag: 0, washTray: 0, plumbed: false },
   }
