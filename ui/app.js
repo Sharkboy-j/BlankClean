@@ -127,7 +127,7 @@ function mapView() {
   } else if (mapSrc) {
     const img = new Image()
     img.src = mapSrc
-    img.alt = offline.active ? tr('План с Mac') : tr('Карта из Xiaomi Home')
+    img.alt = offline.active ? tr('План с Mac') : mapLabel('Карта из Xiaomi Home')
     plane.replaceChildren(img)
   } else plane.replaceChildren()
   $('#empty').hidden = !!(demo || mapSrc)
@@ -305,7 +305,7 @@ $$('[data-scope]').forEach(
   (b) =>
     (b.onclick = () => {
       if (b.dataset.scope === 'some' && !data.rooms?.length) {
-        toast(tr('Робот пока не передал список комнат. Сохраните карту в Xiaomi Home.'))
+        toast(mapLabel('Робот пока не передал список комнат. Сохраните карту в Xiaomi Home.'))
         return
       }
       some = b.dataset.scope === 'some'
@@ -433,8 +433,9 @@ async function poll(manual = false) {
   polling = true
   lanUI.paint()
   try {
-    const fresh = await command(manual && data.provider === 'dreamehome' ? 'refresh' : 'poll')
+    const fresh = normalizeRooms(await command(manual && data.provider === 'dreamehome' ? 'refresh' : 'poll'))
     if (demo || epoch !== version || busy || armed || authBusy) return
+    if (fresh.provider === 'dreamehome' && fresh.floor !== data.floor) selected = []
     const changed = JSON.stringify(fresh.rooms) !== JSON.stringify(data.rooms)
     data = fresh
     window.brain?.sample(fresh)
@@ -453,10 +454,15 @@ async function poll(manual = false) {
       else toast(message)
       if (fresh.cloud) refreshMap()
     }
-    if (fresh.saveFailed) toast(tr('Адрес изменился. Не удалось обновить запись в Связке ключей.'))
+    if (fresh.saveFailed)
+      toast(
+        fresh.provider === 'dreamehome'
+          ? tr('Подключено. Сохранить вход в Связке ключей не удалось.')
+          : tr('Адрес изменился. Не удалось обновить запись в Связке ключей.'),
+      )
     if (changed) {
       selected = selected.filter((id) => data.rooms.some((r) => r.id === id))
-      if (!data.rooms.length) some = false
+      if (!data.rooms.length && data.provider !== 'dreamehome') some = false
       mapView()
     }
     if (manual && !back) response(tr('Получены свежие данные.'))
@@ -589,16 +595,39 @@ function mapMessage(msg) {
   $('#loadMap').textContent = data.cloud ? tr('Обновить карту') : tr('Настроить подключение')
   $('#loadMap').disabled = mapBusy
 }
+function normalizeRooms(d) {
+  if (d.provider === 'dreamehome')
+    for (const r of d.rooms || []) if (!r.name) r.name = tr('Комната') + ' ' + r.id
+  return d
+}
+function mapLabel(text) {
+  return data.provider === 'dreamehome' ? tr(text).replace('Xiaomi Home', 'Dreamehome') : tr(text)
+}
 async function refreshMap(manual = false) {
   if (window.privacyUI?.blocked || demo || !profile().map || !data.cloud || mapBusy) return
   mapBusy = true
   const epoch = version
   clearTimeout(loadTimer)
-  mapMessage(tr('Загружаю карту из Xiaomi Home…'))
+  mapMessage(mapLabel('Загружаю карту из Xiaomi Home…'))
   let msg = ''
   try {
-    const { png, scene } = await invoke('fetch_map', { unit: data.unit })
+    const { png, scene, rooms, floor } = await invoke('fetch_map', { unit: data.unit })
     if (demo || version !== epoch) return
+    if (data.provider === 'dreamehome' && Array.isArray(rooms)) {
+      if (floor !== data.floor) selected = []
+      data.floor = floor
+      data.rooms = rooms
+      normalizeRooms(data)
+      selected = selected.filter((id) => rooms.some((r) => r.id === id))
+      if (!rooms.length && some)
+        toast(
+          phrase(
+            'Нет комнат на карте. Выберите всю квартиру или обновите карту.',
+            'No rooms on the map. Choose All or refresh the map.',
+          ),
+        )
+      update()
+    }
     mapSrc = 'data:image/png;base64,' + png
     offline.live(scene)
     atlas.load(scene)
@@ -647,7 +676,6 @@ function changeTab(next) {
   $('#local').hidden = tab !== 'local'
   $('#qr').hidden = tab !== 'qr'
   $('#dreame').hidden = tab !== 'dreame'
-  $('#saveline').hidden = tab === 'dreame'
   if (tab === 'nearby' && panel.open && !$('#pairing').hidden) lanUI.search()
 }
 function openPanel(add = false) {
@@ -802,6 +830,7 @@ function restore() {
     current === 'engineering'
   )
     return retryLater()
+  if (privacyUI.blocked && fleet.preferred()?.slot?.startsWith('dh')) return
   pair('saved', 0, '', true, fleet.preferred()?.slot)
 }
 async function pair(method, index = 0, ip = '', automatic = false, slot = null) {
@@ -819,16 +848,12 @@ async function pair(method, index = 0, ip = '', automatic = false, slot = null) 
       index,
       ip: ip.trim(),
       token: method === 'local' ? $('#token').value.trim() : '',
-      save: method !== 'dreame' && $('#save').checked,
+      save: $('#save').checked,
       slot,
     })
     await lanUI.restoreMap(result, method)
     lanUI.resetRetry()
-    fleet.remember(
-      result,
-      method,
-      method === 'saved' || (method !== 'dreame' && $('#save').checked && !result.saveFailed),
-    )
+    fleet.remember(result, method, method === 'saved' || ($('#save').checked && !result.saveFailed))
     savedLogin =
       !!fleet.bots.get(result.unit)?.slot ||
       (!result.unit && (method === 'saved' || ($('#save').checked && !result.saveFailed)))
@@ -842,7 +867,7 @@ async function pair(method, index = 0, ip = '', automatic = false, slot = null) 
     clearTimeout(loadTimer)
     selected = []
     some = false
-    if (!['switch', 'dreame'].includes(method)) setAuto(savedLogin)
+    if (method !== 'switch') setAuto(savedLogin && (method !== 'dreame' || $('#save').checked))
     window.brain?.sample(result)
     online = true
     const keepEngine = current === 'engineering' && profile().kind !== 'dreamehome'
@@ -878,6 +903,7 @@ async function pair(method, index = 0, ip = '', automatic = false, slot = null) 
       if (demo && autoEnabled() && fleet.preferred()) retryLater()
     } else if (!String(err).startsWith('Нет сохранённого')) {
       if (!retries) toast(String(err), 5500)
+      if (slot?.startsWith('dh') && !String(err).includes('Нет ответа от Dreamehome')) return
       if (!String(err).includes('Связке ключей') && !String(err).includes('вручную')) retryLater()
     }
   } finally {
@@ -896,7 +922,7 @@ $('#forget').onclick = async () => {
     await invoke('forget', { slot: fleet.bots.get(data.unit)?.slot || null })
     fleet.offline(true)
     $('#forget').hidden = true
-    if (data.provider !== 'dreamehome') setAuto(false)
+    setAuto(false)
     savedLogin = false
     $('#autoLogin').checked = false
     $('#autoLogin').disabled = true
@@ -917,7 +943,7 @@ async function disconnectRobot(closedByPrivacy = false) {
     if (!closedByPrivacy) await command('disconnect')
     fleet.offline()
     lanUI.resetRetry()
-    if (data.provider !== 'dreamehome') setAuto(false)
+    setAuto(false)
     savedLogin = false
     clearTimeout(loadTimer)
     version++

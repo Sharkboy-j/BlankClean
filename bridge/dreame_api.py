@@ -88,6 +88,7 @@ class Cloud:
         self.session = secrets.token_hex(16)
         self.tag = S[71] + digest(account + "c")[:8] + S[72] + digest(account + "w")[:8]
         self.auth = {}
+        self.renewed = None
         self.counter = secrets.randbelow(100)
         self.client = None
         self.subscribed = False
@@ -110,6 +111,10 @@ class Cloud:
     def post(self, path, headers, body):
         result = self.http.post(self.base + path, headers=headers, data=body,
                                 allow_redirects=False, timeout=(5, 10), verify=certifi.where())
+        # Renew before the next request if the server invalidates an access token
+        # early. Never repeat an unacknowledged cleaning command.
+        if result.status_code == 401:
+            self.expires = 0
         if result.status_code in (400, 401, 403):
             raise Failure(EXPIRED if self.auth else LOGIN)
         if result.status_code != 200:
@@ -128,10 +133,30 @@ class Cloud:
         result = self.post(S[12], self.headers("application/x-www-form-urlencoded"), form)
         if not result.get(S[13]) or not result.get("uid"):
             raise Failure(EXPIRED if self.auth else LOGIN)
+        if self.auth.get(S[14]) and not result.get(S[14]):
+            result[S[14]] = self.auth[S[14]]
         self.auth = result
+        if self.renewed:
+            self.renewed()
         self.expires = time.monotonic() + max(30, int(result[S[15]]) - 90)
         if self.client:
             self.client.username_pw_set(str(result["uid"]), result[S[13]])
+
+    def session_record(self):
+        token = self.auth.get(S[14])
+        if isinstance(token, str) and 0 < len(token) <= 8192:
+            return {"region": self.region, "tag": self.tag, "refresh": token}
+
+    @classmethod
+    def resume(cls, http, record):
+        api = cls(http, record.get("region"), "resume")
+        tag, token = record.get("tag", ""), record.get("refresh", "")
+        if (not re.fullmatch(re.escape(S[71]) + "[a-fA-F0-9]{8}" + re.escape(S[72]) + "[a-fA-F0-9]{8}", tag)
+                or not isinstance(token, str) or not 0 < len(token) <= 8192):
+            raise Failure(EXPIRED)
+        api.tag = tag
+        api.auth = {S[14]: token}
+        return api
 
     def call(self, path, params=None):
         if time.monotonic() >= self.expires:

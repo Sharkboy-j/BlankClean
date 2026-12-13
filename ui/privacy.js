@@ -43,6 +43,7 @@ window.privacyUI = (() => {
       'privacyLink',
       demo ? tr('Демо') : online ? (dh ? 'Dreamehome' : phrase('Локально', 'Local')) : tr('Нет связи'),
     )
+    $('#privacyMap').previousElementSibling.textContent = mapLabel('Карта из Xiaomi Home')
     put('privacyMap', blocked ? phrase('Запрещено', 'Blocked') : onOff(!demo && data.cloud))
     put(
       'privacyPlan',
@@ -96,7 +97,11 @@ window.privacyUI = (() => {
         mapBusy = false
         cancelQR()
         try {
-          for (const k of Object.keys(localStorage)) if (k.startsWith('bc6.map.')) localStorage.removeItem(k)
+          for (const k of Object.keys(localStorage))
+            if (k.startsWith('bc6.map.')) {
+              if (k.startsWith('bc6.map.dh')) localStorage.setItem(k, 'off')
+              else localStorage.removeItem(k)
+            }
         } catch {}
         if (data.provider === 'dreamehome') await disconnectRobot(true)
         if (!demo) {

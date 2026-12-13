@@ -139,7 +139,8 @@ const lanUI = (() => {
     const dh = data.provider === 'dreamehome'
     if (dh && online) $('#badge').textContent = 'Dreamehome'
     if (!panel.open || $('#paired').hidden) return
-    $('#autoLogin').parentElement.hidden = dh
+    $('#autoLogin').parentElement.hidden = false
+    $('#mapSwitch span').textContent = mapLabel('Карта из Xiaomi Home')
     const indicator = $('#paired .radioIcon')
     const symbol = dh ? 'cloud' : 'wifi'
     if (indicator.dataset.symbol !== symbol) {
@@ -151,15 +152,20 @@ const lanUI = (() => {
       $('#pairedInfo').textContent = data.model + ' · ' + (data.mqtt ? 'MQTT' : 'HTTPS')
       $('#paired .lanStatus').classList.toggle('scanning', polling)
       $('#refresh').disabled = authBusy || polling
-      $('#loginInfo').textContent = phrase(
-        'Вход действует до смены робота или выхода из приложения.',
-        'Signed in until you switch robots or quit the app.',
-      )
-      $('#mapSwitch').hidden = true
-      $('#cloudInfo').textContent = phrase(
-        'Команды передаются через облако Dreame. Карты пока недоступны.',
-        'Commands go through the Dreame cloud. Maps are not available yet.',
-      )
+      $('#loginInfo').textContent = savedLogin
+        ? phrase(
+            'Токен хранится в системном хранилище. Пароль не сохранён.',
+            'Your session token is in the system keychain. Your password is not saved.',
+          )
+        : phrase('Сеанс действует до закрытия приложения.', 'Signed in until you quit the app.')
+      $('#mapSwitch').hidden = !!window.privacyUI?.blocked || !data.hasCloud
+      $('#mapAccess').checked = !!data.cloud
+      $('#cloudInfo').textContent = data.cloud
+        ? phrase(
+            'Выбирайте комнаты на карте. Для управления нужен интернет.',
+            'Choose rooms on the map. Controls require an internet connection.',
+          )
+        : phrase('Карты отключены. Команды идут через Dreamehome.', 'Maps are off. Commands use Dreamehome.')
       return
     }
     $('#connectionState').textContent = online
@@ -193,12 +199,14 @@ const lanUI = (() => {
     }
     let enabled = false
     try {
-      enabled = localStorage.getItem(pref(d.unit)) === 'on'
+      const saved = localStorage.getItem(pref(d.unit))
+      enabled = saved === 'on' || (d.provider === 'dreamehome' && saved === null)
     } catch {}
     if (!enabled || d.cloud) return
     try {
       await invoke('map_access', { unit: d.unit, enabled })
       d.cloud = true
+      if (d.provider === 'dreamehome') saveMap(d)
     } catch {
       d.cloud = false
     }
@@ -206,6 +214,16 @@ const lanUI = (() => {
   function localMap() {
     if (!profile().map) return
     $('#loadMap').hidden = !!window.privacyUI?.blocked
+    if (data.provider === 'dreamehome') {
+      mapMessage(
+        phrase(
+          'Включите карту Dreamehome в настройках подключения, чтобы выбирать комнаты.',
+          'Enable the Dreamehome map in connection settings to select rooms.',
+        ),
+      )
+      $('#loadMap').textContent = phrase('Настроить Dreamehome', 'Configure Dreamehome')
+      return
+    }
     mapMessage(
       (data.rooms?.length && supports('rooms') ? tr('Комнаты доступны по Wi-Fi. ') : '') +
         (window.privacyUI?.blocked
@@ -227,6 +245,11 @@ const lanUI = (() => {
       mapBusy = false
       if (enabled) refreshMap(true)
       else {
+        if (data.provider === 'dreamehome') {
+          data.rooms = []
+          selected = []
+          some = false
+        }
         offline.reset()
         mapSrc = ''
         atlas.reset()
@@ -234,7 +257,13 @@ const lanUI = (() => {
         localMap()
         offline.restore()
       }
-      response(enabled ? tr('Загрузка карты включена.') : tr('Осталось только локальное подключение.'))
+      response(
+        enabled
+          ? tr('Загрузка карты включена.')
+          : data.provider === 'dreamehome'
+            ? phrase('Загрузка карты отключена.', 'Map updates disabled.')
+            : tr('Осталось только локальное подключение.'),
+      )
     } catch (e) {
       response(e)
     } finally {

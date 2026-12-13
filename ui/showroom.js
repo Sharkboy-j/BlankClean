@@ -22,7 +22,8 @@ const showroom = (() => {
     const p = models[model],
       tower = !!p.actions.dust,
       brand = model.split('.')[0],
-      graphite = ['dreame', 'roborock', 'roidmi'].includes(brand),
+      l50 = p.kind === 'dreamehome',
+      graphite = !l50 && ['dreame', 'roborock', 'roidmi'].includes(brand),
       body = graphite ? 0x32353c : 0xe0e4ea,
       top = graphite ? 0x424650 : 0xf3f5f7,
       accent = brand === 'roborock' ? 0xc12d22 : brand === 'dreame' ? 0xb99864 : 0xaeb8c7
@@ -42,7 +43,39 @@ const showroom = (() => {
       const a = make(new T.RingGeometry(r - w, r, 128), c, 0, y, 0, true)
       a.rotation.x = -Math.PI / 2
     }
-    if (tower) {
+    if (l50) {
+      // Recessed wash bay, raised access ramp and champagne-coloured front fascia.
+      box(4.66, 4.18, 3.28, 0.39, top, 0, 3.79, -2.63)
+      box(4.66, 0.13, 5.94, 0.064, body, 0, 0.05, -1.32)
+      box(4.33, 0.042, 3.64, 0.02, 0x92979e, 0, 0.131, -1.29)
+      box(4.51, 1.65, 1.81, 0.18, body, 0, 0.95, -3.27)
+      box(4.29, 1.64, 0.16, 0.08, 0x393e43, 0, 0.93, -2.31)
+      for (const x of [-2.197, 2.197]) box(0.26, 2.09, 2.88, 0.13, body, x, 1.1, -2.72)
+      box(4.64, 1.67, 3.37, 0.28, 0xd1b995, 0, 2.4, -2.6)
+      box(4.61, 0.055, 3.19, 0.027, 0xc3b9ab, 0, 5.8, -2.63)
+      box(4.65, 0.18, 3.26, 0.09, top, 0, 5.9, -2.63)
+      box(0.53, 0.038, 0.018, 0.009, 0x96ddfc, 0, 3.43, -0.981)
+      const mark = (text, y, w, color, z) => {
+        const c = document.createElement('canvas')
+        c.width = 512
+        c.height = 88
+        const ctx = c.getContext('2d')
+        ctx.font = '600 64px system-ui'
+        ctx.fillStyle = color
+        ctx.textAlign = 'center'
+        ctx.fillText(text, 256, 66, 508)
+        const texture = new T.CanvasTexture(c)
+        texture.colorSpace = T.SRGBColorSpace
+        const label = new T.Mesh(
+          new T.PlaneGeometry(w, (w * 88) / 512),
+          new T.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }),
+        )
+        label.position.set(0, y, z)
+        group.add(label)
+      }
+      mark('dreame', 4.69, 1.88, '#9b7955', -0.978)
+      mark('D E S I G N E D   B Y   D R E A M E', 2.33, 1.39, '#786348', -0.905)
+    } else if (tower) {
       box(3.96, 3.54, 1.96, 0.28, body, 0, 1.82, -2.16)
       box(3.96, 0.15, 4.2, 0.075, body, 0, 0.03, -1.15)
       box(3.7, 1.12, 0.32, 0.14, 0x191f28, 0, 0.72, -1.27)
@@ -75,8 +108,22 @@ const showroom = (() => {
     cyl(1.953, 0.04, top, 0.938)
     rim(1.86, 0.96, 0.012, 0x888f97)
     box(3.36, 0.006, 0.012, 0.002, 0x858d97, 0, 0.96, -0.748)
-    box(0.96, 0.232, 0.088, 0.044, 0x121720, 0, 0.735, 1.987)
-    box(0.25, 0.077, 0.022, 0.011, 0x30374c, 0, 0.73, 2.036)
+    if (l50) {
+      box(1.43, 0.34, 0.19, 0.085, 0x15181e, 0, 0.66, 1.936)
+      for (const x of [-0.48, 0, 0.48]) {
+        const lens = make(
+          new T.CylinderGeometry(x ? 0.087 : 0.11, x ? 0.087 : 0.11, 0.028, 32),
+          0x474e59,
+          x,
+          0.665,
+          2.034,
+          true,
+        )
+        lens.rotation.x = Math.PI / 2
+        make(new T.SphereGeometry(0.064, 16, 12), 0x132030, x, 0.666, 2.043, true)
+      }
+    } else box(0.96, 0.232, 0.088, 0.044, 0x121720, 0, 0.735, 1.987)
+    if (!l50) box(0.25, 0.077, 0.022, 0.011, 0x30374c, 0, 0.73, 2.036)
     box(0.45, 0.113, 0.054, 0.027, 0x20252d, -1.964, 0.7, 0).rotation.y = Math.PI / 2
     const offset = model.includes('ov71') ? -0.31 : -0.49
     cyl(0.535, 0.068, accent, 1, 0, offset, true)
@@ -103,17 +150,17 @@ const showroom = (() => {
     el.append(canvas)
     renderer.setPixelRatio(Math.min(2, devicePixelRatio))
     canvas.setAttribute('aria-label', tr('Условная 3D-модель. Тяните для поворота.'))
-    let angle = tower ? -0.49 : -0.67,
+    let angle = l50 ? -0.39 : tower ? -0.49 : -0.67,
       start = null
     const draw = () => {
       const w = el.clientWidth,
         h = el.clientHeight
       if (!w || !h) return
-      const height = Math.max(tower ? 7.2 : 3.55, ((tower ? 7.95 : 5.15) * h) / w),
+      const height = Math.max(l50 ? 8.68 : tower ? 7.2 : 3.55, ((tower ? 7.95 : 5.15) * h) / w),
         width = (height * w) / h
       Object.assign(camera, { left: -width / 2, right: width / 2, top: height / 2, bottom: -height / 2 })
       camera.position.set(0, tower ? 6 : 8, 12)
-      camera.lookAt(0, tower ? 1.38 : 0.57, 0)
+      camera.lookAt(0, l50 ? 2.89 : tower ? 1.38 : 0.57, 0)
       camera.updateProjectionMatrix()
       group.rotation.y = angle
       group.position.set(tower ? Math.sin(angle) * 1.04 : 0, 0, tower ? Math.cos(angle) * 1.04 : 0)
@@ -141,6 +188,7 @@ const showroom = (() => {
         obs.disconnect()
         group.traverse((m) => {
           m.geometry?.dispose()
+          m.material?.map?.dispose()
           m.material?.dispose()
         })
         renderer.dispose()

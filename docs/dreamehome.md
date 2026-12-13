@@ -1,30 +1,37 @@
-# BlankClean 1.1.5 · Dreamehome beta
+# BlankClean 1.2 · Dreamehome beta
 
-BlankClean 1.1.5 adds an independent connection for robots configured in the Dreamehome app. It has been tested with synthetic devices and responses. Live sign-in, MQTT and robot commands still need confirmation on an L50s Pro Ultra. Standard TLS clients are used, so some regional endpoints may be incompatible.
+[Русский](#русский)
 
-## Try it
+The [eight profiles](../bridge/dreame_models.json) cover the L50s Pro Ultra family, including the Complete variant. A user [confirmed basic controls in 1.1.5](https://github.com/tbhworld/BlankClean/issues/2). The new features in this development build have been tested with simulated cloud responses. Firmware and account regions may behave differently.
 
-1. Open **Connect → Dreamehome**. If the tab is missing, check **Settings → Privacy → Local only**. This mode prevents all Dreamehome traffic.
-2. Select the region used for the Dreamehome account. Enter the account login and password. QR sign-in and third-party single sign-on are unavailable here.
-3. Choose a robot from the list. The first request reads the robot's status. No cleaning command is sent by pairing. Compare the battery, state, time and area with the official app. Models without a matching profile are disabled.
-4. Open **Connection**. MQTT indicates a broker subscription. HTTPS indicates periodic polling. The refresh button requests current readings directly from the cloud.
-5. If it is safe to run the robot, try Start, Pause, Resume, Stop and Return to base. If a command times out, check the official app before trying it again. BlankClean does not automatically retry commands.
-6. Disconnect, choose a different robot, enable **Local only** or quit to end the session. Restarting requires a new sign-in.
+## Connect and resume
 
-The password is used to sign in directly to Dreame. Session tokens stay in the local helper process. No BlankClean cloud service is used. Devices are selected by list index. The app can store local activity under a pseudonymous robot identifier. Compatibility checks should only include the model code, region, OS, app version, connection mode and which steps succeeded. Keep account details, device identifiers, passwords, tokens and raw network responses private.
+1. Open **Connect → Dreamehome**, select the account region, sign in and choose your robot. The robot must already be linked to Dreamehome. If the tab is missing, check **Settings → Privacy → Local only**.
+2. Keep the save option checked to store a refresh token in macOS Keychain, Windows Credential Manager or Linux Secret Service. BlankClean sends the sign-in request to Dreame. It does not save the password or send the token to the WebView. With saving off, the new session lasts until you quit, disconnect or switch robots.
+3. Restart BlankClean and check that the same robot reconnects. A temporary outage does not delete the saved connection. A revoked or expired refresh token or an inaccessible credential store can require signing in again.
+4. **Connection** lets you disable automatic sign-in or remove the saved connection. Removing the saved record leaves the current session open. Disconnect to end it immediately. **Local only** ends the active cloud session and blocks reconnection.
 
-## Scope
+## Check the robot
 
-The eight [model identifiers](../bridge/dreame_models.json) cover seven L50s Pro Ultra variants and the L50s Pro Ultra Complete. [Device reference](https://dv.tasshack.com/guide/more/supported-devices) · [Protocol reference](https://github.com/Tasshack/dreame-vacuum/tree/fec086caf064f2681e8bcc7be20a0d0ef54f444d) · [Upstream MIT notice](../licenses/dreame-vacuum.txt) · [Eclipse Paho notice](../licenses/paho-mqtt.txt).
+- Compare status and battery with Dreamehome. Pairing never starts cleaning. MQTT indicates a subscription and HTTPS indicates periodic polling.
+- **Map → Rooms** shows rooms reported by the active floor. Check names and outlines before selecting one or more rooms. BlankClean reads a fresh frame or the current saved floor, then rechecks the floor ID and room list before sending a room command. A missing or ambiguous map will not trigger whole-home cleaning. Whole-home controls remain available separately. A reference image cannot supply room IDs.
+- The **Map from Dreamehome** switch controls map requests. Turning it off disables room selection. Control and status still require the Dreame cloud. Saving local copies and recording routes are separate choices.
+- Check **Cleaning** for suction, water level and mode. Settings appear when the device returns the corresponding values. The **Dock** dialog asks for confirmation before dust collection, mop washing, pausing or resuming washing, and starting or stopping drying. Availability depends on robot state.
+- **Insights → Health** shows reported counters for brushes, filter, mop pads and detergent, including remaining hours where available. The 3D illustration is approximate.
 
-Maps, room selection, docking station actions, manual driving, local diagnostics and automatic cleaning on departure are unavailable for this provider. The existing Xiaomi Home and local miIO connections remain separate.
+Check state in the official app before repeating a command that timed out. Manual driving, zone coordinates, departure automation and local diagnostics are outside this integration. To report an issue, share the model code, region, OS, app version and failing step. Keep passwords, tokens, device IDs, signed links, maps and raw responses private.
+
+[Device reference](https://dv.tasshack.com/guide/more/supported-devices) · [Protocol and map formats](https://github.com/Tasshack/dreame-vacuum/tree/fec086caf064f2681e8bcc7be20a0d0ef54f444d) · [MIT notice](../licenses/dreame-vacuum.txt) · [Eclipse Paho notice](../licenses/paho-mqtt.txt)
 
 ## Русский
 
-В BlankClean 1.1.5 откройте **Подключить → Dreamehome**. Укажите регион, логин и пароль от Dreamehome, затем выберите робота. В режиме **Только локальная сеть** вкладка скрыта. Для подключения не нужны IP и токен miIO.
+В версии 1.2 доступны [восемь профилей](../bridge/dreame_models.json) для Dreame L50s Pro Ultra и Complete. Владелец робота [подтвердил базовые команды в 1.1.5](https://github.com/tbhworld/BlankClean/issues/2). Новые функции проверены на симуляторе. Работа с конкретным регионом и прошивкой требует проверки на роботе.
 
-Сначала сравните состояние, заряд, время и площадь с приложением Dreamehome. Подключение само по себе уборку не запускает. В окне **Подключение** видно, получает ли программа данные через MQTT или опрашивает облако по HTTPS. Кнопка обновления запрашивает свежие показания.
+1. В меню **Подключить → Dreamehome** укажите регион, логин и пароль от Dreamehome. Выберите уже привязанного робота. В режиме **Только локальная сеть** вкладка скрыта.
+2. Оставьте галочку сохранения подключения. Запрос на вход отправляется в Dreame. Программа сохраняет токен продления сеанса в системном хранилище. Пароль на диск не записывается. После перезапуска должен подключиться тот же робот. Если Dreame отзовёт токен, срок его действия закончится или хранилище окажется недоступным, может потребоваться повторный вход.
+3. В **Подключении** можно отключить автовход или удалить сохранённую запись. Для завершения текущего сеанса нажмите **Отключить и вернуться в демо**. Режим **Только локальная сеть** завершает облачный сеанс и блокирует повторное подключение.
+4. Откройте **Карта → Комнаты**. Сравните план с официальным приложением, затем выберите одну или несколько комнат. Перед запуском BlankClean повторно проверит этаж и список комнат. При расхождении команда не уйдёт. Если карта недоступна, можно отдельно запустить уборку всей квартиры. Выключатель **Карта из Dreamehome** останавливает запросы карт и отключает выбор комнат. Командам и показаниям по-прежнему нужен интернет.
+5. Проверьте режим уборки, мощность и подачу воды. Настройки появляются по ответам робота. В разделе **Станция** доступны выгрузка пыли, промывка салфеток с паузой и продолжением, запуск и остановка сушки. Команды требуют подтверждения.
+6. В **Аналитике → Здоровье** отображаются доступные счётчики щёток, фильтра, салфеток и моющего средства. Часы остатка выводятся, если их сообщает робот. 3D-модель схематическая.
 
-Доступны старт, пауза, продолжение, остановка и возврат на базу. Если подтверждение команды не пришло, сначала проверьте состояние в Dreamehome. Карты, комнаты и команды станции пока недоступны.
-
-Команды идут через облако Dreame. Пароль не сохраняется. Отключение, смена робота, переход в локальный режим и выход из программы завершают сеанс. История активности может остаться на компьютере. Работа с реальным устройством и аккаунтом ещё не подтверждена. Для обратной связи достаточно модели, региона, версии ОС и результата каждого шага. Пароли, идентификаторы устройств и токены присылать не нужно.
+Если подтверждения команды нет, проверьте состояние в Dreamehome перед повтором. Пульт, зоны по координатам, уборка при уходе и локальная диагностика для Dreamehome не реализованы. Для обратной связи укажите код модели, регион, ОС, версию программы и на каком шаге возникла ошибка. Не публикуйте пароли, токены, идентификаторы робота, ссылки на облачные файлы, карты или полные ответы сервера.

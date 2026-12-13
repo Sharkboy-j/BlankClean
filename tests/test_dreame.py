@@ -1,22 +1,33 @@
 """Offline transcript tests. Neither DNS nor a real robot is required."""
+
+import base64
 import hashlib
 import io
 import json
 import ssl
 import unittest
+import zlib
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import dreame
-from dreame_api import Cloud, Failure, LOGIN, OFFLINE, S
+import dreame_map
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from dreame_api import EXPIRED, LOGIN, OFFLINE, Cloud, Failure, S
 
 MODEL = "dreame.vacuum.r502ka"
 DID = "dev42"
 INFO = {"did": DID, "model": MODEL, "masterUid": "owner", "bindDomain": "node.eu.iot.dreame.tech:8883"}
-AUTH = {"uid": "user", S[13]: "access", S[14]: "renew", S[15]: 3600,
-        "region": "eu", "country": "FR", "lang": "fr"}
-ROWS = [{"siid": s, "piid": p, "value": v, "code": 0}
-        for (s, p), v in zip(dreame.FIELDS, [12, 0, 62, 3, 5])]
+AUTH = {
+    "uid": "user",
+    S[13]: "access",
+    S[14]: "renew",
+    S[15]: 3600,
+    "region": "eu",
+    "country": "FR",
+    "lang": "fr",
+}
+ROWS = [{"siid": s, "piid": p, "value": v, "code": 0} for (s, p), v in zip(dreame.FIELDS, [12, 0, 62, 3, 5])]
 
 
 def ok(data):
@@ -39,8 +50,10 @@ class Protocol(unittest.TestCase):
 
     def transcript(self, *extra):
         records = [dict(INFO, customName="Hall"), dict(INFO, model="dreame.vacuum.r5039x")]
-        self.http.post.side_effect = [response(data) for data in (
-            AUTH, ok({"page": {"records": records}}), ok(INFO), ok({"result": ROWS}), *extra)]
+        self.http.post.side_effect = [
+            response(data)
+            for data in (AUTH, ok({"page": {"records": records}}), ok(INFO), ok({"result": ROWS}), *extra)
+        ]
         self.api.login("test@example.invalid", "synthetic-password")
         choices = self.robot.discover()
         self.assertNotIn(DID, json.dumps(choices))
@@ -64,10 +77,15 @@ class Protocol(unittest.TestCase):
         self.client.on_connect(self.client, None, None, code, None)
         self.client.on_subscribe(self.client, None, 1, [code], None)
         topic = self.client.subscribe.call_args.args[0][0][0]
+
         def message(topic, did):
             event = {"method": "properties_changed", "did": did, "params": [dict(ROWS[0], value=3)]}
-            self.client.on_message(None, None, SimpleNamespace(topic=topic, retain=False,
-                                   payload=json.dumps({"data": event}).encode()))
+            self.client.on_message(
+                None,
+                None,
+                SimpleNamespace(topic=topic, retain=False, payload=json.dumps({"data": event}).encode()),
+            )
+
         poll = {"op": "poll", "unit": d["unit"]}
         message(topic + "other", DID)
         message(topic, "other")
@@ -87,8 +105,13 @@ class Protocol(unittest.TestCase):
 
     def test_reject_stale_unknown_or_failed_commands_without_replay(self):
         d = self.transcript(ok({"result": {"code": -1}}))
-        for op, unit in (("home", "wrong"), ("locate", d["unit"]), ("select", d["unit"]),
-                         ("home", d["unit"]), ("start", d["unit"])):
+        for op, unit in (
+            ("home", "wrong"),
+            ("locate", d["unit"]),
+            ("select", d["unit"]),
+            ("home", d["unit"]),
+            ("start", d["unit"]),
+        ):
             with self.assertRaises(Failure):
                 self.robot.request({"op": op, "unit": unit})
         self.assertEqual(self.http.post.call_count, 5)
@@ -105,18 +128,40 @@ class Protocol(unittest.TestCase):
         dreame.serve(req, self.http, io.StringIO(), lambda **r: results.append(r))
         self.http.post.assert_not_called()
         self.http.post.side_effect = ValueError("private account data")
-        dreame.serve(dict(req, account="fake", region="eu"), self.http, io.StringIO(), lambda **r: results.append(r))
+        dreame.serve(
+            dict(req, account="fake", region="eu"), self.http, io.StringIO(), lambda **r: results.append(r)
+        )
         self.assertEqual(results, [{"error": LOGIN}, {"error": OFFLINE}])
 
     def test_refresh_and_foreign_host(self):
-        self.http.post.side_effect = [response(AUTH), response(AUTH),
-                                      response(ok(dict(INFO, bindDomain="outside.invalid:1234")))]
+        self.http.post.side_effect = [
+            response(AUTH),
+            response(AUTH),
+            response(ok(dict(INFO, bindDomain="outside.invalid:1234"))),
+        ]
         self.api.login("fake", "pass")
         self.api.expires = 0
         with self.assertRaises(Failure):
             self.api.select(DID, MODEL)
         self.assertEqual(self.http.post.call_args_list[1].kwargs["data"], S[77] + "renew")
         self.client.connect_async.assert_not_called()
+
+    def test_access_token_rejected_renew_before_poll_without_replaying(self):
+        d = self.transcript()
+        self.http.post.side_effect = [
+            SimpleNamespace(status_code=401),
+            response({**AUTH, S[14]: "replacement"}),
+            response(ok({"result": ROWS})),
+        ]
+        with self.assertRaises(Failure):
+            self.robot.request({"unit": d["unit"], "op": "start"})
+        self.assertEqual(self.http.post.call_count, 5)
+        self.robot.request({"unit": d["unit"], "op": "poll"})
+        self.assertEqual(self.http.post.call_count, 7)
+        self.assertEqual(self.api.session_record()["refresh"], "replacement")
+        self.assertEqual(
+            json.loads(self.http.post.call_args.kwargs["data"])["data"]["method"], "get_properties"
+        )
 
     def test_pipe_from_sign_in_to_all_commands_and_disconnect(self):
         unit = "dh" + hashlib.sha256(f"eu:{DID}".encode()).hexdigest()[:16]
@@ -142,12 +187,199 @@ class Protocol(unittest.TestCase):
         self.client.disconnect.assert_called_once()
         self.http.close.assert_called_once()
 
+    def test_remember_rotate_rediscover_and_reject_wrong_unit(self):
+        def simulate(req, sequence, commands=()):
+            self.http.post.side_effect = [response(data) for data in sequence]
+            results = []
+            dreame.serve(
+                req,
+                self.http,
+                io.StringIO("".join(json.dumps(c) + "\n" for c in commands)),
+                lambda **r: results.append(r),
+            )
+            return results
+
+        other = dict(INFO, did="another")
+        tail = [ok(INFO), ok({"result": ROWS})]
+        results = simulate(
+            {"account": "example", "password": "synthetic", "region": "eu"},
+            [AUTH, ok({"page": {"records": [other, INFO]}}), *tail],
+            [{"op": "select", "index": 1, "save": True}],
+        )
+        self.assertNotIn("_renew", results[0])
+        unit = results[1]["unit"]
+        saved = results[1]["_renew"]
+        self.assertEqual(set(saved), {"region", "tag", "refresh"})
+        self.assertNotIn("example", str(saved))
+        rotated = {**AUTH, S[14]: "new-token"}
+        req = {"unit": unit, "resume": dict(saved, model=MODEL)}
+        after = simulate(req.copy(), [rotated, ok({"page": {"records": [INFO, other]}}), *tail])
+        self.assertEqual(after[0]["_renew"]["refresh"], "new-token")
+        self.assertEqual(after[1]["unit"], unit)
+        self.assertNotIn("_renew", after[1])
+        self.assertEqual(self.http.post.call_args_list[-4].kwargs["data"], S[77] + "renew")
+        after = simulate(req.copy(), [rotated, ok({"page": {"records": [other]}})])
+        self.assertEqual(after[-1], {"error": dreame.UNSUPPORTED})
+        self.assertEqual(simulate(req.copy(), [{}])[-1], {"error": EXPIRED})
+
     def test_invalid_or_missing_readings(self):
         self.assertEqual(dreame.readings([dict(ROWS[0], code=4), dict(ROWS[2], value=123), None]), {})
         self.assertEqual(dreame.readings([dict(ROWS[1], value=15)]), {"faults": [15]})
         self.api.send = Mock(return_value=[ROWS[0]])
         with self.assertRaises(Failure):
             self.robot.poll()
+
+
+def frame(pixels, meta=None, key="", floor=34, kind=73):
+    header = dreame_map.HEADER.pack(floor, 1, kind, 200, 150, 0, 100, 100, 0, 50, 20, 18, 0, 0)
+    body = zlib.compress(header + pixels + json.dumps(meta or {}).encode())
+    if key:
+        aes = algorithms.AES(hashlib.sha256(key.encode()).hexdigest()[:32].encode())
+        cipher = Cipher(aes, modes.CBC(dreame_map.IV)).encryptor()
+        body = cipher.update(body + bytes(-len(body) % 16)) + cipher.finalize()
+    return base64.urlsafe_b64encode(body).decode() + ("," + key if key else "")
+
+
+def current(text, piid=1):
+    return {"code": 0, "out": [{"piid": piid, "value": text}]}
+
+
+class L50s(unittest.TestCase):
+    def setUp(self):
+        self.api = Mock(did=DID, model=MODEL, region="eu", subscribed=True)
+        self.robot = dreame.Robot(self.api)
+        self.robot.unit = "selected"
+        self.robot.last = 0
+        self.robot.values = {"fan": 3, "water": 2, "mode": 3, "status": 9, "dock": 0}
+        self.saved = frame(bytes([2] * 180 + [7] * 180), {"seg_inf": {"2": {"name": "U3R1ZGlv"}}}, "map-key")
+        self.live = frame(bytes([1] * 360), {"ris": 2, "tr": "M100,100L50,25", "rism": self.saved})
+
+    def request(self, op, **extra):
+        return self.robot.request({"unit": "selected", "op": op, **extra})
+
+    def test_map_to_segment_command(self):
+        self.api.send.side_effect = [current(self.live), current(self.live), {"code": 0}]
+        result = self.request("map")
+        self.assertEqual(result["rooms"], [{"id": 2, "name": "Studio"}, {"id": 7, "name": ""}])
+        self.assertEqual(result["floor"], 34)
+        self.assertEqual(len(result["scene"]["path"]), 2)
+        self.assertEqual({b[4] for b in result["scene"]["blocks"]}, {2, 7})
+        self.assertTrue(result["png"].startswith("iVBOR"))
+        self.assertNotIn("map-key", json.dumps(result))
+        for ids in ([0], [1], [True], [7, 7], ["2"], [2, 17]):
+            with self.assertRaises(Failure):
+                self.request("start", rooms=ids)
+        self.request("start", rooms=[7, 2])
+        action = self.api.send.call_args.args[1]
+        self.assertEqual((action["siid"], action["aiid"]), (4, 1))
+        self.assertEqual(action["in"][0], {"piid": 1, "value": 18})
+        self.assertEqual(
+            json.loads(action["in"][1]["value"]), {"selects": [[7, 1, 2, 2, 1], [2, 1, 2, 2, 1]]}
+        )
+        self.assertEqual(self.api.send.call_count, 3)
+
+    def test_changed_floor_stops_room_command(self):
+        self.api.send.side_effect = [current(self.live), current(frame(bytes([7] * 360), floor=8))]
+        self.request("map")
+        with self.assertRaisesRegex(Failure, "изменились"):
+            self.request("start", rooms=[7])
+        self.assertEqual(self.api.send.call_count, 2)
+
+    def test_saved_map_fallback_and_invalid_frames(self):
+        floors = [{"id": 2, "map": frame(bytes([3] * 360))}, {"id": 3, "map": self.saved}]
+        self.api.send.side_effect = [
+            None,
+            [{"siid": 6, "piid": 8, "value": json.dumps({"mapstr": floors, "curr_id": 3})}],
+        ]
+        self.assertEqual(len(self.request("map")["rooms"]), 2)
+        self.api.send.side_effect = [None, [{"siid": 6, "piid": 8, "value": {"mapstr": floors}}]]
+        with self.assertRaises(Failure):
+            self.request("map")
+        for text in (frame(b""), frame(bytes(360)), frame(bytes([7] * 360), kind=80)):
+            with self.assertRaises(Failure):
+                dreame_map.decode(text)
+        for img, meta in [(bytes([7 << 2] * 360), {"fsm": 1}), (bytes([135] * 360), {"saveMapId": 1})]:
+            self.assertEqual(dreame_map.decode(frame(img, meta))[1], [{"id": 7, "name": ""}])
+
+    def test_signed_map_download(self):
+        self.api.send.return_value = current("file,map-key", 3)
+        self.api.call.return_value = "https://maps.dreame.tech/test"
+        self.api.http.get.return_value = MagicMock()
+        response = self.api.http.get.return_value.__enter__.return_value
+        response.status_code = 200
+        response.raw.read.return_value = self.saved.split(",")[0].encode()
+        self.assertEqual(self.request("map")["rooms"][0]["id"], 2)
+        self.assertFalse(self.api.http.get.call_args.kwargs["allow_redirects"])
+        for url in (
+            "http://maps.dreame.tech/test",
+            "https://127.0.0.1/map",
+            "https://dreame.tech.example.org/",
+        ):
+            self.api.call.return_value = url
+            with self.assertRaises(Failure):
+                dreame_map.fetch_object(self.api, "file")
+        self.assertEqual(self.api.http.get.call_count, 1)
+
+    def test_map_reference_published_separately(self):
+        self.api.send.return_value = {"code": 0, "out": []}
+        self.api.call.return_value = [{"value": ["name,key"]}]
+        with patch("dreame_map.fetch_object", return_value=self.saved) as download:
+            result = self.request("map")
+        self.assertEqual(result["floor"], 34)
+        download.assert_called_once_with(self.api, "name,key")
+
+    def test_settings_and_consumables(self):
+        extended = [
+            {"siid": s, "piid": p, "value": v}
+            for (s, p), v in zip(dreame.FIELDS, [6, 0, 66, 2, 9, 0, 0x020302, 16, 0, 0, 85, 54, 33, 23, 56])
+        ]
+        self.api.send.side_effect = [
+            extended,
+            [{"siid": 9, "piid": 1, "value": 140}],
+            [{"siid": 4, "piid": 23, "value": 0x030800}],
+            [{"code": 0}],
+            [{"code": 0}],
+            [{"code": 0}],
+        ]
+        result = self.request("refresh")
+        self.assertNotIn("packed", result)
+        self.assertEqual(
+            [result[k] for k in ("fan", "mode", "water", "brush", "brushHours", "mop", "detergent")],
+            [1, 1, 2, 85, 140, 23, 56],
+        )
+        for op, value, raw in (("mode", 4, 0x030803), ("fan", 3, 2), ("water", 3, 27)):
+            self.request(op, value=value)
+            method, batch = self.api.send.call_args.args
+            self.assertEqual(method, "set_properties")
+            siid, piid = dreame.WRITES[op]
+            self.assertEqual(batch, [{"siid": siid, "piid": piid, "value": raw, "did": DID}])
+        for op, v in (("fan", 0), ("mode", 5), ("water", 4), ("mode", True)):
+            with self.assertRaises(Failure):
+                self.request(op, value=v)
+        self.assertEqual(self.api.send.call_count, 6)
+
+    def test_dock_commands_and_guards(self):
+        self.api.send.return_value = {"code": 0}
+        for op, dock, expected in (
+            ("wash", 0, "2,1"),
+            ("pauseWash", 1, "1,0"),
+            ("resumeWash", 4, "1,1"),
+            ("dry", 0, "3,1"),
+            ("stopDry", 2, "3,0"),
+            ("dust", 0, None),
+        ):
+            self.robot.last = 0
+            self.robot.values["dock"] = dock
+            self.request(op)
+            payload = self.api.send.call_args.args[1]
+            self.assertEqual((payload["siid"], payload["aiid"]), (4, 4) if expected else (15, 1))
+            self.assertEqual(payload["in"], [{"piid": 10, "value": expected}] if expected else [])
+        self.robot.last = 0
+        self.robot.values["status"] = 4
+        for op in ["dust", *dreame.DOCK]:
+            with self.assertRaises(Failure):
+                self.request(op)
+        self.assertEqual(self.api.send.call_count, 6)
 
 
 if __name__ == "__main__":

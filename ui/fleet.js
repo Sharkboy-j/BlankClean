@@ -2,9 +2,44 @@ for (const [id, name] of Object.entries(dreameModels)) {
   models[id] = {
     name,
     kind: 'dreamehome',
-    actions: { start: [2, 1], pause: [2, 2], resume: [2, 1], stop: [4, 2], home: [3, 1] },
-    read: { status: [2, 1], battery: [3, 1], area: [4, 3], time: [4, 2], faults: [2, 2] },
-    writes: {},
+    actions: {
+      start: [2, 1],
+      pause: [2, 2],
+      resume: [2, 1],
+      stop: [4, 2],
+      home: [3, 1],
+      rooms: [4, 1],
+      dust: [15, 1],
+      wash: [4, 4],
+      dry: [4, 4],
+      stopDry: [4, 4],
+      pauseWash: [4, 4],
+      resumeWash: [4, 4],
+    },
+    read: {
+      status: [2, 1],
+      battery: [3, 1],
+      area: [4, 3],
+      time: [4, 2],
+      faults: [2, 2],
+      mode: [4, 23],
+      fan: [4, 4],
+      water: [28, 1],
+      brush: [9, 2],
+      brushHours: [9, 1],
+      side: [10, 2],
+      sideHours: [10, 1],
+      filter: [11, 1],
+      filterHours: [11, 2],
+      mop: [18, 1],
+      mopHours: [18, 2],
+      detergent: [20, 1],
+      detergentHours: [20, 2],
+      dock: [4, 25],
+      dustState: [15, 5],
+    },
+    writes: { mode: [1, 2, 3, 4], fan: [1, 2, 3, 4], water: [1, 2, 3] },
+    map: 'dreamehome',
   }
 }
 const protocolName = (p) =>
@@ -24,6 +59,8 @@ const dockNames = {
   wash: tr('Промыть салфетки'),
   dry: tr('Начать сушку'),
   stopWash: tr('Остановить промывку'),
+  pauseWash: tr('Приостановить промывку'),
+  resumeWash: tr('Продолжить промывку'),
   stopDry: tr('Остановить сушку'),
 }
 const fleet = (() => {
@@ -48,13 +85,20 @@ const fleet = (() => {
       .filter((b) => b.slot)
       .map(({ unit, slot, model, auto }) => ({ unit, slot, model, auto }))
     try {
-      localStorage.setItem(storage, JSON.stringify({ robots, active }))
+      localStorage.setItem(
+        storage,
+        JSON.stringify({ robots, active: robots.some((r) => r.unit === active) ? active : '' }),
+      )
     } catch {}
   }
   function remember(d, method, saved) {
     if (!d.unit) return
-    // A Dreamehome session ends when the selected account or robot changes.
-    for (const [key, bot] of bots) if (models[bot.model]?.kind === 'dreamehome') bots.delete(key)
+    // Only the active Dreamehome worker stays alive. Retain the saved device references.
+    for (const [key, bot] of bots)
+      if (models[bot.model]?.kind === 'dreamehome') {
+        if (!bot.slot) bots.delete(key)
+        else Object.assign(bot, { live: false, online: false })
+      }
     const old = bots.get(d.unit)
     const slot =
       method === 'switch'
@@ -101,10 +145,12 @@ const fleet = (() => {
     try {
       for (const b of Array.from(bots.values())) {
         if (demo && !b.live && b.unit === preferred()?.unit) continue
+        if (models[b.model]?.kind === 'dreamehome') continue
         if (b.unit === data.unit || (!b.live && (!b.auto || !b.slot))) continue
         try {
           const d = await invoke('background', { unit: b.unit, slot: b.live ? null : b.slot })
           if (demo && !b.live && b.unit === preferred()?.unit) continue
+          if (models[b.model]?.kind === 'dreamehome') continue
           if (b.unit === data.unit || d?.unit !== b.unit) continue
           Object.assign(b, { status: d.status, battery: d.battery, online: true, live: true })
         } catch {
@@ -313,7 +359,7 @@ const fleet = (() => {
     for (const el of [byId('quickMap'), $('[data-page=map]'), byId('target')]) el.hidden = !hasMap
     $('[data-page=engineering]').hidden = p.kind === 'dreamehome'
     $('[data-page=remote]').hidden = !supports('drive')
-    byId('scope').hidden = !supports('rooms') || !data.rooms?.length
+    byId('scope').hidden = !supports('rooms') || (!data.rooms?.length && !some)
     byId('zone').hidden = !supports('zone')
     byId('locate').hidden = !supports('locate')
     byId('station').hidden = !Object.keys(dockNames).some(supports)
@@ -349,14 +395,33 @@ const fleet = (() => {
   function station() {
     const panel = byId('stationPanel')
     if (!panel.open) panel.showModal()
+    const dreame = profile().kind === 'dreamehome'
+    const stateLabel =
+      dreame &&
+      {
+        1: phrase('Промывка', 'Washing'),
+        2: phrase('Сушка', 'Drying'),
+        4: phrase('Промывка приостановлена', 'Washing paused'),
+      }[data.dock]
     byId('dockNote').textContent =
       profile().name +
       ' · ' +
-      (online ? states[data.status] || tr('Неизвестный режим') : tr('Нет связи')) +
+      (online ? stateLabel || states[data.status] || tr('Неизвестный режим') : tr('Нет связи')) +
       tr(' · Для запуска робот должен быть на базе.')
     byId('dockControls').replaceChildren(
       ...Object.entries(dockNames)
-        .filter(([key]) => supports(key))
+        .filter(
+          ([key]) =>
+            supports(key) &&
+            (!dreame ||
+              (key === 'stopDry'
+                ? data.dock === 2
+                : key === 'pauseWash'
+                  ? data.dock === 1
+                  : key === 'resumeWash'
+                    ? data.dock === 4
+                    : true)),
+        )
         .map(([key, title]) => {
           const b = document.createElement('button')
           b.textContent = title
@@ -366,7 +431,10 @@ const fleet = (() => {
             !busy &&
             !awaiting &&
             !authBusy &&
-            (key.startsWith('stop') ? [2, 9, 12, 14, 20] : [2, 9]).includes(data.status)
+            (dreame
+              ? ['stopDry', 'pauseWash', 'resumeWash'].includes(key) ||
+                (!data.dock && data.dustState !== 1 && [2, 9].includes(data.status))
+              : (key.startsWith('stop') ? [2, 9, 12, 14, 20] : [2, 9]).includes(data.status))
           b.disabled = !valid()
           b.onclick = async () => {
             const epoch = version

@@ -44,6 +44,8 @@ struct Login {
     child: privacy::Worker,
     rx: mpsc::Receiver<Result<Value>>,
     found: Option<Value>,
+    persist: bool,
+    maps: bool,
 }
 impl Drop for Login {
     fn drop(&mut self) {
@@ -116,6 +118,8 @@ fn qr_begin(region: String, state: tauri::State<State>) -> Result<()> {
         child,
         rx,
         found: None,
+        persist: false,
+        maps: false,
     });
     Ok(())
 }
@@ -149,6 +153,7 @@ fn cancel(state: tauri::State<State>) -> Result<()> {
 fn account(slot: Option<&str>) -> Result<String> {
     match slot {
         None | Some("legacy") => Ok(ACCOUNT.into()),
+        Some(s) if dreame::valid_unit(s) => Ok(format!("BlankClean Dreamehome {s}")),
         Some(s) if s.len() == 8 && s.bytes().all(|b| b.is_ascii_hexdigit()) => {
             Ok(format!("BlankClean {s}"))
         }
@@ -157,10 +162,21 @@ fn account(slot: Option<&str>) -> Result<String> {
 }
 #[tauri::command]
 fn forget(state: tauri::State<State>, slot: Option<String>) -> Result<()> {
-    let name = account(slot.as_deref())?;
+    forget_slot(&state, slot.as_deref())
+}
+fn forget_slot(state: &State, slot: Option<&str>) -> Result<()> {
+    let name = account(slot)?;
     let mut current = lock(&state.robot)?;
     keychain::delete_generic_password(SERVICE, &name)
         .map_err(|_| "Нет сохранённого подключения или доступ запрещён.")?;
+    if let Some(active) = lock(&state.dreame)?.as_mut()
+        && active
+            .found
+            .as_ref()
+            .is_some_and(|v| v["unit"].as_str() == slot)
+    {
+        active.persist = false;
+    }
     if let Some(robot) = current.as_mut()
         && robot.saved_account.as_deref() == Some(&name)
     {
@@ -244,6 +260,9 @@ async fn map_access(app: tauri::AppHandle, unit: String, enabled: bool) -> Resul
     task(move || {
         let state = app.state::<State>();
         let mut guard = lock(&state.robot)?;
+        if guard.is_none() && dreame::valid_unit(&unit) {
+            return dreame::map_access(&state, &unit, enabled);
+        }
         let robot = guard.as_mut().ok_or(EXPIRED)?;
         require_unit(robot, &unit)?;
         if enabled {
@@ -288,7 +307,15 @@ fn pair_inner(
         return Err("Сначала выйдите из пульта.".into());
     }
     if method == "dreame" {
-        return dreame::select(state, &mut current, index);
+        return dreame::select(state, &mut current, index, save);
+    }
+    if method == "saved"
+        && let Some(unit) = slot.as_deref().filter(|s| dreame::valid_unit(s))
+    {
+        return dreame::restore(state, &mut current, unit);
+    }
+    if slot.as_deref().is_some_and(dreame::valid_unit) {
+        return Err(EXPIRED.into());
     }
     let selected = slot.as_deref();
     let account_name = account(selected)?;
@@ -435,6 +462,9 @@ async fn background(app: tauri::AppHandle, unit: String, slot: Option<String>) -
             let data = r.refresh(&state.finder)?;
             return Ok(summary(&data));
         }
+        if slot.as_deref().is_some_and(dreame::valid_unit) {
+            return Err(EXPIRED.into());
+        }
         let name = account(Some(slot.as_deref().ok_or(EXPIRED)?))?;
         let bytes = keychain::get_generic_password(SERVICE, &name).map_err(|_| EXPIRED)?;
         let mut saved = decode_saved(&bytes)?;
@@ -517,6 +547,9 @@ async fn fetch_map(app: tauri::AppHandle, unit: String) -> Result<Value> {
         let state = app.state::<State>();
         let (mut req, did, object) = {
             let guard = lock(&state.robot)?;
+            if guard.is_none() && dreame::valid_unit(&unit) {
+                return dreame::device(&state, &unit, "map", 0, &[]);
+            }
             let r = guard.as_ref().ok_or(EXPIRED)?;
             require_unit(r, &unit)?;
             if !r.map_enabled {

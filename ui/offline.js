@@ -117,15 +117,17 @@ const offline = (() => {
         : tr('Можно сохранить один план для этого робота. Он откроется автоматически при подключении.')
     $('#planNote').textContent =
       (currentMap
-        ? tr('Чтобы видеть копию без облака, выключите «Карта из Xiaomi Home» в настройках подключения. ')
+        ? mapLabel(
+            'Чтобы видеть копию без облака, выключите «Карта из Xiaomi Home» в настройках подключения. ',
+          )
         : tr('Подойдёт скриншот карты в PNG, JPEG или WebP до 10 МБ. ')) +
       tr('План хранится на этом Mac. Он не обновляется, выделение зон отключено.')
     $('#planCloud').hidden = !!window.privacyUI?.blocked || !visible || !!currentMap
     $('#planCloud').textContent = data.cloud
-      ? tr('Обновить из Xiaomi Home')
+      ? mapLabel('Обновить из Xiaomi Home')
       : data.hasCloud
-        ? tr('Настроить Xiaomi Home')
-        : tr('Войти в Xiaomi Home')
+        ? mapLabel('Настроить Xiaomi Home')
+        : mapLabel('Войти в Xiaomi Home')
     $('#removePlan').hidden = !saved
     $('#pickPlan').hidden = !!currentMap
     $('#savePlan').hidden = !currentMap
@@ -145,7 +147,7 @@ const offline = (() => {
           plan ? tr('Заменить копию?') : tr('Удалить копию с Mac?'),
           tr('План этого робота в BlankClean будет ') +
             (plan ? tr('заменён.') : tr('удалён.')) +
-            tr(' Исходный файл и карта в Xiaomi Home сохранятся.') +
+            mapLabel(' Исходный файл и карта в Xiaomi Home сохранятся.') +
             (!plan
               ? phrase(
                   ' Привязанные метки и мебель этого плана будут удалены.',

@@ -33,7 +33,17 @@ const { pathToFileURL } = require('node:url')
           faults: [],
           rooms: [],
           cloud: false,
-          hasCloud: false,
+          hasCloud: true,
+          fan: 2,
+          water: 2,
+          mode: 3,
+          dock: 0,
+          brush: 81,
+          brushHours: 220,
+          side: 57,
+          filter: 36,
+          mop: 43,
+          detergent: 79,
         }
         window.activityCalls = []
         window.__TAURI__ = {
@@ -58,15 +68,85 @@ const { pathToFileURL } = require('node:url')
                   ],
                 }
               if (op === 'pair') {
-                if (a.method === 'saved') throw 'Нет сохранённого подключения.'
-                if (a.method !== 'dreame' || a.index !== 0 || a.save || a.token || a.ip)
+                if (a.method === 'saved') {
+                  if (a.slot !== robot.unit || local) throw 'Нет сохранённого подключения.'
+                  window.restored = true
+                  return { ...robot, slot: robot.unit }
+                }
+                if (a.method !== 'dreame' || a.index !== 0 || !a.save || a.token || a.ip)
                   throw 'Incorrect provider'
-                return { ...robot }
+                return { ...robot, slot: robot.unit }
+              }
+              if (op === 'map_access') {
+                robot.cloud = a.enabled
+                if (!a.enabled) robot.rooms = []
+                return
+              }
+              if (op === 'fetch_map') {
+                if (local || a.unit !== robot.unit || !robot.cloud) throw Error('map not permitted')
+                robot.rooms = [
+                  { id: 2, name: 'Studio' },
+                  { id: 7, name: '' },
+                ]
+                robot.floor = 12
+                const scene = {
+                  width: 170,
+                  height: 125,
+                  bounds: [0, 0, 8500, 6250],
+                  mm: 50,
+                  blocks: [
+                    [5, 5, 160, 2, -1],
+                    [5, 7, 2, 111, -1],
+                    [163, 7, 2, 111, -1],
+                    [5, 118, 160, 2, -1],
+                    [99, 7, 2, 53, -1],
+                    [99, 80, 2, 38, -1],
+                    [7, 7, 92, 111, 2],
+                    [101, 7, 62, 111, 7],
+                    [99, 60, 2, 20, 2],
+                  ],
+                  bot: [25, 60, 0],
+                  dock: [10, 60, 0],
+                  walls: [],
+                  path: [
+                    [10, 60, 0],
+                    [25, 60, 0],
+                  ],
+                  zones: [],
+                  restricted: [],
+                  dry: [],
+                }
+                const c = document.createElement('canvas')
+                c.width = 680
+                c.height = 500
+                const ctx = c.getContext('2d')
+                for (const [x, y, w, h, r] of scene.blocks) {
+                  ctx.fillStyle = r === 2 ? '#385d72' : r === 7 ? '#596787' : '#bcc6ce'
+                  ctx.fillRect(x * 4, y * 4, w * 4, h * 4)
+                }
+                return { rooms: robot.rooms, floor: robot.floor, scene, png: c.toDataURL().split(',')[1] }
+              }
+              if (op === 'forget') {
+                window.forgot = a.slot
+                return
               }
               if (op === 'device') {
                 if (a.unit !== robot.unit || local) throw Error('wrong unit')
                 window.activityCalls.push(a.op)
                 if (a.op === 'poll' || a.op === 'refresh') return { ...robot }
+                if (a.op === 'start') window.targetRooms = a.rooms
+                if (['mode', 'fan', 'water'].includes(a.op)) {
+                  robot[a.op] = a.value
+                  return
+                }
+                if (a.op === 'dry') {
+                  robot.dock = 2
+                  return
+                }
+                if (a.op === 'stopDry') {
+                  robot.dock = 0
+                  return
+                }
                 robot.status = { start: 4, pause: 5, resume: 4, stop: 1, home: 6 }[a.op]
               }
             },
@@ -74,8 +154,10 @@ const { pathToFileURL } = require('node:url')
         }
       })
       const shot = async (label) => {
-        if (process.env.DH_SHOTS)
+        if (process.env.DH_SHOTS) {
+          await p.waitForTimeout(340)
           await p.screenshot({ path: process.env.DH_SHOTS + '/' + locale + '-' + label + '.png' })
+        }
       }
       const click = (sel) => p.click(sel)
       const enter = async () => {
@@ -94,7 +176,7 @@ const { pathToFileURL } = require('node:url')
       await click('#fleetPanel .dismiss')
       await click('#connect')
       await click('[data-tab=dreame]')
-      assert(!(await p.isVisible('#saveline')))
+      assert(await p.isVisible('#saveline'))
       await shot('form')
       if (locale === 'en-US') assert(!/[а-яё]/i.test(await p.innerText('#modal')))
       await p.evaluate(() => (window.failLogin = true))
@@ -111,29 +193,77 @@ const { pathToFileURL } = require('node:url')
       assert(
         !(await p.evaluate(
           () =>
-            savedLogin ||
+            !savedLogin ||
             Object.values(localStorage).some(
               (v) => v.includes('synthetic-pass') || v.includes('user@example'),
             ),
         )),
       )
       assert.deepEqual(await p.evaluate(() => activityCalls), [])
-      for (const sel of [
-        '[data-page=map]',
-        '[data-page=engineering]',
-        '[data-page=remote]',
-        '#station',
-        '#advanced',
-        '#locate',
-      ])
+      for (const sel of ['[data-page=engineering]', '[data-page=remote]', '#locate'])
         assert(!(await p.isVisible(sel)), sel)
       assert.equal(await p.textContent('#badge'), 'Dreamehome')
       await p.waitForTimeout(300)
+      await p.waitForFunction(() => data.rooms.length === 2 && !!mapSrc)
       await shot('overview')
+      for (const selector of ['[data-page=map]', '#station', '#advanced', '#mode', '#water', '#fan'])
+        assert(await p.isVisible(selector), selector)
+      await click('#station')
+      await shot('station')
+      await click('[data-dock=dry]')
+      await click('#doAction')
+      await p.waitForFunction(() => data.dock === 2)
+      await click('#station')
+      await click('[data-dock=stopDry]')
+      await click('#doAction')
+      await p.waitForFunction(() => data.dock === 0)
+      for (const [k, v] of [
+        ['mode', 4],
+        ['fan', 3],
+        ['water', 1],
+      ]) {
+        await click('#' + k + ' button[data-value="' + v + '"]')
+        await p.waitForFunction(([k, v]) => data[k] === v, [k, v])
+      }
+      await click('[data-page=insights]')
+      await click('[data-lens=health]')
+      await p.waitForFunction(() => $('#items').textContent.includes('81%'))
+      await shot('health')
+      await click('[data-page=map]')
+      await click('[data-scope=some]')
+      await click('#roomlist [data-room="7"]')
+      await p.waitForTimeout(280)
+      await shot('rooms')
+      await click('#go')
+      await p.waitForFunction(() => data.status === 4 && !awaiting)
+      assert.deepEqual(await p.evaluate(() => window.targetRooms), [7])
+      await click('#stop')
+      await p.waitForFunction(() => data.status === 1 && !awaiting)
+      await click('[data-scope=all]')
+      await click('[data-page=overview]')
+      await p.reload()
+      await p.waitForFunction(
+        () => window.restored && !demo && online && data.rooms.length === 2 && savedLogin,
+      )
+      assert(
+        !(await p.evaluate(() =>
+          Object.values(localStorage).some((v) => v.includes('synthetic-pass') || v.includes('user@example')),
+        )),
+      )
+      await shot('restored')
       await click('#connect')
       assert.match(await p.textContent('#pairedInfo'), /MQTT/)
-      assert(!(await p.isVisible('#autoLogin')))
+      assert(await p.isChecked('#autoLogin'))
+      assert(await p.isChecked('#mapAccess'))
+      assert(!/Xiaomi/.test(await p.innerText('#paired')))
       await shot('paired')
+      await click('#mapAccess')
+      await p.waitForFunction(() => !data.cloud && !data.rooms.length && !mapSrc)
+      await click('#mapAccess')
+      await p.waitForFunction(() => data.cloud && data.rooms.length === 2 && !!mapSrc)
+      await click('#forget')
+      await p.waitForFunction(() => window.forgot === data.unit && !savedLogin)
+      assert(!(await p.evaluate(() => localStorage.getItem('bc5.robots').includes(data.unit))))
       await click('#refresh')
       await click('#close')
       for (const [sel, state] of [

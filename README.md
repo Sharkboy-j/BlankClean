@@ -14,9 +14,11 @@
   <a href="README.ru.md"><strong>Русский</strong></a> &nbsp; · &nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/latest">All downloads</a> &nbsp; · &nbsp; <a href="#quick-start">Quick start</a> &nbsp; · &nbsp; <a href="https://github.com/tbhworld/BlankClean/issues/new">Report an issue</a>
 </p>
 
-## [Dreamehome in v1.1.5](https://github.com/tbhworld/BlankClean/releases/tag/v1.1.5)
+## Dreamehome · 1.2 development build
 
-Experimental support for the **Dreame L50s Pro Ultra** and **L50s Pro Ultra Complete** is here. Open **Connect → Dreamehome** and choose a robot from your account. Commands go through the Dreame cloud. Sign in again after restarting. Maps and room selection are unavailable for this connection. [Setup and testing guide](docs/dreamehome.md)
+This branch adds maps, room selection, cleaning settings, dock controls, supply counters and optional automatic sign-in for **Dreame L50s Pro Ultra** and **Complete**. These changes have been tested with simulated responses. [Setup and testing guide](docs/dreamehome.md)
+
+Download links still point to [the published 1.1.5 build](https://github.com/tbhworld/BlankClean/releases/tag/v1.1.5) with basic Dreamehome controls.
 
 ## Inside BlankClean
 
@@ -73,9 +75,9 @@ Use the SHA-256 values in `SHA256SUMS` on the [release page](https://github.com/
 <details>
 <summary><strong>Compatibility and offline use</strong></summary>
 
-The catalog lists 173 local profiles and 8 experimental Dreamehome profiles. Dreamehome has been tested with simulated devices only. Features depend on model, firmware and local protocol support. Physical hardware checks covered discovery and status on an S40 Pro with macOS. Windows and Linux builds were tested with a simulator. The screenshots use demo data.
+The catalog lists 173 local profiles and 8 experimental Dreamehome profiles. Features depend on model, firmware and local protocol support. Physical hardware checks covered discovery and status on an S40 Pro with macOS. Windows and Linux builds were tested with a simulator. The screenshots use demo data.
 
-Room selection works without a map when the robot supplies room IDs. Turn off **Connection → Map from Xiaomi Home** to stop cloud map requests from BlankClean. This leaves the robot’s own settings unchanged. Under **Map → Local plan**, import a screenshot or save the current map. BlankClean can also reuse the layout of a recorded run. Static plans are for viewing only.
+Dreamehome needs a segmented map. Local connections can use room IDs supplied by the robot without a map. Turn off **Connection → Map from Xiaomi Home** to stop cloud map requests from BlankClean. This leaves the robot’s own settings unchanged. Under **Map → Local plan**, import a screenshot or save the current map. BlankClean can also reuse the layout of a recorded run. Static plans are for viewing only.
 
 Menu bar controls, the widget, voice commands and Shortcuts are macOS-specific. Remote control is experimental. Keep the robot in sight and verify that it stops.
 

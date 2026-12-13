@@ -61,11 +61,17 @@ Object.assign(english, {
   'Южная Корея': 'South Korea',
   Беларусь: 'Belarus',
   'Логин Dreamehome': 'Dreamehome account',
+  'Приостановить промывку': 'Pause mop washing',
+  'Продолжить промывку': 'Resume mop washing',
   Пароль: 'Password',
   'Войти и найти роботов': 'Sign in and find robots',
   'Сменить аккаунт': 'Switch account',
-  'Команды и статус передаются через облако Dreame. Пароль не сохраняется. После перезапуска потребуется войти снова. Карты пока недоступны.':
-    'Commands and status go through the Dreame cloud. Your password is never saved. Sign in again after restarting. Maps are not available yet.',
+  'Карты, команды и статус передаются через облако Dreame. Для автовхода сохраняется токен сеанса. Пароль не сохраняется.':
+    'Maps, commands and status use the Dreame cloud. Auto sign-in stores a session token. Your password is never saved.',
+  'Нет актуальной карты Dreamehome. Сохраните карту в Dreamehome и обновите её.':
+    'No current Dreamehome map. Save a map in Dreamehome and refresh.',
+  'Карта или комнаты изменились. Обновите карту и выберите комнаты заново.':
+    'Map or rooms changed. Refresh the map and select rooms again.',
   'Проверьте аккаунт и регион Dreamehome.': 'Check your Dreamehome account and region.',
   'Нет ответа от Dreamehome. Проверьте подключение.': 'No response from Dreamehome. Check your connection.',
   'Сеанс Dreamehome истёк. Подключитесь заново.': 'Dreamehome session expired. Sign in again.',

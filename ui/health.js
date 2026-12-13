@@ -4,6 +4,7 @@ window.healthUI = (() => {
     ['brush', 'brush-cleaning', tr('Основная щётка')],
     ['side', 'fan', tr('Боковая щётка')],
     ['filter', 'wind', tr('Фильтр')],
+    ['detergent', 'droplet', phrase('Моющее средство', 'Detergent')],
     ['mop', 'droplets', tr('Салфетки')],
   ]
   const days = 86400000
@@ -41,6 +42,7 @@ window.healthUI = (() => {
     const visible = parts
       .filter(([k]) => k in profile().read || k + 'Hours' in profile().read)
       .map(([k, g, n]) => ({ k, g, n, pct: value(data[k], 100), hours: value(data[k + 'Hours']) }))
+      .filter((v) => demo || data.provider !== 'dreamehome' || v.pct != null || v.hours != null)
     const read = visible.filter((v) => v.pct != null)
     const avg = read.length ? Math.round(read.reduce((s, v) => s + v.pct, 0) / read.length) : null
     const low = visible.filter((v) => (v.pct != null && v.pct <= 10) || v.hours === 0)

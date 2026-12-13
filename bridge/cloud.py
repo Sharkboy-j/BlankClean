@@ -35,15 +35,22 @@ def image(data):
     return base64.b64encode(data).decode("ascii")
 
 
-def render_full(data, did, model=MODEL):
+def renderer():
     colors = ((39,91,85),(52,73,113),(116,91,58),(79,69,106),(38,86,109))
     palette = Palette(wall=(187,205,216),floor=(63,82,92),path=(140,250,218),
                       room_colors=colors*2, charger=(70,229,169), vacuum_outline=(24,44,55))
-    renderer = MapRenderer(RenderOptions(scale=6,palette=palette,border=22,path_width=3))
+    return MapRenderer(RenderOptions(scale=6,palette=palette,border=22,path_width=3))
+
+
+def render_data(data):
+    return renderer().render_map_data(data)
+
+
+def render_full(data, did, model=MODEL):
     if model == "xiaomi.vacuum.c102gl":
         from xiaomi_vacuum_sdk.map.dreame_map_decoder import DreameMapDecoder
-        return renderer.render_map_data(DreameMapDecoder().decode(data))
-    return renderer.render_map(data, model=model, device_id=did)
+        return render_data(DreameMapDecoder().decode(data))
+    return renderer().render_map(data, model=model, device_id=did)
 
 
 def render(data, did):

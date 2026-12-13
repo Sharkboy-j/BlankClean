@@ -21,6 +21,9 @@ window.compatUI = (() => {
     side: tr('Боковая щётка'),
     filter: tr('Фильтр'),
     mop: tr('Салфетки'),
+    detergent: t('Моющее средство', 'Detergent'),
+    dock: t('Состояние станции', 'Dock state'),
+    dustState: t('Выгрузка пыли', 'Dust collection'),
     mode: t('Режим уборки', 'Cleaning mode'),
     fan: tr('Мощность'),
     water: tr('Подача воды'),
@@ -153,7 +156,12 @@ window.compatUI = (() => {
     } else if (p.kind === 'dreamehome') {
       row(t('Управление', 'Control'), 'Dreamehome · HTTPS', blocked ? 'pending' : 'available')
       row(t('Показания', 'Readings'), demo ? 'MQTT / HTTPS' : data.mqtt ? 'MQTT' : 'HTTPS')
-      row(tr('Карта'), no)
+      row(
+        tr('Карта'),
+        data.cloud ? 'Dreamehome' : t('Отключена', 'Disabled'),
+        data.cloud ? 'available' : 'pending',
+      )
+      row(tr('Комнаты'), String(data.rooms?.length || 0), data.rooms?.length ? 'available' : 'pending')
       $('#capNote').textContent = t(
         'Нужны аккаунт Dreamehome и интернет. Поддержка модели экспериментальная.',
         'Requires a Dreamehome account and internet. Experimental model support.',
