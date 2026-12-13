@@ -1,5 +1,5 @@
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/hero-dark-ru.png"><img src="docs/art/hero-light-ru.png" width="100%" alt="BlankClean — управление роботами-пылесосами Xiaomi с компьютера"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/hero-dark-ru.png"><img src="docs/art/hero-light-ru.png" width="100%" alt="BlankClean — управление роботами-пылесосами Xiaomi и Dreamehome (бета) с компьютера"></picture>
 </p>
 
 <p align="center">

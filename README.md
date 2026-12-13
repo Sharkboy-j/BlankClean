@@ -1,5 +1,5 @@
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/hero-dark-en.png"><img src="docs/art/hero-light-en.png" width="100%" alt="BlankClean — Control your Xiaomi robot vacuum from your desktop"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/hero-dark-en.png"><img src="docs/art/hero-light-en.png" width="100%" alt="BlankClean — Desktop control for Xiaomi and Dreamehome (Beta) robot vacuums"></picture>
 </p>
 
 <p align="center">
