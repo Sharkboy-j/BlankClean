@@ -131,7 +131,8 @@ def pair(c, region):
 
 
 def current_map_object(c, req):
-    if req.get("currentMap") != [4, 1]:
+    if (req.get("model") != "deerma.vacuum.a2505" or req.get("map") != "deerma"
+            or req.get("currentMap") != [4, 1]):
         return None
     response = c.call_action(req["region"], req["did"], 4, 1, [])
     if not response or response.get("code") != 0:

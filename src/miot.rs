@@ -11,10 +11,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[path = "diagnostics.rs"]
-mod diagnostics;
 #[path = "deerma.rs"]
 mod deerma;
+#[path = "diagnostics.rs"]
+mod diagnostics;
 
 pub const MODEL: &str = "xiaomi.vacuum.ov71gl";
 const BAD: &str = "Получен некорректный ответ miIO.";
@@ -625,7 +625,10 @@ impl Robot {
         let profile = self.profile()?;
         let (s, action_id) = profile.action("zone")?;
         let input = match profile.layout {
-            Layout::Deerma => deerma::zone_input([x, y, a, b]),
+            Layout::Deerma => {
+                self.deerma_check_start()?;
+                deerma::zone_input([x, y, a, b])
+            }
             Layout::Standard => {
                 let blocks = json!([{"blocks_region":[x,b,x,y,a,y,a,b],"blocks_attr":0}]);
                 json!([{"piid":12,"value":blocks.to_string()}])
@@ -680,7 +683,9 @@ impl Robot {
             let v = profile.encode(op, v)?;
             if profile.actions.contains_key(op) {
                 let (service, setter) = profile.action(op)?;
-                return self.link()?.action(service, setter, json!([{"piid":p,"value":v}]));
+                return self
+                    .link()?
+                    .action(service, setter, json!([{"piid":p,"value":v}]));
             }
             let r = self.link()?.request(
                 "set_properties",
@@ -706,7 +711,10 @@ impl Robot {
                     .collect::<Vec<_>>()
                     .join(",");
                 input = match profile.layout {
-                    Layout::Deerma => deerma::room_input(&list),
+                    Layout::Deerma => {
+                        self.deerma_check_start()?;
+                        deerma::room_input(&list)
+                    }
                     Layout::Standard => json!([{"piid":15,"value":list}]),
                 };
                 profile.action("rooms")?
@@ -896,6 +904,7 @@ mod tests {
             "xiaomi.vacuum.c102gl",
             "roborock.vacuum.s5",
             "unknown.vacuum.test",
+            "deerma.vacuum.a2505",
         ] {
             let mut sim = Command::new(if cfg!(windows) { "python" } else { "python3" })
                 .args(["tests/simulator.py", model])
@@ -933,6 +942,53 @@ mod tests {
                 let robot = active.as_mut().unwrap();
                 assert!(crate::require_unit(robot, "ffffffff").is_err());
                 assert!(crate::require_unit(robot, &robot.unit()).is_ok());
+                if model == "deerma.vacuum.a2505" {
+                    assert_eq!(state["dockReady"], true);
+                    assert_eq!(state["fan"], 3);
+                    assert_eq!(state["rooms"], json!([]));
+                    let details = robot.deerma_tool("details", &json!({})).unwrap();
+                    assert_eq!(details["floors"][1]["name"], "Upper");
+                    assert_eq!(details["parts"]["filter"], 83);
+                    assert_eq!(details["quiet"]["startHour"], 23);
+                    assert_eq!(details["schedules"], json!([]));
+                    assert!(robot.command("checkWater", 0, &[]).is_err());
+                    assert!(robot.command("stopWash", 0, &[]).is_err());
+                    assert!(robot.command("aiAvoid", 1, &[]).is_err());
+                    robot.command("lock", 1, &[]).unwrap();
+                    robot.command("wash", 0, &[]).unwrap();
+                    // Cached status is still docked. The device is already washing.
+                    assert!(robot.command("dry", 0, &[]).is_err());
+                    assert!(robot.zone([5100, -9050, 6100, -8050]).is_err());
+                    assert_eq!(robot.poll().unwrap()["dockTask"], "wash");
+                    robot.command("stopWash", 0, &[]).unwrap();
+                    robot.rooms = vec![3, 4];
+                    robot.floor = Some(1);
+                    robot.floor_saved = Some(true);
+                    robot.map_enabled = true;
+                    robot.poll().unwrap();
+                    assert!(robot.command("start", 0, &[5]).is_err());
+                    robot.command("start", 0, &[4, 3]).unwrap();
+                    robot.zone([5100, -9050, 6100, -8050]).unwrap();
+                    let mut timer = json!({"action":"add","floor":2,"rooms":[3],"hour":8,"min":45,
+                        "repeat":"11111111","times":1,"mode":1,"fan":2,"water":1,"route":1});
+                    assert!(robot.deerma_tool("schedule", &timer).is_err());
+                    timer["floor"] = json!(1);
+                    robot.deerma_tool("schedule", &timer).unwrap();
+                    let scene = json!({"carpets":[]});
+                    let mut edit = json!({"layer":"carpets","floor":1,"before":[{}],"items":[{
+                        "points":[[45,12],[80,12],[80,42],[45,42]],"prefer":[2,0,0,0]}]});
+                    let bounds = [5000, -11950, 9950, -8000];
+                    assert!(robot.save_markings(&edit, bounds, &scene).is_err());
+                    edit["before"] = json!([]);
+                    robot.save_markings(&edit, bounds, &scene).unwrap();
+                    assert!(robot.deerma_tool("switchFloor", &json!(3)).is_err());
+                    robot.deerma_tool("switchFloor", &json!(2)).unwrap();
+                    assert!(robot.rooms.is_empty());
+                    assert_eq!(robot.pending_floor, Some(2));
+                    assert!(robot.deerma_check_start().is_err());
+                    assert!(sim.wait().unwrap().success());
+                    continue;
+                }
                 assert!(robot.zone([0, 0, 500, 500]).is_err());
                 assert!(robot.command("enter", 0, &[]).is_err());
                 if model.starts_with("xiaomi") {

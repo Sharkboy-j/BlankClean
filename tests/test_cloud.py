@@ -59,6 +59,72 @@ with patch('requests.adapters.HTTPAdapter.send', side_effect=ConnectionError), c
 assert stream.getvalue()=='BC_REQUEST\nBC_REQUEST\n'
 print('PASS · offline HTTP request count and privacy')
 
+# X90 obtains the current map reference via Xiaomi Home and decodes a cropped LZ4 grid.
+from lz4.block import compress as lz4_compress
+import deerma_map
+
+
+def b64(data):
+    return base64.b64encode(data).decode()
+
+
+def header(values):
+    return b64(json.dumps(values).encode())
+
+
+def block(raw):
+    return b64(lz4_compress(raw, store_size=False))
+
+
+grid = dict(width=40, height=28, totalWidth=800, totalHeight=800, xMin=612, yMax=100, resolution=5,
+            map=block((bytes([3]*20 + [4]*20))*28))
+path = struct.pack("<HHhBHHhB", 109, 163, 0, 0, 110, 164, 0, 128)
+x90 = dict(mapData=header(grid), mapExt=dict(mapId=1, saved=1),
+           roomInfos=[dict(id=3, name="Kitchen", type=2, prefer=dict(order=1, wind=0)),
+                      dict(id=4), dict(id=5, name="Not on plan")],
+           chargePos=dict(x=105, y=161), robotPos=dict(x=110, y=164, a=0),
+           aiInfos=[dict(label=1, score=87, points=[dict(x=117, y=167)]),
+                    dict(label=8, points=[dict(x=111, y=169), dict(x=121, y=171)]),
+                    dict(label=0, points=[dict(x=114, y=500)])],
+           mapTraceData=header(dict(trace=block(path), totalCount=len(path))),
+           unSweepWalls="111,163,111,164", unSweepAreas="101,161,102,161,102,162,101,162")
+req = dict(region="ru", did="100", session={}, model="deerma.vacuum.a2505", map="deerma", currentMap=[4, 1])
+client = Mock()
+reply = dict(did=100, code=0, siid=4, aiid=1, out=[dict(piid=8, value="sample.map")])
+client.call_action.return_value = dict(code=0, result=reply)
+client.get_map_url.return_value = "https://example.invalid/sample"
+with patch.object(cloud, "output") as write, patch.object(cloud.requests, "Session") as session:
+    download = session.return_value.__enter__.return_value.get.return_value.__enter__.return_value
+    download.status_code = 200
+    download.raw.read.return_value = json.dumps(x90).encode()
+    cloud.fetch(client, req)
+    client.call_action.assert_called_once_with("ru", "100", 4, 1, [])
+    client.get_map_url.assert_called_once_with("ru", "sample.map")
+    frame = write.call_args.kwargs
+    assert frame["floor"] == 1 and frame["saved"] == 1
+    assert base64.b64decode(frame["png"]).startswith(b"\x89PNG")
+    assert [r["id"] for r in frame["rooms"]] == [3, 4]
+    assert frame["rooms"][0]["order"] == 1 and frame["rooms"][0]["wind"] == 0
+    scene = frame["scene"]
+    assert scene["bounds"] == [5000, -9350, 6950, -8000]
+    assert scene["bot"] == [10, 4, 0] and scene["dock"][:2] == [5, 1]
+    assert scene["path"] == [[10, 4, 0], [11, 5, 1]]
+    assert scene["blocks"] == [[0, 0, 20, 28, 3], [20, 0, 20, 28, 4]]
+    assert scene["walls"] == [[[11, 3], [11, 4]]] and len(scene["restricted"]) == 1
+    assert scene["obstacles"] == [dict(label=1, score=87, x=17, y=7), dict(label=8, score=None, x=16, y=10)]
+    assert scene["pngPadding"] > 0
+    download.raw.read.return_value = json.dumps({**x90, "mapData":header({**grid, "width":801})}).encode()
+    cloud.fetch(client, req)
+    assert "error" in write.call_args.kwargs
+    reply["did"] = 101
+    cloud.fetch(client, req)
+    assert "error" in write.call_args.kwargs and client.get_map_url.call_count == 2
+    for changes in ({"currentMap":[2,1]}, {"model":cloud.MODEL}):
+        assert cloud.current_map_object(client, {**req, **changes}) is None
+    assert client.call_action.call_count == 3
+assert not deerma_map.decode(json.dumps({**x90, "mapExt":dict(mapId=1, saved=0)}))[0].segments
+print("PASS · X90 Xiaomi Home map, room IDs, path, obstacles, invalid bounds and device isolation")
+
 from deerma_map import decode as decode_deerma
 from lz4.block import compress
 

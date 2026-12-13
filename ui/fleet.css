@@ -244,6 +244,9 @@
   padding: 14px;
   font-size: 13px;
 }
+#dockReadings:not(:empty) + #dockControls button {
+  margin: 0;
+}
 #dockReadings:empty {
   display: none;
 }

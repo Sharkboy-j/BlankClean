@@ -119,14 +119,18 @@ function transform() {
   const plane = $('#plane')
   const w = plane.clientWidth,
     h = plane.clientHeight
-  const rad = (flatAngle * Math.PI) / 180
-  const c = Math.abs(Math.cos(rad)),
-    s = Math.abs(Math.sin(rad))
-  const fit = flatAngle && w && h ? Math.min(w / (w * c + h * s), h / (w * s + h * c)) : 1
+  const { fit } = flatProjection(w, h)
   plane.style.transform =
     'translate(' + dx + 'px,' + dy + 'px) rotate(' + flatAngle + 'deg) scale(' + zoom * fit + ')'
   $('#scale').textContent = Math.round(zoom * 100) + '%'
   atlas.sync()
+}
+function flatProjection(w, h) {
+  const rad = (flatAngle * Math.PI) / 180
+  const c = Math.abs(Math.cos(rad)),
+    s = Math.abs(Math.sin(rad))
+  const fit = flatAngle && w && h ? Math.min(w / (w * c + h * s), h / (w * s + h * c)) : 1
+  return { rad, fit }
 }
 function mapView() {
   const plane = $('#plane')
@@ -246,7 +250,7 @@ const invoke = (name, args = {}) =>
 const command = (op, value = 0, rooms = []) =>
   invoke('device', {
     op, value, rooms,
-    ...(data.mapStamp != null ? { stamp: data.mapStamp } : {}),
+    ...(op === 'start' && rooms.length && roomsFromMap(profile()) ? { stamp: data.mapStamp } : {}),
     ...(data.unit ? { unit: data.unit } : {}),
   })
 let toastTimer,
@@ -509,7 +513,7 @@ async function poll(manual = false, force = false) {
     const changed = JSON.stringify(fresh.rooms) !== JSON.stringify(data.rooms)
     const wasRunning = running()
     data = registerRobot(fresh)
-    if (wasRunning === false && running() && isHomeCloud(data.provider) && data.cloud && !mapBusy) scheduleMap(1400)
+    if (!wasRunning && running() && isHomeCloud(data.provider) && data.cloud && !mapBusy) scheduleMap(1400)
     window.brain?.sample(fresh)
     ease.record(true, performance.now() - started, manual, fresh.relocated)
     const back = !online || fresh.relocated
@@ -530,8 +534,8 @@ async function poll(manual = false, force = false) {
       else toast(message)
       if (fresh.cloud) refreshMap()
     } else if (profile().mapIntervalMs && fresh.cloud && running() !== wasRunning && mapBusy === false) {
-      if (running()) refreshMap()
-      else scheduleMap(65000)
+      // Fetch both the initial position and the completed route after a state change.
+      scheduleMap(500)
     }
     if (fresh.saveFailed)
       toast(
@@ -791,16 +795,16 @@ setInterval(() => {
 }, 500)
 async function refreshMap(manual = false) {
   if (window.privacyUI?.blocked || demo || !profile().map || !data.cloud || mapBusy) return
-  if (profile().mapIntervalMs && atlas.editing) return
-  const started = performance.now()
+  const interval = profile().mapIntervalMs
   if (
     !manual &&
-    isHomeCloud(data.provider) &&
+    (isHomeCloud(data.provider) || interval) &&
     (armed || busy || awaiting || atlas.deferZoneRefresh || poseBusy)
   ) {
     scheduleMap(2200)
     return
   }
+  const started = performance.now()
   mapBusy = true
   atlas.zoneState()
   const epoch = version
@@ -847,13 +851,13 @@ async function refreshMap(manual = false) {
   } finally {
     if (version === epoch) {
       mapBusy = false
+      if (roomsFromMap(profile())) update()
       atlas.zoneState()
       mapMessage(msg)
       window.worldUI?.checkRoom()
       window.rrPanelUI?.paint()
       // When the map supplies the robot position, count download time toward the polling interval.
-      const interval = profile().mapIntervalMs
-      if (running() && interval) scheduleMap(Math.max(0, interval - (performance.now() - started)))
+      if (running() && interval && !msg) scheduleMap(Math.max(1000, interval - (performance.now() - started)))
       else scheduleMap(running() && mapSrc ? 18000 : 65000)
     }
   }

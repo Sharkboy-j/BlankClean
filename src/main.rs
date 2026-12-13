@@ -300,7 +300,10 @@ async fn map_access(app: tauri::AppHandle, unit: String, enabled: bool) -> Resul
             return Err("Для загрузки этой карты нужен сеанс Xiaomi Home.".into());
         }
         robot.map_enabled = enabled;
-        if enabled == false {
+        if !enabled && robot.profile()?.rooms_from_map() {
+            robot.rooms.clear();
+            robot.floor = None;
+            robot.floor_saved = None;
             robot.pending_floor = None;
         }
         *lock(&state.map)? = None;
@@ -539,7 +542,7 @@ fn require_map<'a>(
 ) -> Result<MutexGuard<'a, Option<Frame>>> {
     let map = lock(current)?;
     let frame = map.as_ref().ok_or("Сначала загрузите карту.")?;
-    if robot.map_enabled == false || robot.did != frame.did || robot.object != frame.object {
+    if !robot.map_enabled || robot.did != frame.did || robot.object != frame.object {
         return Err("Карта изменилась.".into());
     }
     frame.check_stamp(stamp.ok_or("Карта изменилась.")?)?;
@@ -590,7 +593,7 @@ async fn clean_zone(app: tauri::AppHandle, unit: String, stamp: u32, area: [i32;
         let map = lock(&state.map)?;
         let frame = map.as_ref().ok_or("Сначала загрузите карту.")?;
         frame.validate(stamp, area)?;
-        if r.did != frame.did || r.object != frame.object {
+        if !r.map_enabled || r.did != frame.did || r.object != frame.object {
             return Err("Карта изменилась.".into());
         }
         r.zone(area)
@@ -653,7 +656,9 @@ async fn fetch_map(app: tauri::AppHandle, unit: String) -> Result<Value> {
         let mut result = json!({"png":decoded["png"]});
         if robot.profile()?.rooms_from_map() {
             let rooms = decoded["rooms"].as_array().ok_or(FAILED)?;
-            let floor = decoded["floor"].as_u64().and_then(|id| u8::try_from(id).ok());
+            let floor = decoded["floor"]
+                .as_u64()
+                .and_then(|id| u8::try_from(id).ok());
             if robot.pending_floor.is_some() && robot.pending_floor != floor {
                 return Err("Карта обновляется.".into());
             }
@@ -670,7 +675,8 @@ async fn fetch_map(app: tauri::AppHandle, unit: String) -> Result<Value> {
                 .filter_map(|room| room["id"].as_u64()?.try_into().ok())
                 .collect();
             result["rooms"] = decoded["rooms"].clone();
-            result["floor"] = decoded["floor"].clone();
+            result["floor"] = json!(floor);
+            scene["floor"] = json!(floor);
         }
         let mut markings = Value::Null;
         if let Some(keys) = scene["editable"].as_array() {
@@ -735,10 +741,12 @@ async fn deerma_tool(
             *map = None;
             return Ok(result);
         }
-        let edit = matches!(op.as_str(),
+        let edit = matches!(
+            op.as_str(),
             "roomOrder" | "roomSettings" | "mapName" | "roomName" | "switchFloor" | "saveFloor"
         );
-        let room_schedule = op == "schedule" && args["action"] == "add" && args.get("rooms").is_some();
+        let room_schedule =
+            op == "schedule" && args["action"] == "add" && args.get("rooms").is_some();
         if edit || room_schedule {
             drop(require_map(&state.map, robot, stamp)?);
         }

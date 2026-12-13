@@ -169,7 +169,7 @@ const profile = () => {
     : entry
 }
 const supports = (key) => !!profile()?.actions[key]
-const roomsFromMap = (p) => p?.kind === 'miot' && p.actions.rooms && Object.hasOwn(p.read, 'rooms') === false
+const roomsFromMap = (p) => p?.layout === 'deerma' && !!p.actions.rooms
 const wasRead = (key) => (Array.isArray(data.reported) ? data.reported.includes(key) : data[key] != null)
 const writable = (key, v) =>
   wasRead(key) &&
@@ -531,6 +531,7 @@ const fleet = (() => {
     const action = primaryAction()
     byId('go').disabled ||=
       !supports(action) ||
+      (roomsFromMap(p) && action === 'start' && (data.dockTask != null || (some && (mapBusy || data.mapStamp == null || !data.floorSaved)))) ||
       (action === 'start' &&
         some &&
         (!supports('rooms') || !selected.every((id) => data.rooms?.some((r) => r.id === id))))

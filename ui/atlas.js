@@ -601,10 +601,11 @@ const atlas = (() => {
       y = item.y - real.height / 2
     if (tilted) pan = [x, y]
     else {
-      flatAngle = 0
-      const scale = flatScale(pins.clientWidth, pins.clientHeight) * zoom
-      dx = -x * scale
-      dy = -y * scale
+      const w = pins.clientWidth, h = pins.clientHeight
+      const { rad, fit } = flatProjection(w, h)
+      const scale = flatScale(w, h) * zoom * fit
+      dx = (y * Math.sin(rad) - x * Math.cos(rad)) * scale
+      dy = -(y * Math.cos(rad) + x * Math.sin(rad)) * scale
     }
     transform()
     pin.focus({ preventScroll: true })
@@ -945,12 +946,7 @@ const atlas = (() => {
       dirty = true
       mapView()
     }
-    const previousMode = mode
     mode = next
-    if (profile()?.mapIntervalMs && data.cloud && demo === false && mapBusy === false) {
-      if (mode === 'zone') clearTimeout(loadTimer)
-      else if (previousMode === 'zone') scheduleMap(0)
-    }
     pos = mode === 'replay' ? 0 : 1
     el('map').classList.toggle('drawing', mode === 'zone')
     document.querySelector('aside').inert = !!archive
@@ -1051,7 +1047,8 @@ const atlas = (() => {
   function zoneReady() {
     return (
       demo ||
-      ([1, 2, 9].includes(data.status) && !data.faults?.length && !(isHomeCloud(data.provider) && data.dock))
+      ([1, 2, 9].includes(data.status) && !data.faults?.length &&
+        !data.dockTask && !data.pausedJob && !(isHomeCloud(data.provider) && data.dock))
     )
   }
   function canSendZone() {
@@ -1264,7 +1261,7 @@ const atlas = (() => {
       transform()
     },
     get deferZoneRefresh() {
-      // Dreame refuses a selection on a map older than 150 s. Renew while
+      // Zone commands require a map no older than 150 s. Renew while
       // waiting for station service, never in the middle of a drag or confirmation.
       return (
         mode === 'zone' &&
@@ -1278,11 +1275,11 @@ const atlas = (() => {
         real &&
         g &&
         !g.offline &&
-        isHomeCloud(data.provider) &&
+        (isHomeCloud(data.provider) || roomsFromMap(profile())) &&
         Number.isInteger(g.stamp) &&
         Number.isInteger(g.floor) &&
         g.floor === data.floor &&
-        ['floor', 'mm', 'width', 'height', 'bounds', 'blocks', 'walls', 'restricted', 'dry'].every(
+        ['floor', 'mm', 'width', 'height', 'bounds', 'blocks', 'walls', 'restricted', 'dry', 'carpets', 'thresholds'].every(
           (key) => JSON.stringify(g[key]) === JSON.stringify(real[key]),
         )
       loadedAt = performance.now()

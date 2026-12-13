@@ -277,6 +277,7 @@ window.confirmAction = (title, text) =>
       water,
       times,
       rooms,
+      ...(rooms.length && roomsFromMap(profile()) ? { floor: data.floor } : {}),
       labels: rooms.map((x) => choices().find((r) => r.id === x)?.name),
     }
     const scenes = getScenes()
@@ -303,6 +304,8 @@ window.confirmAction = (title, text) =>
       const start = document.createElement('button')
       start.textContent = tr('Выбрать')
       start.onclick = async () => {
+        if (s.rooms.length && roomsFromMap(profile()) && s.floor !== data.floor)
+          return msg(tr('Комнаты изменились. Сохраните сценарий заново.'))
         if (s.rooms.some((id, i) => !choices().some((r) => r.id === id && r.name === s.labels[i])))
           return msg(tr('Комнаты изменились. Сохраните сценарий заново.'))
         if (

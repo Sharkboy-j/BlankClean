@@ -13,7 +13,10 @@ CANVAS = 800
 
 
 def _header(encoded):
-    return json.loads(base64.b64decode(encoded, validate=True))
+    header = json.loads(base64.b64decode(encoded, validate=True))
+    if not isinstance(header, dict):
+        raise ValueError("Invalid X90 header")
+    return header
 
 
 def _block(encoded, size):
@@ -45,9 +48,12 @@ def _trace(encoded, mm):
 def _position(pose, mm, robot=False):
     if isinstance(pose, str) and pose:
         pose = json.loads(pose)
-    if not pose or not pose.get("x") or not pose.get("y"):
+    if not isinstance(pose, dict) or any(
+        type(pose.get(axis)) not in (int, float) or not 0 <= pose[axis] < CANVAS for axis in ("x", "y")
+    ) or (pose["x"] == 0 and pose["y"] == 0):
         return None
-    angle = math.degrees(pose["a"] / 100) if robot and "a" in pose else None
+    a = pose.get("a")
+    angle = math.degrees(a / 100) if robot and type(a) in (int, float) and -10000 <= a <= 10000 else None
     return MapPoint(pose["x"] * mm, -pose["y"] * mm, angle)
 
 
@@ -121,6 +127,16 @@ def _obstacles(items, left, top, width, height):
 def decode(blob):
     payload = json.loads(blob)
     grid = _header(payload["mapData"])
+    meta = payload["mapExt"]
+    if not isinstance(meta, dict):
+        raise ValueError("Invalid X90 metadata")
+    floor = meta["mapId"]
+    if isinstance(floor, str) and floor.isascii() and floor.isdigit():
+        floor = int(floor)
+    if type(floor) is not int or not 0 <= floor <= 99:
+        raise ValueError("Invalid X90 floor")
+    if any(type(grid[key]) is not int for key in ("width", "height", "xMin", "yMax")):
+        raise ValueError("Invalid X90 grid")
     width, height = grid["width"], grid["height"]
     mm = grid["resolution"] * 10
     # The X90 plugin measures Y downward. The SDK stores rows from bottom to top.
@@ -138,10 +154,12 @@ def decode(blob):
     pixels = raster.replace(b"\x01", b"\xff")
     labels = {}
     settings = {}
-    if payload["mapExt"].get("saved") == 1:
+    if meta.get("saved") == 1:
         for room in payload.get("roomInfos") or []:
+            if not isinstance(room, dict):
+                continue
             room_id = room.get("id")
-            if type(room_id) is int and 3 <= room_id <= 63 and room_id in pixels:
+            if type(room_id) is int and 3 <= room_id <= 63 and room_id not in labels and room_id in pixels:
                 prefer = room.get("prefer") or {}
                 settings[room_id] = dict(category=room.get("type"), **{
                     key: prefer[key] for key in ("count", "mode", "wind", "water", "drag", "order")
@@ -166,4 +184,4 @@ def decode(blob):
         no_go_zones=regions("restricted", Quadrilateral),
         no_mop_zones=regions("dry", Quadrilateral),
         zones=(),
-    ), payload["mapExt"]["mapId"], settings, payload["mapExt"].get("saved"), obstacles, layers
+    ), floor, settings, meta.get("saved"), obstacles, layers

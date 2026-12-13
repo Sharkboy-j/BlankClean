@@ -1,4 +1,5 @@
 """Loopback robot stub using the SDK's independent wire codec."""
+import json
 import socket
 import time
 import sys
@@ -19,6 +20,23 @@ keys=[3,4,1,2]
 if model=="xiaomi.vacuum.c102gl":
     props={(2,1):6,(2,2):0,(3,1):70,(4,2):8,(4,3):23,(2,3):0,(4,5):1}
     expected=[(2,8),(2,2),(4,2)]
+if model=="deerma.vacuum.a2505":
+    props = {(2,2):9, (3,1):87, (2,3):0, (2,5):1, (2,6):23, (2,7):480,
+             (2,17):2, (2,25):"", (2,34):"0_0", (2,36):False, (2,38):False,
+             (2,40):"1_Main,2_Upper", (4,10):False, (4,13):0,
+             (4,5):'[{"type":"filter","used":17}]', (4,4):180,
+             (4,1):'{"startHour":23,"startMin":15,"endHour":7,"endMin":0,"notDry":1}'}
+    expected = [(4,20),(2,19),(2,19),(2,4),(2,4),(2,24),(4,17),(4,7)]
+    x90_inputs = [
+        [dict(piid=10,value=True)],
+        [dict(piid=10,value="true")],
+        [dict(piid=10,value="false")],
+        [dict(piid=5,value=3),dict(piid=28,value="4,3")],
+        [dict(piid=5,value=2),dict(piid=28,value="102,161,122,161,122,181,102,181")],
+        "timer",
+        "carpets",
+        [dict(piid=9,value=2)],
+    ]
 if model=="roborock.vacuum.s5":expected=["get_status","find_me","app_charge"]
 if model.startswith("unknown"):expected=["info"]
 while expected:
@@ -40,7 +58,7 @@ while expected:
         res=[dict(state=8,clean_time=480,clean_area=23000000,battery=88,error_code=0)] if m["method"]=="get_status" else ["ok"]
     elif m["method"]=="get_properties":
         res=[dict(siid=q["siid"],piid=q["piid"],did="1234",code=0,value=props.get((q["siid"],q["piid"]),50)) for q in reversed(p)]
-        if model=="xiaomi.vacuum.c102gl":
+        if model in ("xiaomi.vacuum.c102gl", "deerma.vacuum.a2505"):
             for row in res:
                 if (row["siid"],row["piid"]) not in props:row["code"]=-1
         if p[0]["did"].startswith("diag-"):
@@ -54,8 +72,23 @@ while expected:
         res=[{"code":0}]
     elif m["method"]=="action":
         assert (p["siid"],p["aiid"])==expected.pop(0)
+        if model=="deerma.vacuum.a2505":
+            inputs = x90_inputs.pop(0)
+            if inputs=="carpets":
+                assert p["in"][0]["piid"] == 17
+                assert json.loads(p["in"][0]["value"]) == dict(
+                    mapId=1, virtualList="145,172,180,172,180,202,145,202,2_0_0_0")
+            elif inputs=="timer":
+                assert p["in"][0]["piid"] == 10
+                timer = json.loads(p["in"][0]["value"])
+                assert timer["action"]=="add" and timer["type"]==2
+                assert timer["mapId"]==1 and timer["cleanValues"]==[3]
+                assert timer["fanMode"]==1 and timer["hour"]==8 and timer["min"]==45
+            else:
+                assert p["in"]==inputs
+            if p["aiid"]==19:
+                props[2,2] = 16 if inputs[0]["value"]=="true" else 9
         if p["aiid"]==37:
-            import json
             assert p["in"][0]["piid"]==12
             assert json.loads(p["in"][0]["value"])==[dict(blocks_attr=0,blocks_region=[-100,900,-100,200,600,200,600,900])]
         if p["aiid"]==59:assert p["in"]==[]

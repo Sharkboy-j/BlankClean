@@ -290,7 +290,7 @@ const markings = (() => {
   launcher.onclick = () => {
     const scene = atlas.floorPlan
     if (demo || scene?.offline || scene?.editable == null || data.floorSaved !== true || scene.stamp !== data.mapStamp) return
-    if (mapBusy || busy || online === false || [1, 2, 9].includes(data.status) === false) {
+    if (mapBusy || busy || data.dockTask || data.pausedJob || online === false || [1, 2, 9].includes(data.status) === false) {
       return toast(t('Дождитесь обновления карты и окончания работы робота.', 'Wait for the map to load and the robot to finish.'))
     }
     source = scene
@@ -308,7 +308,7 @@ const markings = (() => {
   }
   function available() {
     return dialog.open && version === epoch && unit === data.unit && data.cloud && data.floorSaved &&
-      online && !demo && !offline.active && !armed && !awaiting && !authBusy && !mapBusy &&
+      online && !demo && !offline.active && !data.dockTask && !data.pausedJob && !armed && !awaiting && !authBusy && !mapBusy &&
       [1, 2, 9].includes(data.status) && floor === data.floor && supports(action(key))
   }
   save.onclick = async () => {

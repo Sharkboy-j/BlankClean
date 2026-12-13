@@ -26,8 +26,6 @@ pub struct Profile {
     pub enums: BTreeMap<String, BTreeMap<i32, u8>>,
     #[serde(default)]
     pub map: String,
-    #[serde(rename = "mapIntervalMs")]
-    pub map_interval_ms: Option<u64>,
     #[serde(default)]
     minutes: bool,
     #[serde(default)]
@@ -48,7 +46,7 @@ pub fn find(model: &str) -> Result<&'static Profile> {
 }
 impl Profile {
     pub fn rooms_from_map(&self) -> bool {
-        self.actions.contains_key("rooms") && self.read.contains_key("rooms") == false
+        self.layout == Layout::Deerma && self.actions.contains_key("rooms")
     }
 
     pub fn action(&self, op: &str) -> Result<(u8, u8)> {

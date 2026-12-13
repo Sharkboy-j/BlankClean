@@ -792,7 +792,7 @@ dialog label.inline {
 }
 #markingBoard {
   position: relative;
-  height: clamp(210px, min(45vh, 75vw), 500px);
+  height: clamp(210px, min(45vh, 75vw, 100vh - 390px), 500px);
   border-radius: 16px;
   overflow: hidden;
   background: var(--block);
