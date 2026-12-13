@@ -581,12 +581,26 @@ impl Frame {
     }
 }
 #[tauri::command]
-async fn clean_zone(app: tauri::AppHandle, unit: String, stamp: u32, area: [i32; 4]) -> Result<()> {
+async fn clean_zone(
+    app: tauri::AppHandle,
+    unit: String,
+    stamp: u32,
+    area: [i32; 4],
+    additional: Option<Vec<[i32; 4]>>,
+) -> Result<()> {
+    let extra = additional.unwrap_or_default();
+    if extra.len() > 4 {
+        return Err("Можно выбрать до пяти зон.".into());
+    }
     task(move || {
         let state = app.state::<State>();
         let mut guard = lock(&state.robot)?;
         if guard.is_none() && vendor::valid_unit(&unit) {
-            return vendor::zone(&state, &unit, stamp, area);
+            return if extra.is_empty() {
+                vendor::zone(&state, &unit, stamp, area)
+            } else {
+                Err(profiles::UNAVAILABLE.into())
+            };
         }
         let r = guard.as_mut().ok_or(EXPIRED)?;
         require_unit(r, &unit)?;
@@ -596,7 +610,91 @@ async fn clean_zone(app: tauri::AppHandle, unit: String, stamp: u32, area: [i32;
         if !r.map_enabled || r.did != frame.did || r.object != frame.object {
             return Err("Карта изменилась.".into());
         }
-        r.zone(area)
+        if extra.is_empty() {
+            return r.zone(area);
+        }
+        let mut areas = vec![area];
+        for rectangle in extra {
+            frame.validate(stamp, rectangle)?;
+            if areas.contains(&rectangle) {
+                return Err("Зоны не должны повторяться.".into());
+            }
+            areas.push(rectangle);
+        }
+        r.zones(&areas)
+    })
+    .await
+}
+impl State {
+    fn cloud_reply(&self, req: &Value) -> Result<Value> {
+        let worker = helper(self, req)?;
+        let reader = lock(&worker)?.stdout.take().ok_or(FAILED)?;
+        let mut line = String::new();
+        let read = BufReader::new(reader).read_line(&mut line);
+        let mut child = lock(&worker)?;
+        let _ = child.kill();
+        let _ = child.wait();
+        drop(child);
+        lock(&self.gate)?.allow()?;
+        read.map_err(|_| FAILED)?;
+        parse(&line)
+    }
+}
+#[tauri::command]
+async fn deerma_cloud(
+    app: tauri::AppHandle,
+    unit: String,
+    op: String,
+    key: String,
+) -> Result<Value> {
+    task(move || {
+        let state = app.state::<State>();
+        let needs_map = matches!(op.as_str(), "history" | "record" | "floors" | "floor");
+        let req = {
+            let guard = lock(&state.robot)?;
+            let robot = guard.as_ref().ok_or(EXPIRED)?;
+            require_unit(robot, &unit)?;
+            let profile = robot.profile()?;
+            if profile.map != "deerma" {
+                return Err(profiles::UNAVAILABLE.into());
+            }
+            if needs_map && !robot.map_enabled {
+                return Err("Загрузка карты из Xiaomi Home выключена.".into());
+            }
+            let mut req = lock(&state.cloud)?
+                .clone()
+                .ok_or("Для Xiaomi Home нужен вход по QR-коду.")?;
+            if xiaomi_did(&req) != Some(robot.did) || req["model"] != robot.model {
+                return Err(EXPIRED.into());
+            }
+            match op.as_str() {
+                "firmware" | "messages" | "history" if key.is_empty() => {}
+                "record" if key.len() == 64 && key.bytes().all(|c| c.is_ascii_hexdigit()) => {}
+                "floors" if key.is_empty() => req["action"] = json!(profile.action("getMapList")?),
+                "floor" if key.len() <= 2 && key.parse::<u8>().is_ok_and(|id| id <= 99) => {
+                    req["action"] = json!(profile.action("getMapData")?);
+                }
+                _ => return Err(profiles::UNAVAILABLE.into()),
+            }
+            req["op"] = json!("deerma_cloud");
+            req["map"] = json!(profile.map);
+            req["request"] = json!(op);
+            req["key"] = json!(key);
+            req
+        };
+        // Предпросмотр не заменяет активную карту и не выдаёт разрешение на команды.
+        let reply = state.cloud_reply(&req)?;
+        let guard = lock(&state.robot)?;
+        let robot = guard.as_ref().ok_or(EXPIRED)?;
+        require_unit(robot, &unit)?;
+        if (needs_map && !robot.map_enabled)
+            || lock(&state.cloud)?.as_ref().is_none_or(|cloud| {
+                cloud["session"] != req["session"] || cloud["did"] != req["did"]
+            })
+        {
+            return Err(EXPIRED.into());
+        }
+        Ok(reply)
     })
     .await
 }
@@ -604,7 +702,7 @@ async fn clean_zone(app: tauri::AppHandle, unit: String, stamp: u32, area: [i32;
 async fn fetch_map(app: tauri::AppHandle, unit: String) -> Result<Value> {
     task(move || {
         let state = app.state::<State>();
-        let (mut req, did, object) = {
+        let (req, did, object) = {
             let guard = lock(&state.robot)?;
             if guard.is_none() && vendor::valid_unit(&unit) {
                 return vendor::device(&state, &unit, "map", 0, &[]);
@@ -633,18 +731,8 @@ async fn fetch_map(app: tauri::AppHandle, unit: String) -> Result<Value> {
             req["model"] = json!(r.model);
             (req, r.did, r.object.clone())
         };
-        let worker = helper(&state, &req)?;
-        let reader = lock(&worker)?.stdout.take().ok_or(FAILED)?;
-        let mut line = String::new();
-        let read = BufReader::new(reader).read_line(&mut line);
-        let mut child = lock(&worker)?;
-        let _ = child.kill();
-        let _ = child.wait();
-        drop(child);
-        lock(&state.gate)?.allow()?;
-        read.map_err(|_| FAILED)?;
-        req.take();
-        let decoded = parse(&line)?;
+        let decoded = state.cloud_reply(&req)?;
+        drop(req);
         let mut scene = decoded["scene"].clone();
         let bounds = serde_json::from_value(scene["bounds"].clone()).map_err(|_| FAILED)?;
         let stamp = rand::random::<u32>();
@@ -684,6 +772,10 @@ async fn fetch_map(app: tauri::AppHandle, unit: String) -> Result<Value> {
             for key in keys.iter().filter_map(Value::as_str) {
                 markings[key] = scene[key].clone();
             }
+        }
+        if robot.profile()?.rooms_from_map() {
+            markings["blocks"] = scene["blocks"].clone();
+            markings["rooms"] = result["rooms"].clone();
         }
         *lock(&state.map)? = Some(Frame {
             markings,
@@ -734,19 +826,39 @@ async fn deerma_tool(
         let mut guard = lock(&state.robot)?;
         let robot = guard.as_mut().ok_or(EXPIRED)?;
         require_unit(robot, &unit)?;
-        if op == "markings" {
+        if matches!(op.as_str(), "downloadVoice" | "reportLog") {
+            let privacy = lock(&state.gate)?;
+            privacy.allow()?;
+            return robot.deerma_tool(&op, &args);
+        }
+        if matches!(op.as_str(), "markings" | "mergeRooms" | "splitRoom") {
             let mut map = require_map(&state.map, robot, stamp)?;
             let frame = map.as_ref().ok_or("Карта изменилась.")?;
-            let result = robot.save_markings(&args, frame.bounds, &frame.markings)?;
+            let result = if op == "markings" {
+                robot.save_markings(&args, frame.bounds, &frame.markings)?
+            } else {
+                robot.edit_rooms(&op, &args, frame.bounds, &frame.markings)?
+            };
             *map = None;
             return Ok(result);
         }
         let edit = matches!(
             op.as_str(),
-            "roomOrder" | "roomSettings" | "mapName" | "roomName" | "switchFloor" | "saveFloor"
+            "roomOrder"
+                | "roomSettings"
+                | "mapName"
+                | "roomName"
+                | "switchFloor"
+                | "saveFloor"
+                | "deleteMap"
+                | "replaceMap"
+                | "acceptExpansion"
+                | "rejectExpansion"
+                | "clearMapsExcept"
         );
-        let room_schedule =
-            op == "schedule" && args["action"] == "add" && args.get("rooms").is_some();
+        let room_schedule = op == "schedule"
+            && matches!(args["action"].as_str(), Some("add" | "edit"))
+            && (args.get("rooms").is_some() || args["previous"]["type"] == 2);
         if edit || room_schedule {
             drop(require_map(&state.map, robot, stamp)?);
         }
@@ -855,6 +967,7 @@ fn main() {
             vendor::roborock_verify,
             roborock_tool,
             deerma_tool,
+            deerma_cloud,
             qr_begin,
             qr_read,
             cancel,

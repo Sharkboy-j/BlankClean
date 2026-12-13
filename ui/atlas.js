@@ -18,6 +18,7 @@ const atlas = (() => {
     bot,
     layer,
     zoneMesh,
+    previousZones = [],
     mode = 'live',
     dragState,
     playing = false,
@@ -283,6 +284,8 @@ const atlas = (() => {
     const u = Math.max(frame.width, frame.height) / 740,
       walls = frame.blocks.filter((b) => b[4] < 0),
       floors = frame.blocks.filter((b) => b[4] >= 0)
+    const task = mode === 'live' && !archive && !frame.offline && !some && running()
+      ? profile()?.controls?.targets?.(frame) : null
     const centers = new Map(),
       pal = night() ? darkColors : colors
     for (const [blocks, isWall] of [
@@ -309,7 +312,7 @@ const atlas = (() => {
               ? night()
                 ? '#9caec6'
                 : '#f9fcff'
-              : !archive && some && selected.includes(k)
+              : (!archive && some && selected.includes(k)) || task?.rooms?.includes(k)
                 ? '#439dfd'
                 : base,
           ),
@@ -323,6 +326,7 @@ const atlas = (() => {
       inst.receiveShadow = true
       scene.add(inst)
     }
+    for (const zone of task?.zones || []) polygon(zone, '#067afa')
     window.worldUI?.surface(frame, scene, u)
     labels.replaceChildren()
     if (frame.stopPoints)
@@ -331,11 +335,11 @@ const atlas = (() => {
         cylinder(x, z, 3 * u, 6 * u, '#ffffff', 5 * u)
       }
     if (!archive && !frame.offline)
-      for (let { id, name } of data.rooms || []) {
+      for (const { id, name, category } of data.rooms || []) {
         const anchor = frame.sample ? rooms.find((a) => a[0] === id)?.slice(3, 5) : centers.get(id)
         if (!anchor) continue
         const b = document.createElement('button')
-        b.textContent = name
+        b.textContent = profile()?.controls?.roomLabel?.(name, category) ?? name
         b.dataset.room = id
         b.className = 'mapTag' + (some && selected.includes(id) ? ' chosen' : '')
         b.anchor = new T.Vector3(anchor[0], 26 * u, anchor[1])
@@ -893,7 +897,8 @@ const atlas = (() => {
     markings.sync(real, show, mode === 'live' && !archive && !demo)
     syncObstacles(show)
     if (!show) return
-    const key = [night(), some, selected.join(','), JSON.stringify(data.rooms)].join('/')
+    const targets = running() && data.cleanTargets ? [data.job, ...data.cleanTargets].join(',') : ''
+    const key = [night(), some, selected.join(','), JSON.stringify(data.rooms), targets].join('/')
     if (last !== key) {
       dirty = true
       last = key
@@ -933,6 +938,7 @@ const atlas = (() => {
     pause()
     dispose(zoneMesh)
     zoneMesh = null
+    previousZones = []
     box = null
     start = null
     dragState = null
@@ -960,7 +966,7 @@ const atlas = (() => {
     }
     hint(
       mode === 'zone'
-        ? tr('Потяните мышью по полу, чтобы выделить зону')
+        ? zoneHint()
         : mode === 'heat'
           ? tr('Плотность проходов  ·  голубой → жёлтый → красный')
           : mode === 'replay'
@@ -1008,21 +1014,48 @@ const atlas = (() => {
     if (!p) return [-1, -1]
     return [Math.max(0, Math.min(frame.width - 1, p.x)), Math.max(0, Math.min(frame.height - 1, p.z))]
   }
-  function drawBox(x, y, width, height) {
-    const a = x + width,
-      b = y + height
+  function drawBox(...active) {
     dispose(zoneMesh)
-    zoneMesh = polygon(
-      [
-        [x, y],
-        [x, b],
-        [a, b],
-        [a, y],
-      ],
-      '#067afa',
-    )
+    zoneMesh = new T.Group()
+    scene.add(zoneMesh)
+    for (const [x, y, w, h] of [...previousZones, active]) {
+      const corners = [[x, y], [x, y + h], [x + w, y + h], [x + w, y]]
+      zoneMesh.add(polygon(corners, '#067afa'))
+    }
     paint()
   }
+  function zoneHint() {
+    return profile()?.controls?.zoneLimit > 1
+      ? phrase('Нарисуйте до пяти зон по очереди', 'Draw up to five zones one at a time')
+      : tr('Потяните мышью по полу, чтобы выделить зону')
+  }
+  function zoneSummary() {
+    const count = previousZones.length + 1
+    const multiple = profile()?.controls?.zoneLimit > 1
+    el('undoZone').hidden = multiple === false
+    el('undoZone').title = phrase('Убрать последнюю зону', 'Remove last zone')
+    el('sendZone').textContent = count > 1 ? phrase('Убрать зоны', 'Clean zones') : tr('Убрать зону')
+    el('zoneConfirm').hidden = false
+    el('zoneConfirm').querySelector('span').textContent = box
+      ? (multiple ? count + '/' + profile().controls.zoneLimit + ' · ' : '') +
+        areaText(box[2] * box[3] * frame.mm ** 2 / 1e6)
+      : tr('Выберите пол от 50 × 50 см')
+    zoneState()
+  }
+  function undoZone() {
+    box = previousZones.pop() || null
+    if (box) {
+      drawBox(...box)
+      zoneSummary()
+    } else {
+      dispose(zoneMesh)
+      zoneMesh = null
+      el('zoneConfirm').hidden = true
+      hint(zoneHint())
+      paint()
+    }
+  }
+  el('undoZone').onclick = undoZone
   function highlight(e) {
     const [x, y] = start,
       [a, b] = floorPoint(e)
@@ -1038,11 +1071,7 @@ const atlas = (() => {
         ([i, j, k, l, v]) => v >= 0 && i < left + w && i + k > left && j < top + h && j + l > top,
       )
     box = valid ? [left, top, w, h] : null
-    el('zoneConfirm').hidden = false
-    el('zoneConfirm').querySelector('span').textContent = valid
-      ? ((w * h * frame.mm ** 2) / 1e6).toFixed(1) + tr(' м²')
-      : tr('Выберите пол от 50 × 50 см')
-    zoneState()
+    zoneSummary()
   }
   function zoneReady() {
     return (
@@ -1074,7 +1103,7 @@ const atlas = (() => {
     if (!el('zoneConfirm').hidden) hint(!zoneReady() ? tr('Нужен режим ожидания или зарядки') : '')
   }
   stageEl.onpointerdown = (e) => {
-    if (![0, 1].includes(e.button) || following()) return
+    if (![0, 1].includes(e.button) || following() || (mode === 'zone' && e.isPrimary === false)) return
     const sliding = e.button === 1 || e.shiftKey
     if (!sliding && e.target.closest('button')) return
     if (sliding) e.preventDefault()
@@ -1086,11 +1115,21 @@ const atlas = (() => {
     }
     stageEl.setPointerCapture(e.pointerId)
     if (mode === 'zone' && !sliding) {
+      if (start) return
+      const limit = profile()?.controls?.zoneLimit || 1
+      if (limit > 1 && box) {
+        if (previousZones.length + 1 >= limit) {
+          stageEl.releasePointerCapture(e.pointerId)
+          return toast(phrase('До пяти зон. Уберите последнюю, чтобы изменить выбор.', 'Up to five zones. Undo the last zone to change the selection.'))
+        }
+        previousZones.push(box)
+      }
       start = floorPoint(e)
       stamp = frame.stamp
     } else dragState = [e.clientX, e.clientY, az, alt, ...pan, sliding]
   }
   stageEl.onpointermove = (e) => {
+    if (mode === 'zone' && e.isPrimary === false) return
     if (wallDrag) return window.worldUI.dragWall(wallDrag, floorPoint(e))
     if (start) return highlight(e)
     if (!dragState) return
@@ -1109,13 +1148,16 @@ const atlas = (() => {
     paint()
   }
   stageEl.onpointerup = (e) => {
+    if (mode === 'zone' && e.isPrimary === false) return
     if (wallDrag) {
       window.worldUI.endWall()
       wallDrag = null
       return
     }
-    if (start) highlight(e)
-    else if (
+    if (start) {
+      highlight(e)
+      if (box == null && previousZones.length) undoZone()
+    } else if (
       dragState &&
       !dragState[6] &&
       !remoteView &&
@@ -1135,7 +1177,9 @@ const atlas = (() => {
     }
     dragState = start = null
   }
-  stageEl.onpointercancel = () => {
+  stageEl.onpointercancel = (e) => {
+    if (mode === 'zone' && e?.isPrimary === false) return
+    if (mode === 'zone' && start) undoZone()
     if (wallDrag) window.worldUI.dragWall(wallDrag, wallDrag.start)
     wallDrag = null
     dragState = start = null
@@ -1150,14 +1194,17 @@ const atlas = (() => {
       robot = data.unit,
       epoch = version,
       ticket = stamp
-    const [x, y, w, h] = box,
-      [l, , , u] = frame.bounds,
-      unit = frame.mm
-    const area = [l + x * unit, u - (y + h) * unit, l + (x + w) * unit, u - y * unit].map(Math.round)
+    const boxes = [...previousZones, box]
+    const [l, , , u] = frame.bounds, unit = frame.mm
+    const [area, ...additional] = boxes.map(([x, y, w, h]) =>
+      [l + x * unit, u - (y + h) * unit, l + (x + w) * unit, u - y * unit].map(Math.round),
+    )
     if (
       !demo &&
       !(await window.confirmAction(
-        tr('Запустить уборку зоны?'),
+        additional.length
+          ? phrase('Запустить уборку всех зон?', 'Clean all selected zones?') + ' · ' + boxes.length
+          : tr('Запустить уборку зоны?'),
         tr('Робот начнёт движение в выделенной области. Проверьте карту и освободите пол.'),
       ))
     )
@@ -1170,10 +1217,10 @@ const atlas = (() => {
     let accepted = false
     try {
       if (demo) {
-        simulate('start', 0, [10])
-        demoBox = [x, y, w, h]
+        simulate('start', 0, boxes)
+        demoBox = boxes[0]
       } else {
-        await invoke('clean_zone', { stamp, area, unit: data.unit })
+        await invoke('clean_zone', { stamp, area, unit: data.unit, ...(additional.length ? { additional } : {}) })
         accepted = true
         engineering.ack('zone', [], true)
       }
@@ -1346,6 +1393,8 @@ const atlas = (() => {
       syncObstacles(false)
       dispose(scene)
       scene = layer = zoneMesh = null
+      previousZones = []
+      start = box = null
       mode = 'live'
       dirty = true
       labels.replaceChildren()

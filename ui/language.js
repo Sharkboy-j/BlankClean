@@ -11,6 +11,17 @@ try {
   if (!localStorage.getItem('bc.language')) localStorage.setItem('bc.language', bcLanguage)
 } catch {}
 const bcLocale = bcLanguage === 'ru' ? 'ru-RU' : 'en-US'
+const areaSystem = (() => {
+  try {
+    if (localStorage.getItem('bc.areaUnit') === 'imperial') return 'imperial'
+  } catch {}
+  return 'metric'
+})()
+const areaFactor = areaSystem === 'imperial' ? 1 / 0.3048 ** 2 : 1
+const areaUnit = areaSystem === 'imperial' ? 'ft²' : bcLanguage === 'ru' ? 'м²' : 'm²'
+function areaText(meters, maximumFractionDigits = 1) {
+  return (meters * areaFactor).toLocaleString(bcLocale, { maximumFractionDigits }) + ' ' + areaUnit
+}
 const macOS = !/Windows|Linux/.test(navigator.userAgent)
 function tr(text) {
   if (typeof text !== 'string') return text
@@ -87,17 +98,23 @@ function localizedError(value) {
   }
   const picker = document.getElementById('language')
   picker.value = bcLanguage
-  picker.onchange = () => {
+  const units = document.getElementById('areaUnits')
+  document.querySelector('#areaBar label').textContent = bcLanguage === 'ru' ? 'Единицы площади' : 'Area units'
+  units.options[0].textContent = bcLanguage === 'ru' ? 'м²' : 'm²'
+  units.value = areaSystem
+  picker.onchange = units.onchange = (event) => {
+    const language = event.target === picker
     const result = document.getElementById('languageResult')
     result.hidden = false
     try {
-      localStorage.setItem('bc.language', picker.value)
+      localStorage.setItem(language ? 'bc.language' : 'bc.areaUnit', event.target.value)
     } catch {
-      result.textContent = tr('Не удалось сохранить язык.')
-      picker.value = bcLanguage
+      result.textContent = language ? tr('Не удалось сохранить язык.') :
+        phrase('Не удалось сохранить единицы площади.', 'Could not save area units.')
+      event.target.value = language ? bcLanguage : areaSystem
       return
     }
-    if (picker.value === bcLanguage) {
+    if (picker.value === bcLanguage && units.value === areaSystem) {
       result.hidden = true
       return
     }
@@ -112,7 +129,8 @@ function localizedError(value) {
       atlas.editing ||
       atlas.showingHistory
     ) {
-      result.textContent = tr('Язык изменится при следующем запуске.')
+      result.textContent = units.value === areaSystem ? tr('Язык изменится при следующем запуске.') :
+        phrase('Настройки применятся при следующем запуске.', 'Settings will apply at next launch.')
       return
     }
     location.reload()

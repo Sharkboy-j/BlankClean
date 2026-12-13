@@ -660,3 +660,15 @@ const fleet = (() => {
   setInterval(scan, 35000)
   return { open, remember, setAuto, offline, preferred, paint, scan, bots, persist }
 })()
+
+function activeFaultCodes() {
+  const codes = Array.isArray(data.faults) ? data.faults.filter(n => Number.isInteger(n) && n !== 0) : []
+  if (profile()?.controls?.alerts && Number.isInteger(data.stationError) && data.stationError > 0)
+    codes.push(data.stationError)
+  return [...new Set(codes)]
+}
+
+function faultSummary(codes) {
+  const alerts = profile()?.controls?.alerts
+  return alerts ? codes.map(alerts.fault).join(' · ') : codes.join(', ')
+}

@@ -89,8 +89,8 @@ const studio = (() => {
       [
         'scan',
         tr('Площадь'),
-        d.area == null ? null : (d.area / 100).toLocaleString(bcLocale, { maximumFractionDigits: 2 }),
-        tr('м²'),
+        d.area == null ? null : (d.area / 100 * areaFactor).toLocaleString(bcLocale, { maximumFractionDigits: 2 }),
+        areaUnit,
       ],
       ['clock-3', tr('Время'), d.time == null ? null : Math.floor(d.time / 60), tr('мин')],
     ]

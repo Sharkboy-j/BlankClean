@@ -26,10 +26,10 @@ window.macUI = (() => {
   let lastIssue = '',
     lastToast = '',
     cleaning = false
-  const codeList = () =>
-    Array.isArray(data.faults) ? data.faults.filter(Number.isInteger).filter(Boolean).join(', ') : ''
+  let lastNotice = ''
+  const codeList = () => faultSummary(activeFaultCodes())
   function faultToast() {
-    const code = data.status === 15 ? codeList() || '?' : ''
+    const code = data.status === 15 ? codeList() || '?' : profile()?.controls?.alerts ? codeList() : ''
     if (code && code !== lastToast) toast(tr('Проверьте пылесос · ') + code, 5000)
     lastToast = code
   }
@@ -52,6 +52,9 @@ window.macUI = (() => {
     const issue = codeList() || (data.status === 15 ? '—' : '')
     if (issue && issue !== lastIssue) sendIssue(tr('Проверьте пылесос · ') + issue)
     lastIssue = issue
+    const notice = profile()?.controls?.alerts?.notice(data.deviceMessage)
+    if (notice && notice !== lastNotice) sendIssue(notice)
+    lastNotice = notice
     if ([4, 16, 17].includes(data.status) && data.job !== 10) cleaning = true
     if (cleaning && [1, 2, 9].includes(data.status)) {
       cleaning = false
@@ -103,7 +106,7 @@ window.macUI = (() => {
   function update() {
     if (lastRobot !== data.unit) {
       lastRobot = data.unit
-      lastIssue = lastToast = last = ''
+      lastNotice = lastIssue = lastToast = last = ''
       cleaning = false
       intent++
       $('#away').checked = read('away') && !demo && !isAccount(data.provider)
@@ -118,8 +121,8 @@ window.macUI = (() => {
     const detail =
       (data.battery ?? '—') +
       '%  ·  ' +
-      (data.area == null ? '—' : (data.area / 100).toLocaleString(bcLocale)) +
-      tr(' м²  ·  ') +
+      (data.area == null ? '— ' + areaUnit : areaText(data.area / 100, 2)) +
+      '  ·  ' +
       Math.floor((data.time || 0) / 60) +
       tr(' мин')
     const hash = status + detail

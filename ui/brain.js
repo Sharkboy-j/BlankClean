@@ -4,6 +4,8 @@ window.brain = (() => {
     day = 86400000,
     num = (n, unit = '', digits = 1) =>
       Number.isFinite(n) ? Number(n.toFixed(digits)).toLocaleString(bcLocale) + unit : '—'
+  const paceText = pace => num(pace == null ? null : pace * areaFactor, ' ' + areaUnit + phrase('/ч', '/h'))
+  const usageText = usage => num(usage == null ? null : usage / areaFactor, ' %/' + areaUnit, areaFactor === 1 ? 2 : 3)
   const date = (t) => new Date(t).toLocaleDateString(bcLocale, { day: 'numeric', month: 'short' })
   const median = (values) => {
     const a = values.filter(Number.isFinite).sort((a, b) => a - b)
@@ -359,9 +361,9 @@ window.brain = (() => {
     stats.replaceChildren()
     for (const [k, v] of [
       [tr('Завершено'), String(past.length)],
-      [tr('Площадь'), num(ledger.reduce((a, r) => a + r.area, 0) / 100, tr(' м²'))],
-      [tr('Темп сейчас'), num(pace, tr(' м²/ч'))],
-      [tr('Расход заряда'), num(active?.area > 100 ? eff(active) : use, tr(' %/м²'), 2)],
+      [tr('Площадь'), areaText(ledger.reduce((a, r) => a + r.area, 0) / 100)],
+      [tr('Темп сейчас'), paceText(pace)],
+      [tr('Расход заряда'), usageText(active?.area > 100 ? eff(active) : use)],
     ]) {
       const tile = line(stats, 'div', '', 'tile')
       line(tile, 'p', k)
@@ -382,7 +384,7 @@ window.brain = (() => {
       ? tr('По похожим уборкам (') +
         peer.length +
         tr('). Типичная площадь ') +
-        num(area / 100, tr(' м²')) +
+        areaText(area / 100) +
         tr('. Линия показывает длительность в минутах.')
       : tr('Для прогноза нужны две полные уборки того же типа и режима. Оставьте приложение открытым.')
     $('#spark').replaceChildren()
@@ -411,7 +413,7 @@ window.brain = (() => {
         tr('Положение не меняется'),
         tr('Проверьте, не застрял ли робот. Карта может обновляться с задержкой.'),
       )
-    if (data.faults?.length && data.status === 15) note(tr('Ошибка устройства'), data.faults.join(', '))
+    if (data.faults?.length && data.status === 15) note(tr('Ошибка устройства'), faultSummary(data.faults))
     if (
       doing &&
       has &&
@@ -439,7 +441,7 @@ window.brain = (() => {
       if (stats.length >= 2)
         note(
           tr('Меньший расход заряда'),
-          modes[stats[0][0] - 1][1] + ' · ' + num(stats[0][1], tr(' %/м²'), 2) + tr(' по истории.'),
+          modes[stats[0][0] - 1][1] + ' · ' + usageText(stats[0][1]) + tr(' по истории.'),
         )
     }
     const stops = ledger.slice(0, 10).reduce((n, r) => n + (r.stops || 0), 0)
@@ -462,8 +464,8 @@ window.brain = (() => {
       line(row, 'span', modes[i][1])
       const bar = line(row, 'div', '', 'paceBar')
       line(bar, 'b', '').style.width = ((speeds[i] || 0) / max) * 100 + '%'
-      line(row, 'strong', num(speeds[i], tr(' м²/ч')))
-      line(row, 'small', num(median(list.map(eff)), tr(' %/м²'), 2))
+      line(row, 'strong', paceText(speeds[i]))
+      line(row, 'small', usageText(median(list.map(eff))))
     })
     const wear = $('#wear')
     wear.replaceChildren()
@@ -591,7 +593,7 @@ window.brain = (() => {
                 : tr(' · фрагмент')) +
           (r.stops ? tr(' · задержки ') + r.stops : ''),
       )
-      line(row, 'span', num(r.area / 100, tr(' м²'), 2))
+      line(row, 'span', areaText(r.area / 100, 2))
       line(row, 'span', num(r.time / 60, tr(' мин'), 0))
       line(row, 'span', num(r.used, ' %'))
       if (r.route) {
@@ -618,7 +620,7 @@ window.brain = (() => {
       : tr('Нет связи')
     for (const [label, k, m, u, series] of [
       [tr('Заряд'), 'battery', 1, ' %', samples],
-      [tr('Убрано'), 'area', 0.01, tr(' м²'), samples],
+      [tr('Убрано'), 'area', 0.01 * areaFactor, ' ' + areaUnit, samples],
       [tr('Мощность'), 'fan', 1, ' / 4', samples],
       [tr('Подача воды'), 'water', 1, ' / 3', samples],
       [tr('Время диагностики'), 'delay', 1, tr(' мс'), diag],

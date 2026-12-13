@@ -151,7 +151,7 @@ function mapView() {
       ? tr('Выбрано комнат · ') + selected.length
       : tr('Выберите комнаты')
     : demo
-      ? tr('67,6 м²  ·  5 комнат  ·  Демо-карта')
+      ? areaText(67.6) + (bcLanguage === 'ru' ? '  ·  5 комнат  ·  Демо-карта' : '  ·  5 rooms  ·  Demo map')
       : data.rooms?.length
         ? tr('Комнат · ') + data.rooms.length
         : ''
@@ -162,9 +162,9 @@ function mapView() {
   $('#map').classList.toggle('nomap', !demo && !mapSrc)
   $('#roomlist').replaceChildren()
   if (!demo && some)
-    for (let { id, name } of data.rooms || []) {
+    for (const { id, name, category } of data.rooms || []) {
       const e = document.createElement('button')
-      e.textContent = name
+      e.textContent = profile()?.controls?.roomLabel?.(name, category) ?? name
       e.dataset.room = id
       e.classList.toggle('selected', selected.includes(id))
       $('#roomlist').append(e)
@@ -431,6 +431,7 @@ function moveDemo() {
   if (stage === 91) {
     stage = 0
     demoOrder.shift()
+    if (Array.isArray(demoOrder[0])) demoBox = demoOrder[0]
     if (!demoOrder.length) simulate('home')
   }
 }

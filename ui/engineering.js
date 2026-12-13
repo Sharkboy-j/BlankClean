@@ -111,7 +111,7 @@ const engineering = (() => {
     if (label) return label
     if (unit === 'bool')
       return v === 1 || v === true ? tr('Да') : v === 0 || v === false ? tr('Нет') : tr('Код ') + v
-    if (unit === 'area') return (v / 100).toLocaleString(bcLocale) + tr(' м²')
+    if (unit === 'area') return areaText(v / 100, 2)
     if (unit === 'time') return Math.floor(v / 60) + tr(' мин ') + (v % 60) + tr(' с')
     if (unit === 'codes') {
       const active = v.filter((n) => n !== 0 && (modelId() !== baseModel || n !== 100027))

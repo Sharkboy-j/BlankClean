@@ -22,6 +22,9 @@
     <script defer src="models.js"></script>
     <script defer src="dreame-models.js"></script>
     <script defer src="showroom.js"></script>
+    <script defer src="deerma-rooms.js"></script>
+    <script defer src="deerma-cloud.js"></script>
+    <script defer src="deerma-alerts.js"></script>
     <script defer src="deerma.js"></script>
     <script defer src="deerma-3d.js"></script>
     <script defer src="fleet.js"></script>
@@ -254,7 +257,7 @@
             /><span id="scrubPct"></span><button id="doneReplay" title="Закрыть повтор"><i>x</i></button>
           </div>
           <div id="zoneConfirm" class="cluster" hidden>
-            <span></span><button id="sendZone" class="primary">Убрать зону</button
+            <span></span><button id="undoZone" hidden><i>rotate-ccw</i></button><button id="sendZone" class="primary">Убрать зону</button
             ><button id="quitZone" title="Закрыть"><i>x</i></button>
           </div>
           <div id="roomlist" hidden></div>
@@ -698,6 +701,13 @@
           <select id="language" lang="en" aria-label="Language / Язык">
             <option value="ru" lang="ru">Русский</option>
             <option value="en">English</option>
+          </select>
+        </div>
+        <div id="areaBar">
+          <label for="areaUnits"></label>
+          <select id="areaUnits">
+            <option value="metric"></option>
+            <option value="imperial">ft²</option>
           </select>
         </div>
         <p id="languageResult" role="status" hidden></p>

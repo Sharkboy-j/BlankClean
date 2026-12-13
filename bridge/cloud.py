@@ -134,12 +134,16 @@ def current_map_object(c, req):
     if (req.get("model") != "deerma.vacuum.a2505" or req.get("map") != "deerma"
             or req.get("currentMap") != [4, 1]):
         return None
-    response = c.call_action(req["region"], req["did"], 4, 1, [])
+    return map_object(c, req, 1, [])
+
+
+def map_object(c, req, action, params):
+    response = c.call_action(req["region"], req["did"], 4, action, params)
     if not response or response.get("code") != 0:
         return None
     result = response.get("result") or {}
     if (result.get("code") != 0 or str(result.get("did")) != req["did"]
-            or result.get("siid") != 4 or result.get("aiid") != 1):
+            or result.get("siid") != 4 or result.get("aiid") != action):
         return None
     for item in result.get("out") or []:
         if isinstance(item, dict):
@@ -157,25 +161,64 @@ def fetch(c, req):
     name = current_map_object(c, req) if "currentMap" in req else req["object"]
     if not name:
         return output(error="X90 Ultra не вернул имя текущей карты. Проверьте карту в Xiaomi Home.")
-    url = c.get_map_url(req["region"], name)
+    return map_file(req, c.get_map_url(req["region"], name), model)
+
+
+def archive(c, req):
+    import deerma_cloud
+    if req.get("model") != "deerma.vacuum.a2505" or req.get("map") != "deerma":
+        return output(error="Нет поддержки этой модели.")
+    c.restore_session(**req["session"])
+    request, key = req["request"], req["key"]
+    if request == "messages":
+        events = c.get_device_fault_messages(req["region"], str(req["did"]), {"siid": 4, "eiid": 3})
+        return output(messages=[dict(code=event["code"], timestamp=event.get("timestamp")) for event in events])
+    if request == "firmware":
+        return output(**deerma_cloud.firmware(c, req))
+    if request in ("history", "record"):
+        entries = deerma_cloud.records(c, req)
+        if request == "history":
+            return output(records=[entry for entry, _ in entries])
+        name = next((obj for entry, obj in entries if key and entry.get("key") == key), None)
+        if not name:
+            return output(error="Запись недоступна. Обновите историю уборок.")
+    elif request == "floors" and req.get("action") == [4, 2]:
+        name = map_object(c, req, 2, [])
+    elif request == "floor" and req.get("action") == [4, 3] and 0 <= int(key) <= 99:
+        name = map_object(c, req, 3, [int(key)])
+    else:
+        return output(error="Неизвестный запрос.")
+    if not name:
+        return output(error="Xiaomi Home не вернул карту.")
+    return map_file(req, deerma_cloud.map_url(c, req, name), req["model"])
+
+
+def map_file(req, url, model):
     if not url or urlparse(url).scheme != "https":
         return output(error="Нет ссылки на карту. Проверьте, что карта сохранена в Xiaomi Home.")
     with metered(requests.Session()) as download, download.get(url,timeout=12,stream=True,allow_redirects=False) as response:
         if response.status_code != 200:
             return output(error="Карта пока недоступна в Xiaomi Home.")
         data = response.raw.read(16 * 1024 * 1024, decode_content=True)
+    if req.get("request") == "floors":
+        import deerma_cloud
+        return output(floors=deerma_cloud.floors(data))
     if req.get("map") == "deerma":
         from deerma_map import decode
         try:
             floor_map, floor, settings, saved, obstacles, layers = decode(data)
         except (ValueError, KeyError, TypeError, RuntimeError, OverflowError):
             return output(error="Не удалось разобрать карту X90 Ultra. Обновите карту в Xiaomi Home.")
+        if req.get("request") == "floor" and floor != int(req["key"]):
+            return output(error="Карта изменилась. Обновите список этажей.")
         result = render_data(floor_map)
         rooms = [dict(id=room.id, number=room.id - 2, name=room.name, **settings[room.id]) for room in floor_map.segments]
         scene = geometry(result, model, room_offset=0)
         scene.update(layers)
         scene["obstacles"] = obstacles
         scene["pngPadding"] = result.coordinates.offset / result.coordinates.scale
+        if req.get("op") == "deerma_cloud":
+            return output(png=image(result.png), scene=scene, floor=floor)
         return output(png=image(result.png), scene=scene, rooms=rooms, floor=floor, saved=saved)
     result = render_full(data, req["did"], model)
     output(png=image(result.png),scene=geometry(result, model))
@@ -205,6 +248,8 @@ def main():
                 if str(d.device_id) == req["did"] and d.model == req.get("model", MODEL):
                     return output(ip=d.local_ip)
             output(ip=None)
+        elif req.get("op") == "deerma_cloud":
+            archive(connector, req)
         elif req.get("op")=="map":
             fetch(connector,req)
     except XiaomiCloudAuthError:
@@ -212,6 +257,8 @@ def main():
     except requests.RequestException:
         output(error="Нет связи с Xiaomi. Проверьте интернет и повторите попытку.")
     except Exception:
+        if req.get("op") == "deerma_cloud":
+            return output(error="Не удалось прочитать данные X90 Ultra в Xiaomi Home.")
         output(error="Не удалось прочитать карту Xiaomi." if req.get("op")=="map" else "Ошибка входа в Xiaomi Home. Проверьте регион или используйте локальный доступ.")
 
 

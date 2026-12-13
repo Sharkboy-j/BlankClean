@@ -183,6 +183,15 @@ def profile(model, spec):
         action('fastMap','robot-extra.fast-building')
         action('cleanMap','robot-extra.clean-building')
         field('checkStep','vacuum.water-check-list')
+        field('expandedMap','robot-extra.expanded-map')
+        field('cleanTargets','vacuum.current-cleaning-config')
+        field('deviceMessage','robot-extra.message')
+        if acts.get('voice-management.download-voice')==(6,1,[1,5,6]):
+            actions['downloadVoice']=[6,1]
+        if acts.get('robot-extra.report-log')==(4,26,[]):
+            actions['reportLog']=[4,26]
+        if acts.get('robot-extra.get-map-list')==(4,2,[]):
+            actions['getMapList']=[4,2]
         # Actions 2.26 and 2.33 share a name, so check both the action ID and its inputs.
         vacuum_actions={a['iid']:a.get('in',[]) for s in spec['services'] if s['iid']==2 for a in s.get('actions',[])}
         if vacuum_actions.get(26)==[39]:
@@ -194,6 +203,10 @@ def profile(model, spec):
                 ('setWalls','set-virtual-walls',4,12,17),('setRestricted','set-virtual-sweep',4,13,17),
                 ('setDry','set-virtual-mop',4,15,17),('setThresholds','set-virtual-sill',4,16,17),
                 ('setCarpets','set-virtual-carpet',4,17,17),
+                ('splitRoom','split-room',2,14,10),('mergeRooms','merge-rooms',2,15,10),
+                ('getMapData','get-map-data',4,3,9),('replaceMap','replace-map',4,6,17),
+                ('deleteMap','del-map',4,8,9),('clearMapsExcept','clear-maps-except',4,29,9),
+                ('acceptExpansion','expanded-map',4,5,9),('rejectExpansion','no-expand-map',4,9,9),
                 ('switchFloor','switch-map',4,7,9),('saveFloor','saved-map',4,4,9)]:
             if acts.get(('vacuum.' if si==2 else 'robot-extra.')+name)==(si,ai,[pi]):
                 actions[key]=[si,ai]

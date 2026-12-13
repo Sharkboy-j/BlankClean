@@ -49,7 +49,7 @@ window.healthUI = (() => {
     const next = visible.filter((v) => v.hours != null).sort((a, b) => a.hours - b.hours)[0]
     const daily = dailyHours(rows)
     const left = next && daily ? Math.ceil(next.hours / daily) : null
-    const faults = (data.faults || []).filter((n) => Number.isInteger(n) && n)
+    const faults = activeFaultCodes()
     const issue = data.status === 15 || faults.length > 0
     $('#healthName').textContent =
       profile().name +
@@ -61,7 +61,7 @@ window.healthUI = (() => {
     total.textContent = life
       ? [
           t('Всего уборок · ', 'Total cleans · ') + life.count,
-          life.area != null && Math.round(life.area).toLocaleString(bcLocale) + t(' м²', ' m²'),
+          life.area != null && areaText(life.area, 0),
           life.seconds != null && Math.round(life.seconds / 3600).toLocaleString(bcLocale) + t(' ч', ' h'),
         ]
           .filter(Boolean)
@@ -85,7 +85,7 @@ window.healthUI = (() => {
     const first = next || [...read].sort((a, b) => a.pct - b.pct)[0]
     $('#healthText p').textContent = issue
       ? faults.length
-        ? t('Коды ошибок · ', 'Fault codes · ') + faults.join(', ')
+        ? (profile().controls?.alerts ? '' : t('Коды ошибок · ', 'Fault codes · ')) + faultSummary(faults)
         : t('Робот сообщил об ошибке.', 'Robot reported an error.')
       : low.length
         ? low.map((r) => r.n).join(' · ')
@@ -152,7 +152,7 @@ window.healthUI = (() => {
       for (const rate of stats.series) {
         const bar = document.createElement('div')
         bar.style.height = (100 * rate) / max + '%'
-        bar.title = rate.toLocaleString(bcLocale, { maximumFractionDigits: 2 }) + tr(' %/м²')
+        bar.title = (rate / areaFactor).toLocaleString(bcLocale, { maximumFractionDigits: 2 }) + (' %/' + areaUnit)
         trend.append(bar)
       }
       trend.setAttribute(
@@ -165,8 +165,8 @@ window.healthUI = (() => {
     }
     $('#batteryCard p').textContent = stats
       ? t('Расход заряда · ', 'Battery use · ') +
-        stats.rate.toLocaleString(bcLocale, { maximumFractionDigits: 2 }) +
-        tr(' %/м²') +
+        (stats.rate / areaFactor).toLocaleString(bcLocale, { maximumFractionDigits: 2 }) +
+        (' %/' + areaUnit) +
         (stats.change == null
           ? t(' по трём похожим уборкам', ' across three similar runs')
           : '  ·  ' +
@@ -174,8 +174,8 @@ window.healthUI = (() => {
             stats.change +
             t('% к предыдущим трём уборкам', '% vs the previous three runs'))
       : t(
-          'Для оценки расхода нужны три похожие полные уборки от 5 м².',
-          'Battery use requires three similar full runs of at least 5 m².',
+          'Для оценки расхода нужны три похожие полные уборки от ' + areaText(5) + '.',
+          'Battery use requires three similar full runs of at least ' + areaText(5) + '.',
         )
     $('#device').textContent = demo
       ? t('Демонстрационные данные', 'Sample readings')

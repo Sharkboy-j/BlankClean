@@ -301,7 +301,7 @@ window.worldUI = (() => {
       : frame.blocks.reduce((v, r) => v + (r[4] === id ? r[2] * r[3] : 0), 0) * (frame.mm / 1000) ** 2
     const text =
       area > 0
-        ? ' · ≈' + area.toLocaleString(t('ru', 'en'), { maximumFractionDigits: 1 }) + t(' м²', ' m²')
+        ? ' · ≈' + areaText(area)
         : ''
     $('#roomCard strong').textContent = room.name + text
     const fields = $('#roomChoices')

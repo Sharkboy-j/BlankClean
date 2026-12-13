@@ -89,8 +89,8 @@ window.monthCard = (() => {
     circle(6, 29, 2.4, '#fff')
     ctx.restore()
     label(date[0].toLocaleUpperCase(bcLocale) + date.slice(1), 540, 445, 38, 500, muted, 460, 'center')
-    label(fmt(area), 540, 601, 151, 675, '#ffffff', 482, 'center')
-    label(t('м² убрано', 'm² cleaned'), 540, 674, 40, 520, '#d7e2ee', 460, 'center')
+    label(fmt(area * areaFactor), 540, 601, 151, 675, '#ffffff', 482, 'center')
+    label(areaUnit + t(' убрано', ' cleaned'), 540, 674, 40, 520, '#d7e2ee', 460, 'center')
     const hrs = t(' ч', ' h')
     const metrics = [
       [fmt(count), t('Уборок', 'Runs')],
@@ -107,8 +107,7 @@ window.monthCard = (() => {
     label(t('По сохранённым данным уборок', 'Based on saved cleaning records'), 68, 1241, 27, 500, '#e1eaf5')
     label(
       t('Оценка экономии при ручной уборке ', 'Time saved at a manual cleaning speed of ') +
-        rate +
-        t(' м²/ч', ' m²/h'),
+        fmt(rate * areaFactor) + ' ' + areaUnit + t('/ч', '/h'),
       68,
       1286,
       26,

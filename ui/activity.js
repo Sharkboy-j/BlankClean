@@ -3,13 +3,25 @@
 window.activityUI = (() => {
   const t = phrase
   const fmt = (n, d = 1) => n.toLocaleString(bcLocale, { maximumFractionDigits: d })
-  const sq = t(' м²', ' m²'),
+  const sq = ' ' + areaUnit,
     hr = t(' ч', ' h'),
     min = t(' мин', ' min')
   const labels = [t('Уборки', 'Runs'), t('Площадь', 'Area'), t('Время', 'Time')]
   const palette = ['#ff4572', '#83d945', '#24cadf']
   const defaults = [7, 200, 300, 45],
     inputs = ['#goalCount', '#goalArea', '#goalTime', '#manualRate'].map($)
+  const factor = i => i === 1 || i === 3 ? areaFactor : 1
+  const limits = inputs.map(input => Number(input.max))
+  if (areaSystem === 'imperial') {
+    for (const i of [1, 3]) {
+      const input = inputs[i]
+      input.parentNode.firstChild.textContent = i === 1
+        ? t('Площадь за неделю, ft²', 'Weekly area, ft²')
+        : t('Скорость ручной уборки, ft²/ч', 'Manual cleaning speed, ft²/h')
+      input.min = Math.ceil(areaFactor)
+      input.max = Math.floor(limits[i] * areaFactor)
+    }
+  }
   let scope = '',
     goals,
     month,
@@ -96,14 +108,18 @@ window.activityUI = (() => {
       if (
         Array.isArray(values) &&
         values.length === 4 &&
-        values.every((v, i) => Number.isInteger(v) && v > 0 && v <= Number(inputs[i].max))
+        values.every((v, i) => Number.isFinite(v) && v >= 1 && v <= limits[i] &&
+          (i === 1 || i === 3 || Number.isInteger(v)))
       )
         return values
     } catch {}
     return defaults.slice()
   }
   $('#editGoals').onclick = () => {
-    inputs.forEach((field, i) => (field.value = goals[i]))
+    inputs.forEach((field, i) => {
+      field.value = Math.min(Number(field.max), Math.max(Number(field.min), Math.round(goals[i] * factor(i))))
+      field.defaultValue = field.value
+    })
     $('#rateHint').textContent = t(
       'Делим убранную площадь на вашу скорость ручной уборки. Получаем примерную экономию времени. Цели сохраняются отдельно для каждого робота.',
       'Estimated time saved is area divided by your manual cleaning speed. Goals are saved per robot.',
@@ -113,7 +129,9 @@ window.activityUI = (() => {
   $('#goalForm').onsubmit = (e) => {
     e.preventDefault()
     if (!$('#goalForm').reportValidity()) return
-    const values = inputs.map((field) => field.valueAsNumber)
+    const values = inputs.map((field, i) =>
+      field.value === field.defaultValue ? goals[i] : field.valueAsNumber / factor(i),
+    )
     try {
       localStorage.setItem(key(), JSON.stringify(values))
     } catch {
@@ -136,8 +154,8 @@ window.activityUI = (() => {
         const row = node(key, 'div')
         row.style.setProperty('--tone', color)
         node(row, 'span', labels[i])
-        const metric = node(row, 'strong', fmt(v, i === 2 ? 0 : 1))
-        node(metric, 'small', ' / ' + fmt(goals[i]) + ['', sq, min][i])
+        const metric = node(row, 'strong', fmt(v * factor(i), i === 2 ? 0 : 1))
+        node(metric, 'small', ' / ' + fmt(goals[i] * factor(i)) + ['', sq, min][i])
         const track = '<circle cx="110" cy="110" r="' + r + '" stroke="' + color + '" opacity=".15"/>'
         if (!p) return track
         return (
@@ -171,7 +189,7 @@ window.activityUI = (() => {
         ? t('Уборок ', 'Runs ') +
           values[0] +
           '  ·  ' +
-          fmt(values[1]) +
+          fmt(values[1] * areaFactor) +
           sq +
           '  ·  ' +
           fmt(values[2], 0) +
@@ -259,7 +277,7 @@ window.activityUI = (() => {
     const stats = $('#periodStats')
     stats.replaceChildren()
     const [n, area, minutes] = a.totals
-    const values = [fmt(n), fmt(area) + sq, fmt(minutes / 60) + hr, '≈ ' + fmt(area / goals[3]) + hr]
+    const values = [fmt(n), fmt(area * areaFactor) + sq, fmt(minutes / 60) + hr, '≈ ' + fmt(area / goals[3]) + hr]
     const names = [...labels, t('Сэкономлено', 'Time saved')]
     values.forEach((v, i) => {
       const box = node(stats, 'div')
@@ -271,7 +289,7 @@ window.activityUI = (() => {
     const annual = node(year, 'div'),
       rooms = node(year, 'div')
     node(annual, 'span', t('За ', 'Year ') + a.year + t(' год', ''))
-    node(annual, 'strong', fmt(a.annual[1]) + sq + '  ·  ' + fmt(a.annual[2] / 60) + hr)
+    node(annual, 'strong', fmt(a.annual[1] * areaFactor) + sq + '  ·  ' + fmt(a.annual[2] / 60) + hr)
     node(rooms, 'span', t('Чаще всего по маршрутам', 'Most visits on saved routes'))
     topRoom(a, node(rooms, 'strong', t('Нет данных о комнатах', 'No room data'), 'topRoom'))
     $('#historyHint').textContent =
@@ -282,8 +300,7 @@ window.activityUI = (() => {
           ? t('Оставьте приложение открытым на время уборки. ', 'Keep the app open during a run. ')
           : '') +
       t('Экономия времени при ручной уборке ', 'Time saved at a manual pace of ') +
-      goals[3] +
-      t(' м²/ч.', ' m²/h.')
+      fmt(goals[3] * areaFactor) + sq + t('/ч.', '/h.')
     $('#reportBtn').disabled = !n
   }
   function paint(rows, unit) {

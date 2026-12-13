@@ -328,19 +328,19 @@ body[data-screen='map']:has(#map.picking) #toast {
 :root[data-platform] {
   font-family: 'Segoe UI', 'Noto Sans', 'DejaVu Sans', sans-serif;
 }
-#languageBar {
+:is(#languageBar, #areaBar) {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
   margin: 12px 0;
 }
-#languageBar label {
+:is(#languageBar, #areaBar) label {
   font-size: 14px;
   font-weight: 500;
   margin: 0;
 }
-#languageBar select {
+:is(#languageBar, #areaBar) select {
   margin: 0;
   width: 150px;
   color: var(--ink);

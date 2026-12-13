@@ -535,6 +535,10 @@ impl Robot {
                             if let Some(step) = deerma::water_step(v) {
                                 out["checkStep"] = json!(step);
                             }
+                        } else if *name == "cleanTargets" {
+                            if let Some(targets) = deerma::clean_targets(v) {
+                                out["cleanTargets"] = json!(targets);
+                            }
                         } else if v.is_boolean()
                             || v.is_number()
                             || matches!(*name, "rooms" | "object" | "faults")
@@ -618,21 +622,27 @@ impl Robot {
         out["unit"] = json!(hex::encode(self.did));
         Ok(out)
     }
-    pub fn zone(&mut self, [x, y, a, b]: [i32; 4]) -> Result<()> {
+    pub fn zone(&mut self, area: [i32; 4]) -> Result<()> {
+        self.zones(&[area])
+    }
+
+    pub fn zones(&mut self, areas: &[[i32; 4]]) -> Result<()> {
         if self.remote || !matches!(self.status, 1 | 2 | 9) {
             return Err("Дождитесь ожидания или зарядки.".into());
         }
         let profile = self.profile()?;
         let (s, action_id) = profile.action("zone")?;
         let input = match profile.layout {
-            Layout::Deerma => {
+            Layout::Deerma if (1..=5).contains(&areas.len()) => {
                 self.deerma_check_start()?;
-                deerma::zone_input([x, y, a, b])
+                deerma::zone_input(areas)
             }
-            Layout::Standard => {
+            Layout::Standard if areas.len() == 1 => {
+                let [x, y, a, b] = areas[0];
                 let blocks = json!([{"blocks_region":[x,b,x,y,a,y,a,b],"blocks_attr":0}]);
                 json!([{"piid":12,"value":blocks.to_string()}])
             }
+            _ => return Err(UNAVAILABLE.into()),
         };
         self.link()?.action(s, action_id, input)
     }

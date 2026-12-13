@@ -165,6 +165,14 @@ def decode(blob):
                     key: prefer[key] for key in ("count", "mode", "wind", "water", "drag", "order")
                     if isinstance(prefer, dict) and type(prefer.get(key)) is int
                 })
+                neighbors = room.get("neibs")
+                if isinstance(neighbors, str):
+                    neighbors = neighbors.split(",")
+                if isinstance(neighbors, list):
+                    settings[room_id]["neighbors"] = sorted({
+                        int(n) for n in neighbors[:64] if str(n).isascii() and str(n).isdigit()
+                        and len(str(n)) <= 2 and 3 <= int(n) <= 63 and int(n) != room_id
+                    })
                 labels[room_id] = MapSegment(room_id, str(room.get("name") or "").strip()[:80])
     obstacles = list(_obstacles(payload.get("aiInfos"), left, top, width, height))
     layers = _markings(payload, left, top, width, height)

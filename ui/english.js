@@ -1,5 +1,7 @@
 // English UI strings keyed by the Russian source. Device and user data stay unchanged.
 const english = {
+  "Зоны не должны повторяться.": "Each zone must be different.",
+  "Можно выбрать до пяти зон.": "Select up to five zones.",
   "Состояние изменилось. Обновите данные робота.": "State changed. Refresh robot readings.",
   "Неизвестный режим": "Unknown mode",
   "Ожидание": "Idle",
@@ -637,6 +639,14 @@ const english = {
   "Сервис": "Service",
   "X90 Ultra не вернул имя текущей карты. Проверьте карту в Xiaomi Home.": "X90 Ultra did not return a map reference. Check the current map in Xiaomi Home.",
   "Не удалось разобрать карту X90 Ultra. Обновите карту в Xiaomi Home.": "Could not decode the X90 Ultra map. Refresh the map in Xiaomi Home.",
+  "Для Xiaomi Home нужен вход по QR-коду.": "Sign in to Xiaomi Home with a QR code.",
+  "Нет поддержки этой модели.": "This model is not supported.",
+  "Неизвестный запрос.": "Unknown request.",
+  "Запись недоступна. Обновите историю уборок.": "Record unavailable. Refresh the cleaning history.",
+  "Карта изменилась. Обновите список этажей.": "The map has changed. Refresh the floor list.",
+  "Xiaomi Home не вернул карту.": "Xiaomi Home did not return a map.",
+  "Xiaomi Home не вернул сведения о прошивке.": "Xiaomi Home did not return firmware information.",
+  "Не удалось прочитать данные X90 Ultra в Xiaomi Home.": "Could not read X90 Ultra data from Xiaomi Home.",
   "Ошибка входа в Xiaomi Home. Проверьте регион или используйте локальный доступ.": "Xiaomi Home sign-in failed. Check your region or use a local connection.",
   "Состояние робота": "Robot status",
   "Заряд батареи": "Battery level",

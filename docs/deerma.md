@@ -10,6 +10,12 @@ This experimental profile targets `deerma.vacuum.a2505`. It builds on [Sharkboy-
 
 **Map → Markings** shows layers reported by the robot, including carpets, thresholds, virtual walls, no-go and no-mop zones. Changes stay in the editor until you confirm **Save to robot**. Saving replaces the entire selected layer. BlankClean checks it against a fresh map first. After a write, verify the result in Xiaomi Home before cleaning.
 
+Select **Zone** and draw up to five rectangles in sequence. The undo button removes the most recent one. While cleaning, the 3D view can highlight the rooms or zones reported by the robot. Choose m² or ft² in general settings.
+
+In **Service**, edit schedules, change room types, merge adjoining rooms or split a room by marking two ends of a line. Check the floor and names before confirming changes. Deletion and replacement can permanently remove maps. Reloading a saved floor uses the robot's copy. A local plan cannot be uploaded.
+
+With Xiaomi Home linked, request messages and firmware information. Map access also enables cleaning history and floor previews without switching floors. Install firmware and manage sharing in Xiaomi Home. The robot downloads voice packs and sends diagnostic logs directly to the manufacturer, only after confirmation. Local network only mode blocks both requests. These additions still need hardware verification.
+
 For an initial check, open the panels without confirming actions. If the floor, boundaries or position look wrong, leave the robot stationary and report the firmware version, OS and affected view. Keep maps, addresses and account information private.
 
 ## Русский
@@ -21,5 +27,11 @@ For an initial check, open the panels without confirming actions. If the floor, 
 3. В разделе **Станция** можно посмотреть состояние баков, мешка и поддона. В разделе **Расширенное управление → Сервис** доступны расписание, тихие часы, этажи и ресурс расходников. Набор функций зависит от прошивки и показаний робота.
 
 В разделе **Карта → Разметка** доступны слои, которые передал робот. Это могут быть ковры, пороги, виртуальные стены, запретные зоны и зоны без влажной уборки. Изменения остаются в редакторе до подтверждения **Сохранить на роботе**. При сохранении целиком заменяется выбранный слой. Перед записью BlankClean сверяет его со свежей картой. После записи проверьте результат в Xiaomi Home до запуска уборки.
+
+В режиме **Зона** нарисуйте по очереди до пяти прямоугольников. Кнопка отмены убирает последний. Во время уборки 3D-карта выделяет комнаты или зоны, если робот передаёт их координаты или номера. В общих настройках можно выбрать м² или ft².
+
+В разделе **Сервис** можно изменить расписание и тип комнаты, объединить смежные комнаты или разделить комнату, отметив два конца линии. Сверяйте этаж и названия перед подтверждением. Удаление и замена карт необратимы. Восстановить можно только карту, сохранённую на самом роботе. Загрузить локальный план в робот нельзя.
+
+После входа в Xiaomi Home можно запросить сообщения робота и проверить наличие прошивки. При включённой загрузке карт также доступны история уборок и просмотр этажей без переключения. Для установки прошивки и общего доступа используйте Xiaomi Home. Робот сам загружает голосовые пакеты и отправляет диагностические журналы производителю после подтверждения. Режим «Только локальная сеть» блокирует обе команды. Новые функции требуют проверки на реальном устройстве.
 
 Для первой проверки достаточно открыть панели без подтверждения действий. Если этаж, границы или позиция отображаются неверно, не запускайте уборку. В сообщении об ошибке укажите версию прошивки, ОС и название экрана. Не публикуйте карту, адреса и данные аккаунта.

@@ -4,6 +4,36 @@ use serde_json::{Value, json};
 use std::io::Read;
 
 const CHANGED: &str = "Состояние изменилось. Обновите данные робота.";
+// Только пакеты из списка языков Xiaomi Home для a2505. Адрес и контрольная сумма не приходят от клиента.
+const VOICE_PACKS: &[(&str, &str, &str, &str)] = &[
+    ("2_3", "en", "English", "57d3988873e69caf959fea905b415692"),
+    ("3_3", "ru", "Русский", "0446ae8b8e130a14e5ad72460a271ccd"),
+    ("4_3", "de", "Deutsch", "b2caffaabf5d59fbba226967bfe4a2b8"),
+    ("5_3", "it", "Italiano", "66812fdbda3e96ea3104be3bd7631c54"),
+    ("6_3", "fr", "Français", "e55aa110b810d1b933f2c8528f3af321"),
+    ("7_3", "pl", "Polski", "a85ea624c042572a8bed26329d734f80"),
+    ("8_3", "es", "Español", "1289fa706d78edec4fddae7bc708ae9b"),
+    ("9_3", "kr", "한국어", "707c660aba6316c363062e3448a55986"),
+    ("10_3", "tw", "國語", "d4c224fd1e7711221bcbc82f1f8435c8"),
+    ("11_5", "vt", "Tiếng Việt", "72ccfb0681c71ecc868d261b1d104ee9"),
+    ("12_1", "pt", "Português (Brasil)", "353b9567ee150fc23acd35e5fbffe328"),
+    ("13_1", "tr", "Türkçe", "2d80e868d0e59f8b7fa52737425e2fd3"),
+    ("14_1", "ua", "Українська", "0bba1eac70a95d7c4cc5aed6729a81cf"),
+];
+
+fn voice_state(link: &mut Link<'_>) -> Result<Value> {
+    let rows = read(link, &[(6, 1), (6, 2)])?;
+    let code = |raw: &Value| {
+        raw.as_str()
+            .filter(|s| s.len() <= 24 && s.bytes().all(|c| c.is_ascii_digit() || c == b'_'))
+            .map(str::to_owned)
+    };
+    let current = code(&rows[1])
+        .filter(|s| s.as_bytes().first().is_some_and(u8::is_ascii_digit))
+        .ok_or(BAD)?;
+    Ok(json!({"current":current,"target":code(&rows[0])}))
+}
+
 const PARTS: &[&str] = &[
     "sideBrush",
     "rollBrush",
@@ -16,15 +46,33 @@ const PARTS: &[&str] = &[
     "baseStationOutlet",
 ];
 
-pub(super) fn zone_input([x, y, a, b]: [i32; 4]) -> Value {
+pub(super) fn zone_input(areas: &[[i32; 4]]) -> Value {
     // Convert SDK coordinates in millimeters back to 5 cm cells on the X90 display.
-    let [left, top, right, bottom] = [x, -b, a, -y].map(|mm| (mm + 25) / 50);
-    let corners = format!("{left},{top},{right},{top},{right},{bottom},{left},{bottom}");
+    let corners = areas
+        .iter()
+        .map(|&[x, y, a, b]| {
+            let [left, top, right, bottom] = [x, -b, a, -y].map(|mm| (mm + 25) / 50);
+            format!("{left},{top},{right},{top},{right},{bottom},{left},{bottom}")
+        })
+        .collect::<Vec<_>>()
+        .join(",");
     json!([{"piid":5,"value":2},{"piid":28,"value":corners}])
 }
 
 pub(super) fn room_input(list: &str) -> Value {
     json!([{"piid":5,"value":3},{"piid":28,"value":list}])
+}
+
+pub(super) fn clean_targets(raw: &Value) -> Option<Vec<u16>> {
+    let list = raw.as_str()?.trim();
+    if list.is_empty() || list.len() > 512 {
+        return None;
+    }
+    let targets = list
+        .split(',')
+        .map(|part| part.trim().parse::<u16>().ok().filter(|n| *n <= 800))
+        .collect::<Option<Vec<_>>>()?;
+    (targets.len() <= 40).then_some(targets)
 }
 
 pub(super) fn water_step(raw: &Value) -> Option<u8> {
@@ -89,7 +137,7 @@ fn floors(raw: &Value) -> Vec<Value> {
         .unwrap_or_default()
         .split(',')
         .filter_map(|item| {
-            let (id, name) = item.split_once('_')?;
+            let (id, name) = item.split_once('_').unwrap_or((item, ""));
             let id = id.parse::<u8>().ok().filter(|n| *n <= 99)?;
             Some(json!({"id":id,"name":name.chars().take(80).collect::<String>()}))
         })
@@ -216,6 +264,73 @@ fn covers(points: &[[i32; 2]], point: [i32; 2]) -> bool {
     sides.clone().all(|n| n >= 0) || sides.all(|n| n <= 0)
 }
 
+fn split_line(args: &Value, room: u8, bounds: [i32; 4], scene: &Value) -> Result<String> {
+    let [[x, y], [u, v]]: [[i32; 2]; 2] =
+        serde_json::from_value(args["points"].clone()).map_err(|_| UNAVAILABLE)?;
+    let [left, bottom, right, top] = bounds;
+    let (width, height) = ((right - left) / 50 + 1, (top - bottom) / 50 + 1);
+    if !(1..=800).contains(&width)
+        || !(1..=800).contains(&height)
+        || [x, u].iter().any(|&n| n < 0 || n >= width)
+        || [y, v].iter().any(|&n| n < 0 || n >= height)
+    {
+        return Err(CHANGED.into());
+    }
+    let mut mask = vec![false; (width * height) as usize];
+    for block in scene["blocks"].as_array().ok_or(CHANGED)? {
+        if block[4] != room {
+            continue;
+        }
+        let [bx, by, w, h, _]: [i32; 5] =
+            serde_json::from_value(block.clone()).map_err(|_| CHANGED)?;
+        if bx < 0 || by < 0 || w < 1 || h < 1 || w > width - bx || h > height - by {
+            return Err(CHANGED.into());
+        }
+        for row in by..by + h {
+            let start = (row * width + bx) as usize;
+            mask[start..start + w as usize].fill(true);
+        }
+    }
+    // Линия должна пересекать выбранную комнату, оба конца остаются снаружи.
+    let steps = (u - x).abs().max((v - y).abs());
+    let inside = |a, b| mask[(b * width + a) as usize];
+    if inside(x, y)
+        || inside(u, v)
+        || (1..steps).all(|step| {
+            let at = |a, b| (a * (steps - step) + b * step + steps / 2) / steps;
+            !inside(at(x, u), at(y, v))
+        })
+    {
+        return Err(UNAVAILABLE.into());
+    }
+    let (ox, oy) = (left / 50, -top / 50);
+    Ok(format!("{},{},{},{}", ox + x, oy + y, ox + u, oy + v))
+}
+
+fn connected_rooms(args: &Value, scene: &Value) -> Result<Vec<u8>> {
+    let ids: Vec<u8> = serde_json::from_value(args["rooms"].clone()).map_err(|_| UNAVAILABLE)?;
+    if !(2..=15).contains(&ids.len()) {
+        return Err(UNAVAILABLE.into());
+    }
+    let rooms = scene["rooms"].as_array().ok_or(CHANGED)?;
+    let mut connected = vec![ids[0]];
+    let mut cursor = 0;
+    while let Some(&id) = connected.get(cursor) {
+        let room = rooms.iter().find(|r| r["id"] == id).ok_or(CHANGED)?;
+        let neighbors = room["neighbors"].as_array().ok_or(CHANGED)?;
+        for &next in &ids {
+            if neighbors.iter().any(|n| *n == next) && !connected.contains(&next) {
+                connected.push(next);
+            }
+        }
+        cursor += 1;
+    }
+    if connected.len() != ids.len() {
+        return Err(UNAVAILABLE.into());
+    }
+    Ok(ids)
+}
+
 impl Robot {
     // An X90 may still report "docked" while it is checking the water supply.
     // Read again after the user has selected rooms or confirmed a zone.
@@ -230,6 +345,47 @@ impl Robot {
             return Err(CHANGED.into());
         }
         Ok(())
+    }
+
+    pub fn edit_rooms(
+        &mut self,
+        op: &str,
+        args: &Value,
+        bounds: [i32; 4],
+        scene: &Value,
+    ) -> Result<Value> {
+        let profile = self.profile()?;
+        let (s, a) = profile.action(op)?;
+        let floor = self.floor.filter(|id| *id <= 99).ok_or(CHANGED)?;
+        if profile.layout != Layout::Deerma
+            || self.remote
+            || self.floor_saved != Some(true)
+            || args["floor"] != floor
+        {
+            return Err(CHANGED.into());
+        }
+        let mut command = json!({"mapId":floor});
+        match op {
+            "mergeRooms" => command["roomIds"] = json!(connected_rooms(args, scene)?),
+            "splitRoom" => {
+                let room = number(&args["room"], 63)?;
+                if self.rooms.len() >= 15 || !self.rooms.contains(&u32::from(room)) {
+                    return Err(CHANGED.into());
+                }
+                command["roomId"] = json!(room);
+                command["points"] = json!(split_line(args, room, bounds, scene)?);
+            }
+            _ => return Err(UNAVAILABLE.into()),
+        }
+        self.deerma_check_start()?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|_| UNAVAILABLE)?;
+        command["ts"] = json!(now.as_secs().to_string());
+        self.link()?
+            .action(s, a, json!([{"piid":10,"value":command.to_string()}]))?;
+        self.rooms.clear();
+        Ok(json!({"timestamp":command["ts"]}))
     }
 
     pub fn save_markings(
@@ -333,20 +489,68 @@ impl Robot {
             let existing = read(&mut link, &[(2, 25)])
                 .ok()
                 .and_then(|rows| timers(&rows[0]));
-            let schedules = existing.map(|rows| {
-                rows.iter()
-                    .map(|r| {
-                        json!({"id":r["id"],"hour":r["hour"],"min":r["min"],"on":r["on"],
-                    "type":r["type"],"repeat":r["repeat"]})
-                    })
-                    .collect::<Vec<_>>()
-            });
+            let schedules = existing.map(|rows| rows.iter().map(timer_snapshot).collect::<Vec<_>>());
             return Ok(
                 json!({"floors":floors(&props[3]),"quiet":quiet,"parts":parts,"zone":props[1],"schedules":schedules}),
             );
         }
+        if op == "roomResult" {
+            let rows = read(&mut self.link()?, &[(2, 11)])?;
+            let reply = rows[0].as_str().unwrap_or_default();
+            let mut parts = reply.split('_');
+            let operation = match parts.next() {
+                Some("split") => "splitRoom",
+                Some("merge") => "mergeRooms",
+                _ => return Ok(Value::Null),
+            };
+            let code = parts.next().and_then(|part| part.parse::<u8>().ok());
+            let timestamp = parts.next().filter(|part| {
+                (1..=12).contains(&part.len()) && part.bytes().all(|c| c.is_ascii_digit())
+            });
+            if args["op"] != operation || timestamp.is_none() || timestamp != args["timestamp"].as_str() {
+                return Ok(Value::Null);
+            }
+            return Ok(json!(code));
+        }
+        if op == "serial" {
+            let rows = read(&mut self.link()?, &[(1, 5)])?;
+            let serial = rows[0]
+                .as_str()
+                .filter(|s| (1..=96).contains(&s.len()) && !s.contains(char::is_control))
+                .ok_or(BAD)?;
+            return Ok(json!(serial));
+        }
+        if op == "voiceInfo" {
+            profile.action("downloadVoice")?;
+            let state = voice_state(&mut self.link()?)?;
+            let packs: Vec<_> = VOICE_PACKS
+                .iter()
+                .map(|(code, _, name, _)| json!({"code":code,"name":name}))
+                .collect();
+            return Ok(json!({"state":state,"packs":packs}));
+        }
         let (s, a) = profile.action(op)?;
         let (piid, parameter) = match op {
+            "downloadVoice" if args["confirmed"] == true => {
+                let &(code, language, _, md5) = VOICE_PACKS
+                    .iter()
+                    .find(|pack| args["code"] == pack.0)
+                    .ok_or(UNAVAILABLE)?;
+                let mut link = self.link()?;
+                let state = voice_state(&mut link)?;
+                if state != args["previous"] || state["current"] == code {
+                    return Err(CHANGED.into());
+                }
+                let url = format!("https://deerma-data-sg.ks3-sgp.ksyuncs.com/%20a2505_a2506/sounds/v4/{language}.tar.gz");
+                link.action(s, a, json!([
+                    {"piid":1,"value":code}, {"piid":5,"value":url}, {"piid":6,"value":md5}
+                ]))?;
+                return Ok(Value::Null);
+            }
+            "reportLog" if args["confirmed"] == true => {
+                self.link()?.action(s, a, json!([]))?;
+                return Ok(Value::Null);
+            }
             "timeZone" => (
                 4,
                 json!(
@@ -394,7 +598,16 @@ impl Robot {
                 let rows = read(&mut self.link()?, &[(2, 25)])?;
                 let existing = timers(&rows[0]).ok_or(CHANGED)?;
                 let mut timer = schedule(profile, args, &existing)?;
-                if args["action"] == "add"
+                if args["action"] == "edit" && args["previous"]["type"] == 2 {
+                    let floor = self.floor.filter(|id| *id <= 99).ok_or(CHANGED)?;
+                    if self.floor_saved != Some(true)
+                        || inner(&args["previous"]["mapId"]) != floor
+                        || args["floor"] != floor
+                    {
+                        return Err(CHANGED.into());
+                    }
+                }
+                if matches!(args["action"].as_str(), Some("add" | "edit"))
                     && let Some(rooms) = args.get("rooms")
                 {
                     let floor = self.floor.filter(|id| *id <= 99).ok_or(CHANGED)?;
@@ -420,16 +633,55 @@ impl Robot {
                 }
                 (10, json!(timer.to_string()))
             }
+            "acceptExpansion" | "rejectExpansion" => {
+                let current = self.floor.filter(|id| *id <= 99).ok_or(CHANGED)?;
+                self.deerma_check_start()?;
+                if args["floor"] != current || read(&mut self.link()?, &[(4, 18)])?[0] != true {
+                    return Err(CHANGED.into());
+                }
+                (9, json!(current))
+            }
+            "deleteMap" | "replaceMap" | "clearMapsExcept" => {
+                let current = self.floor.filter(|id| *id <= 99).ok_or(CHANGED)?;
+                let target = number(&args["target"], 99)?;
+                self.deerma_check_start()?;
+                let rows = read(&mut self.link()?, &[(2, 40)])?;
+                let saved = floors(&rows[0]);
+                let count = rows[0]
+                    .as_str()
+                    .ok_or(CHANGED)?
+                    .split(',')
+                    .filter(|item| !item.is_empty())
+                    .count();
+                if saved.len() != count
+                    || args["floor"] != current
+                    || args["floors"].as_array() != Some(&saved)
+                    || saved.iter().filter(|m| m["id"] == target).count() != 1
+                    || (op == "clearMapsExcept" && saved.len() < 2)
+                {
+                    return Err(CHANGED.into());
+                }
+                if op == "replaceMap" {
+                    if self.floor_saved != Some(false) || current == target {
+                        return Err(CHANGED.into());
+                    }
+                    let payload = json!({"mapId":current,"replaceMapId":target});
+                    (17, json!(payload.to_string()))
+                } else {
+                    (9, json!(target))
+                }
+            }
             "switchFloor" | "saveFloor" => {
                 let current = self.floor.filter(|id| *id <= 99).ok_or(CHANGED)?;
-                let target = number(args, 99)?;
+                let restore = op == "switchFloor" && args["restore"] == true;
+                let target = number(if restore { &args["floor"] } else { args }, 99)?;
                 let rows = read(&mut self.link()?, &[(2, 2), (2, 40)])?;
                 if matches!(rows[0].as_u64(), Some(0 | 1 | 9 | 13 | 14)) == false {
                     return Err(CHANGED.into());
                 }
                 if op == "switchFloor" {
                     if self.floor_saved != Some(true)
-                        || target == current
+                        || (target == current) != restore
                         || floors(&rows[1]).iter().all(|floor| floor["id"] != target)
                     {
                         return Err(CHANGED.into());
@@ -471,7 +723,7 @@ impl Robot {
                         if self.rooms.contains(&u32::from(room)) == false {
                             return Err(CHANGED.into());
                         }
-                        let category = number(&args["category"], 255)?;
+                        let category = number(&args["category"], 17)?.to_string();
                         let info = json!({"mapId":floor,"rooms":[{"roomId":room,"name":name()?,"category":category}]});
                         (17, json!(info.to_string()))
                     }
@@ -508,6 +760,12 @@ impl Robot {
         };
         self.link()?
             .action(s, a, json!([{"piid":piid,"value":parameter}]))?;
+        if matches!(
+            op,
+            "acceptExpansion" | "rejectExpansion" | "deleteMap" | "replaceMap" | "clearMapsExcept"
+        ) {
+            self.rooms.clear();
+        }
         Ok(Value::Null)
     }
 }
@@ -574,27 +832,55 @@ fn timers(raw: &Value) -> Option<Vec<Value>> {
     }
     let mut rows = unpack(raw, true);
     let list = rows.as_array_mut()?;
+    let mut ids = Vec::new();
     for row in list.iter_mut() {
         for key in ["on", "type", "hour", "min"] {
             if let Some(n) = row[key].as_str().and_then(|s| s.parse::<u8>().ok()) {
                 row[key] = json!(n);
             }
         }
-        let id = inner(&row["id"]);
-        if id.as_u64().is_none_or(|id| (1..=10).contains(&id) == false) {
+        let id = inner(&row["id"]).as_u64().filter(|n| (1..=10).contains(n))?;
+        if ids.contains(&id) {
             return None;
         }
+        ids.push(id);
     }
     Some(std::mem::take(list))
 }
 
+fn timer_snapshot(row: &Value) -> Value {
+    let mut snapshot = json!({});
+    for key in [
+        "id", "hour", "min", "on", "type", "repeat", "workMode", "fanMode", "waterMode",
+        "routePrefer", "cleanCount", "mapId", "cleanValues",
+    ] {
+        if let Some(setting) = row.get(key) {
+            snapshot[key] = setting.clone();
+        }
+    }
+    snapshot
+}
+
 fn schedule(profile: &Profile, args: &Value, existing: &[Value]) -> Result<Value> {
     match args["action"].as_str() {
-        Some("add") if existing.len() < 10 => {
-            let id = (1_u8..=10)
-                .find(|n| existing.iter().all(|row| inner(&row["id"]) != *n))
-                .ok_or(CHANGED)?
-                .to_string();
+        Some("add" | "edit") => {
+            let (action, id, on) = if args["action"] == "edit" {
+                let previous = &args["previous"];
+                let timer = existing
+                    .iter()
+                    .find(|row| row["id"] == previous["id"] && timer_snapshot(row) == *previous)
+                    .ok_or(CHANGED)?;
+                let Some(1 | 2) = timer["type"].as_u64() else {
+                    return Err(UNAVAILABLE.into());
+                };
+                let enabled = args["enabled"].as_bool().ok_or(UNAVAILABLE)?;
+                ("mod", timer["id"].clone(), u8::from(enabled))
+            } else {
+                let id = (1_u8..=10)
+                    .find(|n| existing.iter().all(|row| inner(&row["id"]) != *n))
+                    .ok_or(CHANGED)?;
+                ("add", json!(id.to_string()), 1)
+            };
             let hour = number(&args["hour"], 23)?;
             let minute = number(&args["min"], 59)?;
             let repeat = args["repeat"]
@@ -608,7 +894,7 @@ fn schedule(profile: &Profile, args: &Value, existing: &[Value]) -> Result<Value
                 .ok_or(UNAVAILABLE)?;
             let [count, mode, fan, water, route] = preferences(profile, args)?;
             Ok(
-                json!({"action":"add","id":id,"on":1,"type":1,"repeat":repeat,
+                json!({"action":action,"id":id,"on":on,"type":1,"repeat":repeat,
                 "hour":hour,"min":minute,"workMode":mode,"fanMode":fan,"waterMode":water,
                 "routePrefer":route,"cleanCount":count,"mapId":"","cleanValues":[]}),
             )
@@ -617,14 +903,7 @@ fn schedule(profile: &Profile, args: &Value, existing: &[Value]) -> Result<Value
             let id = &args["id"];
             let mut timer = existing
                 .iter()
-                .find(|r| {
-                    &r["id"] == id
-                        && r["hour"] == args["hour"]
-                        && r["min"] == args["min"]
-                        && r["repeat"] == args["repeat"]
-                        && r["on"] == args["on"]
-                        && r["type"] == args["type"]
-                })
+                .find(|r| &r["id"] == id && timer_snapshot(r) == timer_snapshot(args))
                 .ok_or(CHANGED)?
                 .clone();
             if args["action"] == "del" {

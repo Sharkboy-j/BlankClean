@@ -71,7 +71,8 @@
     drainTank: t('Грязная вода', 'Dirty water'),
     dustBag: t('Мешок для пыли', 'Dust bag'),
     washTray: t('Поддон', 'Wash tray'),
-    stationError: t('Код ошибки базы', 'Dock error code'),
+    stationError: t('Ошибка базы', 'Dock error'),
+    deviceMessage: t('Сообщение робота', 'Robot message'),
     baseWater: t('Вода на станции', 'Dock water level'),
     plumbed: t('Подключение к водопроводу', 'Water hookup'),
     waterCheck: t('Проверка подачи воды', 'Water supply check'),
@@ -115,7 +116,8 @@
       dustBag: [ok, missing],
       washTray: [ok, missing],
       baseWater: typeof data.baseWater === 'number' && data.baseWater <= 100 ? data.baseWater + '%' : null,
-      stationError: data.stationError || null,
+      stationError: data.stationError ? deermaAlerts.fault(data.stationError) : null,
+      deviceMessage: deermaAlerts.notice(data.deviceMessage),
       checkStep: data.checkStep ? data.checkStep + ' / 6' : null,
     }
     const rows = []
@@ -144,13 +146,16 @@
     return !data.dockTask && (demo ? data.status === 9 : data.dockReady === true) && showDock(key)
   }
   const tools = {
+    downloadVoice: t('Установить голосовой пакет', 'Install voice pack'),
+    reportLog: t('Отправить журнал производителю', 'Send logs to the manufacturer'),
     quietHours: t('Тихие часы', 'Quiet hours'),
     schedule: t('Расписание робота', 'Robot schedule'),
     resetPart: t('Сбросить счётчик', 'Reset counter'),
     timeZone: t('Синхронизировать часовой пояс', 'Sync time zone'),
+    ...deermaRooms.tools,
     switchFloor: t('Переключить этаж', 'Switch floor'),
     saveFloor: t('Сохранить текущую карту', 'Save current map'),
-    roomName: t('Переименовать комнату', 'Rename room'),
+    roomName: t('Сохранить имя и тип комнаты', 'Save room name and type'),
     mapName: t('Переименовать карту', 'Rename map'),
     roomOrder: t('Сохранить порядок комнат', 'Save room order'),
     roomSettings: t('Сохранить режимы комнат', 'Save room settings'),
@@ -267,49 +272,138 @@
       const remove = t('Удалить', 'Delete')
       row.append(button(remove, () => send('schedule', { ...timer, action: 'del' }, remove + ' · ' + label)))
       box.append(row)
+      if ([1, 2].includes(timer.type))
+        scheduleEditor(section(box, t('Изменить', 'Edit') + ' · ' + clock(timer.hour, timer.min)), timer)
     }
-    if (timers.length >= 10) return
-    const add = section(box, t('Запланировать уборку', 'Schedule a clean'))
-    const time = input(add, t('Время робота', 'Robot time'), 'time', '10:00')
-    const once = input(add, t('Один раз в ближайший выбранный день', 'Once on the next selected day'), 'checkbox', false)
-    const row = element('div')
-    row.className = 'scheduleDays'
-    const selected = days.map(day => input(row, day, 'checkbox', false))
-    add.append(row)
-    const map = { floor: data.floor, ids: data.rooms.map(room => room.id).sort().join(',') }
-    const picks = []
-    if (data.cloud && data.floorSaved && data.mapStamp != null && !offline.active && data.rooms.length) {
-      const area = section(add, t('Комнаты · по умолчанию вся квартира', 'Rooms · defaults to whole home'))
-      for (const room of data.rooms) picks.push({ room, check: input(area, room.name, 'checkbox', false) })
-    }
-    const prefs = preferences(add, data)
-    const save = button(t('Добавить в расписание', 'Add to schedule'), () => {
-      if (!time.value || !selected.some(d => d.checked)) return
-      const [hour, min] = time.value.split(':').map(Number)
-      const repeat = (once.checked ? '0' : '1') + selected.map(d => d.checked ? '1' : '0').join('')
-      const args = { action: 'add', repeat, hour, min, ...prefs() }
-      const chosen = picks.filter(({ check }) => check.checked).map(({ room }) => room)
-      if (chosen.length) {
-        args.rooms = chosen.map(room => room.id)
-        args.floor = map.floor
+    if (timers.length < 10) scheduleEditor(section(box, t('Запланировать уборку', 'Schedule a clean')))
+
+    function scheduleEditor(editor, timer) {
+      const byRoom = timer?.type === 2
+      const current = { floor: data.floor, ids: data.rooms.map(room => room.id).sort().join(',') }
+      const canChoose = Boolean(data.cloud && data.floorSaved && data.mapStamp != null && !offline.active && data.rooms.length)
+      const previousRooms = byRoom && Array.isArray(timer.cleanValues) ? timer.cleanValues.map(Number) : []
+      if (byRoom && (canChoose === false || Number(timer.mapId) !== current.floor ||
+        previousRooms.length === 0 || previousRooms.some(id => data.rooms.every(room => room.id !== id)))) {
+        editor.append(element('p', t('Загрузите сохранённую карту с комнатами этого задания.', 'Load the saved map containing this schedule’s rooms.')))
+        return
       }
-      const target = chosen.length ? chosen.map(r => r.name).join(', ') : t('Вся квартира', 'Whole home')
-      const frequency = once.checked ? t('Один раз', 'Once') : t('Еженедельно', 'Weekly')
-      send('schedule', args, [target, frequency, time.value, repeatLabel(repeat)].join(' · '), chosen.length ? map : null)
-    })
-    save.disabled = true
-    row.onchange = once.onchange = () => {
-      const count = selected.filter(d => d.checked).length
-      save.disabled = once.checked ? count !== 1 : count === 0
+      const enabled = timer && input(editor, tr('Включено'), 'checkbox', timer.on)
+      const time = input(editor, t('Время робота', 'Robot time'), 'time', timer ? clock(timer.hour, timer.min) : '10:00')
+      const once = input(editor, t('Один раз в ближайший выбранный день', 'Once on the next selected day'),
+        'checkbox', timer?.repeat?.[0] === '0')
+      const row = element('div')
+      row.className = 'scheduleDays'
+      const selected = days.map((day, i) => input(row, day, 'checkbox', timer?.repeat?.[i + 1] === '1'))
+      editor.append(row)
+      const picks = []
+      if (canChoose) {
+        const area = section(editor, t('Комнаты · по умолчанию вся квартира', 'Rooms · defaults to whole home'))
+        area.open = byRoom
+        const order = room => previousRooms.indexOf(room.id) < 0 ? previousRooms.length : previousRooms.indexOf(room.id)
+        for (const room of [...data.rooms].sort((a, b) => order(a) - order(b)))
+          picks.push({ room, check: input(area, room.name, 'checkbox', previousRooms.includes(room.id)) })
+      }
+      const prefs = preferences(editor, timer ? {
+        mode: timer.workMode, times: timer.cleanCount, fan: Number(timer.fanMode) + 1,
+        water: timer.waterMode, route: timer.routePrefer,
+      } : data)
+      const title = timer ? t('Сохранить изменения', 'Save changes') : t('Добавить в расписание', 'Add to schedule')
+      const save = button(title, () => {
+        const [hour, min] = time.value.split(':').map(Number)
+        const repeat = (once.checked ? '0' : '1') + selected.map(d => d.checked ? '1' : '0').join('')
+        const args = { action: timer ? 'edit' : 'add', repeat, hour, min, ...prefs() }
+        if (timer) Object.assign(args, { previous: timer, enabled: enabled.checked })
+        const chosen = picks.filter(({ check }) => check.checked).map(({ room }) => room)
+        if (chosen.length) args.rooms = chosen.map(room => room.id)
+        if (chosen.length || byRoom) args.floor = current.floor
+        const target = chosen.length ? chosen.map(r => r.name).join(', ') : t('Вся квартира', 'Whole home')
+        const frequency = once.checked ? t('Один раз', 'Once') : t('Еженедельно', 'Weekly')
+        const summary = [target, frequency, time.value, repeatLabel(repeat)]
+        if (timer) summary.push(enabled.checked ? tr('Включено') : tr('Выключено'))
+        send('schedule', args, summary.join(' · '), chosen.length || byRoom ? current : null)
+      })
+      const refresh = () => {
+        const count = selected.filter(d => d.checked).length
+        save.disabled = time.value === '' || (once.checked ? count !== 1 : count === 0) ||
+          Object.values(prefs()).some(n => n <= 0)
+      }
+      editor.onchange = refresh
+      editor.append(save)
+      refresh()
     }
-    add.append(save)
+  }
+
+  function deviceInfo(root, call, valid, send) {
+    const box = section(root, t('Голос и сведения об устройстве', 'Voice and device information'))
+    function reader(op, title, display) {
+      const output = element('div')
+      const open = button(title, async () => {
+        if (valid() === false || busy || authBusy || awaiting || online === false) return
+        open.disabled = true
+        output.replaceChildren()
+        try {
+          const result = await call(op, {})
+          if (valid() && box.open) display(output, result)
+        } catch (error) {
+          if (valid()) output.textContent = localizedError(error)
+        } finally {
+          open.disabled = false
+        }
+      })
+      box.append(open, output)
+    }
+    if (supports('downloadVoice')) {
+      reader('voiceInfo', t('Проверить голосовой пакет', 'Check voice pack'), (output, { state, packs }) => {
+        const describe = code => {
+          const [id, version] = code.split('_')
+          const name = packs.find(pack => pack.code.split('_')[0] === id)?.name ?? '#' + id
+          return version ? name + ' · v' + version : name
+        }
+        output.append(element('p', t('Установлен · ', 'Installed · ') + describe(state.current)))
+        if (state.target && state.target !== state.current)
+          output.append(element('p', t('Запрошен · ', 'Requested · ') + describe(state.target)))
+        if (window.privacyUI?.blocked) return
+        const label = element('label', t('Язык робота', 'Robot language'))
+        const pick = element('select')
+        pick.add(new Option(t('Выберите язык', 'Choose a language'), ''))
+        for (const { code } of packs) {
+          const option = new Option(describe(code), code)
+          option.disabled = code === state.current
+          pick.add(option)
+        }
+        label.append(pick)
+        const install = button(tools.downloadVoice, () => {
+          const summary = describe(pick.value) + ' · ' + t(
+            'Робот загрузит пакет с сервера Deerma. После установки проверьте голос ещё раз.',
+            'The robot will download the pack from Deerma. Check the voice again after installation.')
+          send('downloadVoice', { code: pick.value, previous: state, confirmed: true }, summary)
+        })
+        install.disabled = true
+        pick.onchange = () => { install.disabled = pick.value === '' }
+        output.append(label, install)
+      })
+    }
+    reader('serial', t('Показать серийный номер', 'Show serial number'), (output, serial) => {
+      const hide = button(t('Скрыть', 'Hide'), () => output.replaceChildren())
+      output.append(element('code', serial), hide)
+      box.addEventListener('toggle', () => output.replaceChildren(), { once: true })
+    })
+    if (supports('reportLog') && window.privacyUI?.blocked !== true) {
+      box.append(button(tools.reportLog, () => send('reportLog', { confirmed: true }, t(
+        'Робот отправит журнал диагностики производителю. Он может содержать идентификаторы, сетевые данные и сведения об уборках. BlankClean не видит содержимое и не может отменить отправку.',
+        'The robot will send diagnostics to the manufacturer. Logs may contain identifiers, network data and cleaning details. BlankClean cannot inspect or recall them.'))))
+    }
   }
   function rooms(root, floors, send) {
     const box = section(root, t('Карта и комнаты', 'Map and rooms'))
     if (!data.cloud || offline.active || data.mapStamp == null || data.floorSaved == null)
       return box.append(element('p', t('Загрузите сохранённую карту Xiaomi Home.', 'Load the saved Xiaomi Home map.')))
     const floor = data.floor, ids = data.rooms.map(room => room.id).sort().join(',')
-    const edit = (op, args, label) => send(op, args, label, { floor, ids })
+    const scene = atlas.floorPlan
+    const saved = data.floorSaved
+    const controls = { section, element, button, input }
+    const edit = (op, args, label) => send(op, args, label, { floor, ids, scene, saved })
+    deermaRooms.maps(box, floors, edit, controls)
     if (data.floorSaved === false) {
       if (supports('saveFloor')) box.append(button(tools.saveFloor, () => edit('saveFloor', floor, t('Карта будет записана на робот.', 'Save this map on the robot.'))))
       return
@@ -325,13 +419,17 @@
       box.append(button(tools.mapName, () => mapName.value.trim() && edit('mapName', { name: mapName.value }, mapName.value)))
     }
     if (!data.rooms.length) return
+    if (supports('mergeRooms') && data.rooms.length > 1) deermaRooms.merge(box, edit, controls)
+    if (supports('splitRoom') && data.rooms.length < 15 && scene?.blocks?.length)
+      deermaRooms.split(box, scene, edit, controls)
     const rows = [...data.rooms].sort((a, b) => a.order - b.order).map(room => {
       const node = section(box, room.name)
-      const category = Number(room.category)
-      if (supports('roomName') && room.category != null && Number.isInteger(category)) {
+      if (supports('roomName')) {
         const name = input(node, t('Название', 'Name'), 'text', room.name)
-        node.append(button(tools.roomName, () => name.value.trim() && edit('roomName',
-          { room: room.id, category, name: name.value }, room.name + ' → ' + name.value)))
+        const category = deermaRooms.categories(node, Number(room.category ?? 0), element)
+        node.append(button(tools.roomName, () => name.value.trim() && category.value !== '' && edit('roomName',
+          { room: room.id, category: Number(category.value), name: name.value },
+          room.name + ' → ' + name.value + ' · ' + category.selectedOptions[0].text)))
       }
       if (supports('roomSettings') === false) return { room }
       const prefs = preferences(node, {
@@ -376,7 +474,8 @@
     const call = (op, args) => invoke('deerma_tool', { unit, op, args, stamp: data.mapStamp })
     async function send(op, args, label, map) {
       if (supports(op) === false || !valid() || busy || !online || awaiting || authBusy) return
-      if (!(await confirmAction(tools[op] + '?', label))) return
+      const title = op === 'switchFloor' && args.restore ? deermaRooms.restore : tools[op]
+      if (!(await confirmAction(title + '?', label))) return
       if (!valid() || busy || !online || awaiting || authBusy) return
       if (map && (!data.cloud || data.mapStamp == null || data.floor !== map.floor || data.rooms.map(r => r.id).sort().join(',') !== map.ids || offline.active)) {
         msg.textContent = tr('Карта изменилась.')
@@ -386,13 +485,28 @@
       root.inert = true
       update()
       try {
-        await call(op, args)
+        if (map?.scene) {
+          const fresh = await refreshMap(true)
+          if (valid() === false) return
+          if (fresh == null || offline.active || data.floor !== map.floor || data.floorSaved !== map.saved ||
+            data.rooms.map(r => r.id).sort().join(',') !== map.ids ||
+            JSON.stringify(fresh.bounds) !== JSON.stringify(map.scene.bounds) ||
+            JSON.stringify(fresh.blocks) !== JSON.stringify(map.scene.blocks)) {
+            msg.textContent = tr('Карта изменилась.')
+            return
+          }
+        }
+        const response = await call(op, args)
         engineering.ack(op, [], true)
         if (version !== epoch || data.unit !== unit) return
-        msg.textContent = tr('Команда принята. Проверьте состояние пылесоса.')
+        const status = response?.timestamp
+          ? await deermaRooms.result(op, response.timestamp, call, valid)
+          : tr('Команда принята. Проверьте состояние пылесоса.')
+        if (version !== epoch || data.unit !== unit) return
+        msg.textContent = status
         if (map && op !== 'schedule') {
           delete data.mapStamp
-          if (op === 'switchFloor') {
+          if (op === 'switchFloor' || Object.hasOwn(deermaRooms.tools, op)) {
             selected = []
             some = false
             data.rooms = []
@@ -425,9 +539,12 @@
       root.replaceChildren()
       const stats = []
       if (data.totalRuns != null) stats.push(labels.totalRuns + ' · ' + data.totalRuns)
-      if (data.totalArea != null) stats.push(data.totalArea + tr(' м²'))
+      if (data.totalArea != null) stats.push(areaText(data.totalArea, 2))
       if (data.totalSeconds != null) stats.push(Math.round(data.totalSeconds / 3600) + t(' ч', ' h'))
       if (stats.length) root.append(element('p', stats.join(' · ')))
+      const faults = activeFaultCodes()
+      if (faults.length) root.append(element('p', faultSummary(faults)))
+      deermaCloud.service(root, { section, element, button, valid })
       if (supports('schedule')) schedules(root, result.schedules, result.zone, send)
       if (supports('quietHours')) quietHours(root, result.quiet, send)
       if (['switchFloor', 'saveFloor', 'mapName', 'roomName', 'roomSettings', 'roomOrder'].some(supports))
@@ -443,6 +560,7 @@
         box.append(row)
       }
       if (!Object.keys(result.parts).length) box.append(element('p', tr('Нет данных')))
+      deviceInfo(root, call, valid, send)
       for (const section of root.querySelectorAll(':scope > details'))
         section.open = opened.has(section.firstElementChild.textContent)
     } catch (error) {
@@ -450,7 +568,8 @@
     }
   }
   const controls = {
-    groups, labels, jobs, tools, service, obstacleName,
+    roomLabel: deermaRooms.roomLabel, targets: deermaRooms.targets,
+    groups, labels, jobs, tools, service, obstacleName, zoneLimit: 5, alerts: deermaAlerts,
     values: { job: { 12: jobs.carpetClean }, carpet: { 3: t('Только ковры', 'Carpets only') } },
     dock: { commands: station, tasks, readings, show: showDock, can: canDock },
     demo: { cleanTank: 0, drainTank: 0, dustBag: 0, washTray: 0, plumbed: false },
