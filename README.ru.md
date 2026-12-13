@@ -7,18 +7,20 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.1.5/BlankClean-macOS-arm64.zip"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/mac-dark.png"><img src="docs/art/mac-light.png" width="31.3%" alt="Скачать для macOS · Apple silicon"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.1.5/BlankClean_1.1.5_x64-setup.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/win-dark.png"><img src="docs/art/win-light.png" width="31.3%" alt="Скачать для Windows · x64"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.1.5/BlankClean_1.1.5_amd64.AppImage"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/linux-dark.png"><img src="docs/art/linux-light.png" width="31.3%" alt="Скачать для Linux · AppImage"></picture></a>
+  <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.2.0/BlankClean-macOS-arm64.zip"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/mac-dark.png"><img src="docs/art/mac-light.png" width="31.3%" alt="Скачать для macOS · Apple silicon"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.2.0/BlankClean_1.2.0_x64-setup.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/win-dark.png"><img src="docs/art/win-light.png" width="31.3%" alt="Скачать для Windows · x64"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.2.0/BlankClean_1.2.0_amd64.AppImage"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/linux-dark.png"><img src="docs/art/linux-light.png" width="31.3%" alt="Скачать для Linux · AppImage"></picture></a>
 </p>
 
 <p align="center">
   <a href="README.md"><strong>English</strong></a> &nbsp; · &nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/latest">Все версии</a> &nbsp; · &nbsp; <a href="#подключение">Подключение</a> &nbsp; · &nbsp; <a href="https://github.com/tbhworld/BlankClean/issues/new">Сообщить об ошибке</a>
 </p>
 
-## Dreamehome · 1.2 в разработке
+## [BlankClean v1.2 — Dreame Support](https://github.com/tbhworld/BlankClean/releases/tag/v1.2.0)
 
-В этой ветке **Dreame L50s Pro Ultra** и **Complete** получили карты и выбор комнат, настройки уборки, управление станцией, счётчики расходников и автовход через системное хранилище. Новые функции проверены на симуляторе. [Как подключиться](docs/dreamehome.md#русский)
+Для **Dreame L50s Pro Ultra** и **L50s Pro Ultra Complete** появились карта квартиры и уборка по комнатам. Выберите комнаты на карте, задайте режим, мощность и подачу воды. Можно управлять станцией и следить за ресурсом расходников в **Аналитике → Здоровье**.
 
-Ссылки на скачивание ведут на [опубликованную версию 1.1.5](https://github.com/tbhworld/BlankClean/releases/tag/v1.1.5) с базовым управлением Dreamehome.
+Откройте **Подключить → Dreamehome**. Чтобы после перезапуска подключался тот же робот, оставьте включённым сохранение входа. Приложение хранит токен сеанса в системном хранилище. Пароль не сохраняется.
+
+**Dreamehome пока в бета-тестировании.** Новые функции проверены на симуляторе. [Как подключиться и проверить робота](docs/dreamehome.md#русский) · [Посмотреть интерфейс на демоданных](docs/dreame-l50s-ru.png)
 
 ## Что умеет BlankClean
 
@@ -28,9 +30,9 @@
 
 **Управление по Wi-Fi.** Найдите робота в домашней сети, проверьте заряд и выберите комнаты. Если включён автовход, BlankClean попробует найти сохранённого робота даже после смены IP-адреса.
 
-**Карта и маршруты.** Вращайте 3D-план, смотрите повтор уборки и проверяйте, где робот проехал несколько раз. Для свежей карты нужна совместимая модель и вход в Xiaomi Home. Сохранённый план доступен без облака.
+**Карта и маршруты.** Вращайте 3D-план, смотрите повтор уборки и проверяйте, где робот проехал несколько раз. Для свежей карты нужна совместимая модель и вход в Xiaomi Home или Dreamehome. Сохранённый план доступен без облака.
 
-**Возможности робота.** На экране «Обзор» откройте «Возможности». Можно узнать, какие команды доступны по профилю, какие показания пришли от пылесоса и для чего нужен Xiaomi Home.
+**Возможности робота.** На экране «Обзор» откройте «Возможности». Можно узнать, какие команды доступны по профилю, какие показания пришли от пылесоса и для чего требуется облако.
 
 ## [Что нового в v1.1](https://github.com/tbhworld/BlankClean/releases/tag/v1.1.0)
 
@@ -62,9 +64,9 @@
 
 | Система | Пакет | Где хранится подключение |
 | --- | --- | --- |
-| macOS 14+ · Apple silicon | [ZIP](https://github.com/tbhworld/BlankClean/releases/download/v1.1.5/BlankClean-macOS-arm64.zip) | Связка ключей |
-| Windows x64 · WebView2 | [EXE](https://github.com/tbhworld/BlankClean/releases/download/v1.1.5/BlankClean_1.1.5_x64-setup.exe) или [MSI](https://github.com/tbhworld/BlankClean/releases/download/v1.1.5/BlankClean_1.1.5_x64_en-US.msi) | Диспетчер учётных данных |
-| Linux x86-64 | [AppImage](https://github.com/tbhworld/BlankClean/releases/download/v1.1.5/BlankClean_1.1.5_amd64.AppImage), [DEB](https://github.com/tbhworld/BlankClean/releases/download/v1.1.5/BlankClean_1.1.5_amd64.deb) или [RPM](https://github.com/tbhworld/BlankClean/releases/download/v1.1.5/BlankClean-1.1.5-1.x86_64.rpm) | Secret Service |
+| macOS 14+ · Apple silicon | [ZIP](https://github.com/tbhworld/BlankClean/releases/download/v1.2.0/BlankClean-macOS-arm64.zip) | Связка ключей |
+| Windows x64 · WebView2 | [EXE](https://github.com/tbhworld/BlankClean/releases/download/v1.2.0/BlankClean_1.2.0_x64-setup.exe) или [MSI](https://github.com/tbhworld/BlankClean/releases/download/v1.2.0/BlankClean_1.2.0_x64_en-US.msi) | Диспетчер учётных данных |
+| Linux x86-64 | [AppImage](https://github.com/tbhworld/BlankClean/releases/download/v1.2.0/BlankClean_1.2.0_amd64.AppImage), [DEB](https://github.com/tbhworld/BlankClean/releases/download/v1.2.0/BlankClean_1.2.0_amd64.deb) или [RPM](https://github.com/tbhworld/BlankClean/releases/download/v1.2.0/BlankClean-1.2.0-1.x86_64.rpm) | Secret Service |
 
 Версия для Mac подписана локально без нотариализации Apple. Установщики для Windows без подписи издателя. В Linux для сохранения входа разблокируйте Secret Service. Если хранилище недоступно, подключение работает в текущем сеансе.
 
@@ -77,7 +79,7 @@
 
 В каталоге 173 локальных профиля и 8 экспериментальных профилей Dreamehome. Набор функций зависит от модели, прошивки и локального протокола. На настоящем S40 Pro с Mac проверено обнаружение и чтение состояния. Сборки для Windows и Linux прошли тесты с имитатором. На скриншотах показаны демоданные.
 
-Для Dreamehome нужна карта с комнатами. При локальном подключении достаточно списка комнат от робота. Загрузку карты из облака можно выключить через **Подключение → Карта из Xiaomi Home**. Настройки самого робота при этом сохраняются. Откройте **Карта → План на Mac** или **План на компьютере**, чтобы импортировать снимок экрана или сохранить карту. BlankClean также может взять план из записанного маршрута. На статичном плане выделение зон отключено.
+Для Dreamehome нужна карта с комнатами. При локальном подключении достаточно списка комнат от робота. Чтобы отключить загрузку карты из облака, откройте **Подключение** и выключите загрузку карты своего сервиса. Настройки самого робота при этом сохраняются. Откройте **Карта → План на Mac** или **План на компьютере**, чтобы импортировать снимок экрана или сохранить карту. BlankClean также может взять план из записанного маршрута. На статичном плане выделение зон отключено.
 
 Меню в строке состояния, виджет, голосовое управление и «Быстрые команды» доступны только в macOS. Пульт экспериментальный. Держите робота в поле зрения и проверяйте его остановку.
 

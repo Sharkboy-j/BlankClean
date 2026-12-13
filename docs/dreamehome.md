@@ -2,7 +2,7 @@
 
 [Русский](#русский)
 
-The [eight profiles](../bridge/dreame_models.json) cover the L50s Pro Ultra family, including the Complete variant. A user [confirmed basic controls in 1.1.5](https://github.com/tbhworld/BlankClean/issues/2). The new features in this development build have been tested with simulated cloud responses. Firmware and account regions may behave differently.
+The [eight profiles](../bridge/dreame_models.json) cover the L50s Pro Ultra family, including the Complete variant. A user [confirmed basic controls in 1.1.5](https://github.com/tbhworld/BlankClean/issues/2). The new features in v1.2 have been tested with simulated cloud responses. Firmware and account regions may behave differently.
 
 ## Connect and resume
 
