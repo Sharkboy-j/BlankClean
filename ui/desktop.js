@@ -106,10 +106,10 @@ window.macUI = (() => {
       lastIssue = lastToast = last = ''
       cleaning = false
       intent++
-      $('#away').checked = read('away') && !demo && data.provider !== 'dreamehome'
+      $('#away').checked = read('away') && !demo && !isAccount(data.provider)
       send('away', $('#away').checked ? 'on' : 'off')
     }
-    $('#away').disabled = demo || data.provider === 'dreamehome'
+    $('#away').disabled = demo || isAccount(data.provider)
     const status =
       (demo
         ? tr('Демо · ')
@@ -221,7 +221,7 @@ window.macUI = (() => {
     }
     if (payload === 'away') {
       if (
-        data.provider === 'dreamehome' ||
+        isAccount(data.provider) ||
         !read('away') ||
         demo ||
         blocked() ||

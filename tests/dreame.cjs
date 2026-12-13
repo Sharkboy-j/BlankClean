@@ -170,6 +170,26 @@ const { pathToFileURL } = require('node:url')
       if (locale === 'ru-RU') await click('#theme')
       await click('#myBots')
       await click('#catalogTab')
+      await p.fill('#modelSearch', 'L10 Ultra')
+      assert.equal(await p.locator('#modelList button').count(), 1)
+      assert.match(await p.textContent('#modelId'), /dreame.vacuum.r2257o · Dreamehome/)
+      await p.fill('#modelSearch', 'dreame.vacuum.r2228o')
+      assert.equal(await p.locator('#modelList button').count(), 2)
+      const profiles = await p.evaluate(() => {
+        const raw = 'dreame.vacuum.r2228o'
+        const local = registerRobot({ model: raw })
+        const cloud = registerRobot({ model: raw, provider: 'dreamehome' })
+        const ultra = models['dreame.vacuum.r2257o']
+        return [
+          models[local.model].kind,
+          models[cloud.model].kind,
+          ultra.writes.mode,
+          ultra.read.water,
+          'detergent' in ultra.read,
+          models['dreame.vacuum.r2469a'].read.water,
+        ]
+      })
+      assert.deepEqual(profiles, ['miot', 'dreamehome', [1, 2, 3], [4, 23], false, [28, 1]])
       await p.fill('#modelSearch', 'L50s')
       assert.equal(await p.locator('#modelList button').count(), 8)
       assert.match(await p.textContent('#modelId'), /Dreamehome/)

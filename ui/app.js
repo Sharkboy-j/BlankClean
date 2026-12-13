@@ -209,6 +209,7 @@ function update() {
   window.compatUI?.paint()
   lanUI.paint()
   window.brain?.update()
+  window.rrPanelUI?.paint()
   window.macUI?.update()
 }
 
@@ -317,7 +318,7 @@ $$('[data-scope]').forEach(
 const panel = $('#modal')
 async function tabTo(name) {
   if (name === 'map' && !profile().map) return toast(tr('Для этой модели пока нет декодера карты.'))
-  if (name === 'engineering' && profile().kind === 'dreamehome') return
+  if (name === 'engineering' && isAccount(profile().kind)) return
   if (name === 'remote' && !supports('drive')) return
   if (current === 'remote' && armed && name !== 'remote') {
     await run('exit')
@@ -433,11 +434,14 @@ async function poll(manual = false) {
   polling = true
   lanUI.paint()
   try {
-    const fresh = normalizeRooms(await command(manual && data.provider === 'dreamehome' ? 'refresh' : 'poll'))
+    const fresh = normalizeRooms(await command(manual && isAccount(data.provider) ? 'refresh' : 'poll'))
     if (demo || epoch !== version || busy || armed || authBusy) return
-    if (fresh.provider === 'dreamehome' && fresh.floor !== data.floor) selected = []
+    if (isAccount(fresh.provider) && fresh.floor !== data.floor) {
+      selected = []
+      if (fresh.provider === 'roborock') window.rrPanelUI?.clearFloor()
+    }
     const changed = JSON.stringify(fresh.rooms) !== JSON.stringify(data.rooms)
-    data = fresh
+    data = registerRobot(fresh)
     window.brain?.sample(fresh)
     const back = !online || fresh.relocated
     if (back) engineering.connection(true)
@@ -447,8 +451,11 @@ async function poll(manual = false) {
       if (fresh.relocated && atlas.editing) atlas.leave()
       const message = fresh.relocated
         ? tr('Робот найден по новому адресу. Связь восстановлена.')
-        : fresh.provider === 'dreamehome'
-          ? phrase('Связь с Dreamehome восстановлена.', 'Dreamehome reconnected.')
+        : isAccount(fresh.provider)
+          ? phrase('Связь с Dreamehome восстановлена.', 'Dreamehome reconnected.').replace(
+              'Dreamehome',
+              vendorName(fresh.provider),
+            )
           : tr('Связь восстановлена по Wi-Fi.')
       if (panel.open) response(message)
       else toast(message)
@@ -456,13 +463,13 @@ async function poll(manual = false) {
     }
     if (fresh.saveFailed)
       toast(
-        fresh.provider === 'dreamehome'
+        isAccount(fresh.provider)
           ? tr('Подключено. Сохранить вход в Связке ключей не удалось.')
           : tr('Адрес изменился. Не удалось обновить запись в Связке ключей.'),
       )
     if (changed) {
       selected = selected.filter((id) => data.rooms.some((r) => r.id === id))
-      if (!data.rooms.length && data.provider !== 'dreamehome') some = false
+      if (!data.rooms.length && !isAccount(data.provider)) some = false
       mapView()
     }
     if (manual && !back) response(tr('Получены свежие данные.'))
@@ -472,11 +479,7 @@ async function poll(manual = false) {
     if (epoch !== version || authBusy) return
     if (manual) response(err)
     else if (online)
-      toast(
-        data.provider === 'dreamehome'
-          ? localizedError(err)
-          : tr('Нет ответа. Восстанавливаю связь по Wi-Fi…'),
-      )
+      toast(isAccount(data.provider) ? localizedError(err) : tr('Нет ответа. Восстанавливаю связь по Wi-Fi…'))
     if (online) engineering.connection(false)
     online = false
     lanUI.retry()
@@ -596,12 +599,11 @@ function mapMessage(msg) {
   $('#loadMap').disabled = mapBusy
 }
 function normalizeRooms(d) {
-  if (d.provider === 'dreamehome')
-    for (const r of d.rooms || []) if (!r.name) r.name = tr('Комната') + ' ' + r.id
+  if (isAccount(d.provider)) for (const r of d.rooms || []) if (!r.name) r.name = tr('Комната') + ' ' + r.id
   return d
 }
 function mapLabel(text) {
-  return data.provider === 'dreamehome' ? tr(text).replace('Xiaomi Home', 'Dreamehome') : tr(text)
+  return isAccount(data.provider) ? tr(text).replace('Xiaomi Home', vendorName(data.provider)) : tr(text)
 }
 async function refreshMap(manual = false) {
   if (window.privacyUI?.blocked || demo || !profile().map || !data.cloud || mapBusy) return
@@ -611,10 +613,11 @@ async function refreshMap(manual = false) {
   mapMessage(mapLabel('Загружаю карту из Xiaomi Home…'))
   let msg = ''
   try {
-    const { png, scene, rooms, floor } = await invoke('fetch_map', { unit: data.unit })
+    const { png, scene, rooms, floor, revision } = await invoke('fetch_map', { unit: data.unit })
     if (demo || version !== epoch) return
-    if (data.provider === 'dreamehome' && Array.isArray(rooms)) {
+    if (isAccount(data.provider) && Array.isArray(rooms)) {
       if (floor !== data.floor) selected = []
+      if (data.provider === 'roborock') window.rrPanelUI?.map(scene, floor, revision)
       data.floor = floor
       data.rooms = rooms
       normalizeRooms(data)
@@ -644,6 +647,7 @@ async function refreshMap(manual = false) {
     if (version === epoch) {
       mapBusy = false
       mapMessage(msg)
+      window.rrPanelUI?.paint()
       loadTimer = setTimeout(() => refreshMap(), running() && mapSrc ? 18000 : 65000)
     }
   }
@@ -656,6 +660,7 @@ $('#loadMap').onclick = () => {
 function cancelQR() {
   authVersion++
   window.dreameUI?.reset()
+  window.roborockUI?.reset()
   clearTimeout(authTimer)
   $('#qrPic').hidden = true
   $('#qrPic').replaceChildren()
@@ -666,7 +671,7 @@ function cancelQR() {
 }
 function changeTab(next) {
   if (authBusy) return
-  if (['qr', 'dreame'].includes(next) && window.privacyUI?.blocked) next = 'local'
+  if (['qr', 'dreame', 'roborock'].includes(next) && window.privacyUI?.blocked) next = 'local'
   cancelQR()
   response('')
   tab = next
@@ -676,6 +681,7 @@ function changeTab(next) {
   $('#local').hidden = tab !== 'local'
   $('#qr').hidden = tab !== 'qr'
   $('#dreame').hidden = tab !== 'dreame'
+  $('#roborock').hidden = tab !== 'roborock'
   if (tab === 'nearby' && panel.open && !$('#pairing').hidden) lanUI.search()
 }
 function openPanel(add = false) {
@@ -719,11 +725,15 @@ async function readQR(epoch) {
   try {
     const info = await invoke('qr_read')
     if (epoch !== authVersion) return
+    if (info?.provider === 'roborock') {
+      if (tab === 'roborock') roborockUI.show(info)
+      return
+    }
     if (info?.provider === 'dreamehome') {
       if (tab === 'dreame') dreameUI.show(info.devices)
       return
     }
-    if (tab === 'dreame' && info) throw tr('Сеанс подключения завершён.')
+    if (['dreame', 'roborock'].includes(tab) && info) throw tr('Сеанс подключения завершён.')
     if (info?.qr) {
       let img = new Image()
       img.src = 'data:image/png;base64,' + info.qr
@@ -830,7 +840,7 @@ function restore() {
     current === 'engineering'
   )
     return retryLater()
-  if (privacyUI.blocked && fleet.preferred()?.slot?.startsWith('dh')) return
+  if (privacyUI.blocked && cloudSlot(fleet.preferred()?.slot)) return
   pair('saved', 0, '', true, fleet.preferred()?.slot)
 }
 async function pair(method, index = 0, ip = '', automatic = false, slot = null) {
@@ -851,6 +861,7 @@ async function pair(method, index = 0, ip = '', automatic = false, slot = null) 
       save: $('#save').checked,
       slot,
     })
+    registerRobot(result)
     await lanUI.restoreMap(result, method)
     lanUI.resetRetry()
     fleet.remember(result, method, method === 'saved' || ($('#save').checked && !result.saveFailed))
@@ -867,10 +878,11 @@ async function pair(method, index = 0, ip = '', automatic = false, slot = null) 
     clearTimeout(loadTimer)
     selected = []
     some = false
-    if (method !== 'switch') setAuto(savedLogin && (method !== 'dreame' || $('#save').checked))
+    if (method !== 'switch')
+      setAuto(savedLogin && (!['dreame', 'roborock'].includes(method) || $('#save').checked))
     window.brain?.sample(result)
     online = true
-    const keepEngine = current === 'engineering' && profile().kind !== 'dreamehome'
+    const keepEngine = current === 'engineering' && !isAccount(profile().kind)
     current = keepEngine ? 'engineering' : current === 'map' && profile().map ? 'map' : 'overview'
     engineering.reset()
     armed = false
@@ -896,14 +908,14 @@ async function pair(method, index = 0, ip = '', automatic = false, slot = null) 
   } catch (err) {
     if ($('#fleetPanel').open) $('#fleetMsg').textContent = localizedError(err)
     else if (!automatic) {
-      if (method === 'dreame') cancelQR()
+      if (['dreame', 'roborock'].includes(method)) cancelQR()
       response(err)
-      const hint = method !== 'dreame' && window.privacyUI?.hint(err)
+      const hint = !['dreame', 'roborock'].includes(method) && window.privacyUI?.hint(err)
       if (hint) $('#response').textContent += ' ' + hint
       if (demo && autoEnabled() && fleet.preferred()) retryLater()
     } else if (!String(err).startsWith('Нет сохранённого')) {
       if (!retries) toast(String(err), 5500)
-      if (slot?.startsWith('dh') && !String(err).includes('Нет ответа от Dreamehome')) return
+      if (cloudSlot(slot) && !/Нет ответа от (Dreamehome|Roborock)/.test(String(err))) return
       if (!String(err).includes('Связке ключей') && !String(err).includes('вручную')) retryLater()
     }
   } finally {

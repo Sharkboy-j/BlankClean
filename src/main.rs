@@ -1,6 +1,5 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod activity;
-mod dreame;
 #[cfg(not(target_os = "macos"))]
 mod keychain;
 mod lan;
@@ -12,6 +11,7 @@ mod mac;
 mod miot;
 mod privacy;
 mod profiles;
+mod vendor;
 use miot::Robot;
 #[cfg(target_os = "macos")]
 use security_framework::passwords as keychain;
@@ -36,10 +36,11 @@ struct State {
     others: Mutex<Sessions>,
     cloud: Mutex<Option<Value>>,
     auth: Mutex<Option<Login>>,
-    dreame: Mutex<Option<Login>>,
+    vendor: Mutex<Option<Login>>,
     map: Mutex<Option<Frame>>,
 }
 struct Login {
+    provider: &'static str,
     input: Option<std::process::ChildStdin>,
     child: privacy::Worker,
     rx: mpsc::Receiver<Result<Value>>,
@@ -114,6 +115,7 @@ fn qr_begin(region: String, state: tauri::State<State>) -> Result<()> {
         }
     });
     *auth = Some(Login {
+        provider: "xiaomi",
         input: None,
         child,
         rx,
@@ -128,7 +130,7 @@ fn qr_read(state: tauri::State<State>) -> Result<Value> {
     let mut auth = lock(&state.auth)?;
     let login = auth.as_mut().ok_or(EXPIRED)?;
     match login.rx.try_recv() {
-        Ok(Ok(reply)) if login.input.is_some() => dreame::choices(login, reply),
+        Ok(Ok(reply)) if login.input.is_some() => vendor::choices(login, reply),
         Ok(Ok(reply)) if reply["qr"].is_string() => Ok(json!({"qr":reply["qr"]})),
         Ok(Ok(reply)) => {
             let devices: Vec<_> = reply["devices"]
@@ -153,7 +155,14 @@ fn cancel(state: tauri::State<State>) -> Result<()> {
 fn account(slot: Option<&str>) -> Result<String> {
     match slot {
         None | Some("legacy") => Ok(ACCOUNT.into()),
-        Some(s) if dreame::valid_unit(s) => Ok(format!("BlankClean Dreamehome {s}")),
+        Some(s) if vendor::valid_unit(s) => Ok(format!(
+            "BlankClean {} {s}",
+            if s.starts_with("rr") {
+                "Roborock"
+            } else {
+                "Dreamehome"
+            }
+        )),
         Some(s) if s.len() == 8 && s.bytes().all(|b| b.is_ascii_hexdigit()) => {
             Ok(format!("BlankClean {s}"))
         }
@@ -169,7 +178,7 @@ fn forget_slot(state: &State, slot: Option<&str>) -> Result<()> {
     let mut current = lock(&state.robot)?;
     keychain::delete_generic_password(SERVICE, &name)
         .map_err(|_| "Нет сохранённого подключения или доступ запрещён.")?;
-    if let Some(active) = lock(&state.dreame)?.as_mut()
+    if let Some(active) = lock(&state.vendor)?.as_mut()
         && active
             .found
             .as_ref()
@@ -260,8 +269,8 @@ async fn map_access(app: tauri::AppHandle, unit: String, enabled: bool) -> Resul
     task(move || {
         let state = app.state::<State>();
         let mut guard = lock(&state.robot)?;
-        if guard.is_none() && dreame::valid_unit(&unit) {
-            return dreame::map_access(&state, &unit, enabled);
+        if guard.is_none() && vendor::valid_unit(&unit) {
+            return vendor::map_access(&state, &unit, enabled);
         }
         let robot = guard.as_mut().ok_or(EXPIRED)?;
         require_unit(robot, &unit)?;
@@ -306,15 +315,15 @@ fn pair_inner(
     if current.as_ref().is_some_and(|r| r.remote) {
         return Err("Сначала выйдите из пульта.".into());
     }
-    if method == "dreame" {
-        return dreame::select(state, &mut current, index, save);
+    if matches!(method.as_str(), "dreame" | "roborock") {
+        return vendor::select(state, &mut current, index, save, &method);
     }
     if method == "saved"
-        && let Some(unit) = slot.as_deref().filter(|s| dreame::valid_unit(s))
+        && let Some(unit) = slot.as_deref().filter(|s| vendor::valid_unit(s))
     {
-        return dreame::restore(state, &mut current, unit);
+        return vendor::restore(state, &mut current, unit);
     }
-    if slot.as_deref().is_some_and(dreame::valid_unit) {
+    if slot.as_deref().is_some_and(vendor::valid_unit) {
         return Err(EXPIRED.into());
     }
     let selected = slot.as_deref();
@@ -447,7 +456,7 @@ fn activate(
     {
         others.insert(old.unit(), (old, cloud.take()));
     }
-    *lock(&state.dreame)? = None;
+    *lock(&state.vendor)? = None;
     *current = Some(target.0);
     *cloud = target.1;
     *map = None;
@@ -462,7 +471,7 @@ async fn background(app: tauri::AppHandle, unit: String, slot: Option<String>) -
             let data = r.refresh(&state.finder)?;
             return Ok(summary(&data));
         }
-        if slot.as_deref().is_some_and(dreame::valid_unit) {
+        if slot.as_deref().is_some_and(vendor::valid_unit) {
             return Err(EXPIRED.into());
         }
         let name = account(Some(slot.as_deref().ok_or(EXPIRED)?))?;
@@ -547,8 +556,8 @@ async fn fetch_map(app: tauri::AppHandle, unit: String) -> Result<Value> {
         let state = app.state::<State>();
         let (mut req, did, object) = {
             let guard = lock(&state.robot)?;
-            if guard.is_none() && dreame::valid_unit(&unit) {
-                return dreame::device(&state, &unit, "map", 0, &[]);
+            if guard.is_none() && vendor::valid_unit(&unit) {
+                return vendor::device(&state, &unit, "map", 0, &[]);
             }
             let r = guard.as_ref().ok_or(EXPIRED)?;
             require_unit(r, &unit)?;
@@ -623,6 +632,19 @@ async fn diagnose(app: tauri::AppHandle, unit: String) -> Result<Value> {
     .await
 }
 #[tauri::command]
+async fn roborock_tool(
+    app: tauri::AppHandle,
+    unit: String,
+    op: String,
+    args: Value,
+) -> Result<Value> {
+    task(move || {
+        let state = app.state::<State>();
+        vendor::roborock_tool(&state, &unit, &op, args)
+    })
+    .await
+}
+#[tauri::command]
 async fn device(
     app: tauri::AppHandle,
     unit: String,
@@ -633,8 +655,8 @@ async fn device(
     task(move || {
         let state = app.state::<State>();
         let mut guard = lock(&state.robot)?;
-        if guard.is_none() && unit.starts_with("dh") {
-            return dreame::device(&state, &unit, &op, value, &rooms);
+        if guard.is_none() && vendor::valid_unit(&unit) {
+            return vendor::device(&state, &unit, &op, value, &rooms);
         }
         let robot = guard.as_mut().ok_or(EXPIRED)?;
         require_unit(robot, &unit)?;
@@ -689,7 +711,10 @@ fn main() {
             mac::desktop,
             discover,
             map_access,
-            dreame::dreame_begin,
+            vendor::dreame_begin,
+            vendor::roborock_begin,
+            vendor::roborock_verify,
+            roborock_tool,
             qr_begin,
             qr_read,
             cancel,

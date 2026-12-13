@@ -58,12 +58,13 @@ window.compatUI = (() => {
     const p = profile(),
       blocked = privacyUI.blocked
     $('#compatHead h3').textContent = p.name
-    $('#compatHead p').textContent = modelId() + ' · ' + protocolName(p) + (data.fw ? ' · ' + data.fw : '')
+    $('#compatHead p').textContent =
+      modelId().replace('.cloud.', '.vacuum.') + ' · ' + protocolName(p) + (data.fw ? ' · ' + data.fw : '')
     $('#compatHead b').textContent = demo
       ? tr('Демо')
       : online
-        ? p.kind === 'dreamehome'
-          ? 'Dreamehome'
+        ? isAccount(p.kind)
+          ? vendorName(p.kind)
           : 'Wi-Fi'
         : tr('Нет связи')
     for (const b of $$('[data-cap]')) {
@@ -153,6 +154,22 @@ window.compatUI = (() => {
             'Ответы последнего опроса. Отсутствие значения не доказывает, что в роботе нет такого датчика.',
             'Latest poll results. A missing value does not mean the sensor is absent.',
           )
+    } else if (p.kind === 'roborock') {
+      row(
+        t('Управление и показания', 'Controls and readings'),
+        data.local ? 'Wi-Fi / MQTT' : 'MQTT',
+        online ? 'available' : 'pending',
+      )
+      row(
+        tr('Карта'),
+        data.cloud ? 'Roborock' : t('Отключена', 'Disabled'),
+        data.cloud ? 'available' : 'pending',
+      )
+      row(tr('Комнаты'), String(data.rooms?.length || 0), data.rooms?.length ? 'available' : 'pending')
+      $('#capNote').textContent = t(
+        'Для входа и карт нужен интернет. Набор команд зависит от робота и станции.',
+        'Sign-in and maps require internet. Commands depend on your robot and dock.',
+      )
     } else if (p.kind === 'dreamehome') {
       row(t('Управление', 'Control'), 'Dreamehome · HTTPS', blocked ? 'pending' : 'available')
       row(t('Показания', 'Readings'), demo ? 'MQTT / HTTPS' : data.mqtt ? 'MQTT' : 'HTTPS')

@@ -136,27 +136,35 @@ const lanUI = (() => {
     $('#mapReport').hidden = modelId() !== baseModel
     $('#badge').classList.toggle('retrying', !online)
     if (!online) $('#badge').textContent = polling ? tr('Поиск…') : tr('Нет связи')
-    const dh = data.provider === 'dreamehome'
-    if (dh && online) $('#badge').textContent = 'Dreamehome'
+    const vendor = isAccount(data.provider) && vendorName(data.provider)
+    if (vendor && online) $('#badge').textContent = vendor
     if (!panel.open || $('#paired').hidden) return
     $('#autoLogin').parentElement.hidden = false
     $('#mapSwitch span').textContent = mapLabel('Карта из Xiaomi Home')
     const indicator = $('#paired .radioIcon')
-    const symbol = dh ? 'cloud' : 'wifi'
+    const symbol = vendor ? 'cloud' : 'wifi'
     if (indicator.dataset.symbol !== symbol) {
       indicator.innerHTML = icon(symbol)
       indicator.dataset.symbol = symbol
     }
-    if (dh) {
-      $('#connectionState').textContent = online ? 'Dreamehome · Beta' : tr('Нет связи')
-      $('#pairedInfo').textContent = data.model + ' · ' + (data.mqtt ? 'MQTT' : 'HTTPS')
+    if (vendor) {
+      $('#connectionState').textContent = online ? vendor + ' · Beta' : tr('Нет связи')
+      $('#pairedInfo').textContent =
+        data.model.replace('.cloud.', '.vacuum.') +
+        ' · ' +
+        (data.provider === 'roborock' ? (data.local ? 'Wi-Fi / MQTT' : 'MQTT') : data.mqtt ? 'MQTT' : 'HTTPS')
       $('#paired .lanStatus').classList.toggle('scanning', polling)
       $('#refresh').disabled = authBusy || polling
       $('#loginInfo').textContent = savedLogin
-        ? phrase(
-            'Токен хранится в системном хранилище. Пароль не сохранён.',
-            'Your session token is in the system keychain. Your password is not saved.',
-          )
+        ? data.provider === 'roborock'
+          ? phrase(
+              'Почта и сеанс хранятся в системном хранилище.',
+              'Your email and session are in the system vault.',
+            )
+          : phrase(
+              'Токен хранится в системном хранилище. Пароль не сохранён.',
+              'Your session token is in the system keychain. Your password is not saved.',
+            )
         : phrase('Сеанс действует до закрытия приложения.', 'Signed in until you quit the app.')
       $('#mapSwitch').hidden = !!window.privacyUI?.blocked || !data.hasCloud
       $('#mapAccess').checked = !!data.cloud
@@ -165,7 +173,17 @@ const lanUI = (() => {
             'Выбирайте комнаты на карте. Для управления нужен интернет.',
             'Choose rooms on the map. Controls require an internet connection.',
           )
-        : phrase('Карты отключены. Команды идут через Dreamehome.', 'Maps are off. Commands use Dreamehome.')
+        : data.protocol === 'B01'
+          ? phrase(
+              'Подключение B01. Карты для этой модели пока недоступны.',
+              'B01 connection. Maps are not available for this model yet.',
+            )
+          : data.provider === 'roborock'
+            ? phrase('Карты отключены. Сеанс Roborock активен.', 'Maps are off. Roborock is still connected.')
+            : phrase(
+                'Карты отключены. Команды идут через Dreamehome.',
+                'Maps are off. Commands use Dreamehome.',
+              )
       return
     }
     $('#connectionState').textContent = online
@@ -200,13 +218,13 @@ const lanUI = (() => {
     let enabled = false
     try {
       const saved = localStorage.getItem(pref(d.unit))
-      enabled = saved === 'on' || (d.provider === 'dreamehome' && saved === null)
+      enabled = saved === 'on' || (isAccount(d.provider) && saved === null)
     } catch {}
     if (!enabled || d.cloud) return
     try {
       await invoke('map_access', { unit: d.unit, enabled })
       d.cloud = true
-      if (d.provider === 'dreamehome') saveMap(d)
+      if (isAccount(d.provider)) saveMap(d)
     } catch {
       d.cloud = false
     }
@@ -214,14 +232,17 @@ const lanUI = (() => {
   function localMap() {
     if (!profile().map) return
     $('#loadMap').hidden = !!window.privacyUI?.blocked
-    if (data.provider === 'dreamehome') {
+    if (isAccount(data.provider)) {
       mapMessage(
         phrase(
           'Включите карту Dreamehome в настройках подключения, чтобы выбирать комнаты.',
           'Enable the Dreamehome map in connection settings to select rooms.',
-        ),
+        ).replace('Dreamehome', vendorName(data.provider)),
       )
-      $('#loadMap').textContent = phrase('Настроить Dreamehome', 'Configure Dreamehome')
+      $('#loadMap').textContent = phrase('Настроить Dreamehome', 'Configure Dreamehome').replace(
+        'Dreamehome',
+        vendorName(data.provider),
+      )
       return
     }
     mapMessage(
@@ -245,7 +266,7 @@ const lanUI = (() => {
       mapBusy = false
       if (enabled) refreshMap(true)
       else {
-        if (data.provider === 'dreamehome') {
+        if (isAccount(data.provider)) {
           data.rooms = []
           selected = []
           some = false
@@ -260,7 +281,7 @@ const lanUI = (() => {
       response(
         enabled
           ? tr('Загрузка карты включена.')
-          : data.provider === 'dreamehome'
+          : isAccount(data.provider)
             ? phrase('Загрузка карты отключена.', 'Map updates disabled.')
             : tr('Осталось только локальное подключение.'),
       )

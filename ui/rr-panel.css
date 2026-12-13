@@ -1,0 +1,151 @@
+#rrPanel {
+  width: min(660px, 91vw, max(448px, 180vh - 600px));
+  max-height: 92vh;
+  overflow: auto;
+}
+#rrPanel .modalTitle {
+  margin-bottom: 14px;
+}
+#rrFloors,
+#rrFooter,
+#rrImportRow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--soft);
+}
+#rrFloors {
+  min-height: 32px;
+  margin: 0 0 14px;
+}
+#rrFloors button,
+#rrUndo,
+#rrImport,
+#rrDockOpen {
+  padding: 0 14px;
+  min-height: 34px;
+  font-size: 13px;
+  font-weight: 550;
+  background: var(--block);
+  border-radius: 12px;
+}
+#rrFloors button {
+  max-width: 210px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#rrFloors button.selected,
+#rrDockOpen,
+#rrImport {
+  background: var(--select);
+  color: var(--bright);
+  opacity: 1;
+}
+#rrDockOpen {
+  width: 100%;
+  margin-top: 10px;
+}
+#rrImportRow {
+  margin: 14px 0;
+}
+#rrImport:disabled,
+#rrDockOpen:disabled {
+  opacity: 0.55;
+}
+#rrFloors button:enabled:hover,
+#rrImport:enabled:hover,
+#rrDockOpen:enabled:hover {
+  background: var(--hover);
+}
+#rrKinds {
+  display: flex;
+  margin-bottom: 12px;
+}
+#rrKinds button {
+  flex: 1;
+  font-size: 13px;
+}
+#rrCanvas {
+  width: 100%;
+  aspect-ratio: 1000/510;
+  display: block;
+  touch-action: none;
+  border-radius: 16px;
+  background-color: #101d2e;
+  background-image:
+    linear-gradient(90deg, #90bded0d 1px, transparent 1px), linear-gradient(#90bded0d 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+#rrCanvas.drawing {
+  cursor: crosshair;
+}
+#rrPanel #rrNote {
+  min-height: 32px;
+  color: var(--soft);
+  font-size: 13px;
+  margin: 10px 0;
+}
+#rrFooter {
+  justify-content: flex-end;
+}
+#rrFooter .primary {
+  width: auto;
+  min-width: 145px;
+  padding: 0 18px;
+  font-size: 13px;
+  min-height: 36px;
+}
+#rrSettings {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--soft);
+}
+#rrSettings label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink);
+}
+#rrSettings select {
+  width: 142px;
+  font-size: 13px;
+  min-height: 32px;
+}
+#stationPanel:has(#rrDockOpen:not([hidden])) {
+  width: 442px;
+  max-height: 90vh;
+  overflow: auto;
+}
+
+#rrFooter #rrUndo,
+#rrFloors button {
+  width: auto;
+  min-width: 90px;
+}
+#rrFooter {
+  flex-wrap: nowrap;
+}
+#rrFloors .selected {
+  background: var(--blue);
+  color: white;
+}
+@media (max-height: 700px) {
+  #rrPanel {
+    padding: 16px 19px;
+  }
+  #rrPanel #rrNote {
+    min-height: 22px;
+  }
+  #rrPanel .modalTitle,
+  #rrKinds,
+  #rrFloors {
+    margin-bottom: 9px;
+  }
+}

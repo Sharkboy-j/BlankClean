@@ -28,7 +28,7 @@ window.dreameUI = (() => {
       const supported = d.supported && Object.hasOwn(dreameModels, d.model)
       title.textContent = d.name || d.model
       detail.textContent =
-        (supported ? dreameModels[d.model] : tr('Нет профиля для этой модели')) + ' · ' + d.model
+        (supported ? dreameModels[d.model].name : tr('Нет профиля для этой модели')) + ' · ' + d.model
       button.append(title, detail)
       if (!supported) {
         button.disabled = true

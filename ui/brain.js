@@ -48,6 +48,7 @@ window.brain = (() => {
         key(),
         JSON.stringify({ ledger, active }, (k, v) => (k === 'stopPoints' ? undefined : v)),
       )
+      return true
     } catch {
       toast(tr('Не удалось сохранить историю на Mac.'))
     }
@@ -110,7 +111,11 @@ window.brain = (() => {
   }
   function closeRun(complete) {
     if (!active) return
-    active.whole = complete && active.fromStart && !active.interrupted && active.time > 60 && active.area > 15
+    // The robot keeps cumulative counters through gaps in our battery samples.
+    // Only uninterrupted runs qualify for consumption estimates.
+    active.completed = complete && active.job !== 10
+    active.whole =
+      active.completed && active.fromStart && !active.interrupted && active.time > 60 && active.area > 15
     const scene = latestGeo
     latestGeo = null
     if (active.area > 0 || active.time > 0) {
@@ -202,7 +207,25 @@ window.brain = (() => {
       progress.at = t
     }
     if (active) {
-      if (t - active.last > 95000 || active.mode !== mode) active.interrupted = true
+      const ending = [1, 2, 6, 9, 19, 21].includes(status)
+      if (t - active.last > 95000 || (moving && mode != null && active.mode !== mode))
+        active.interrupted = true
+      if (job === 10) active.job = job
+      // Pausing and docking can clear one or both counters. Keep the last
+      // measured values. Only accept a final pair from the same run.
+      if ((moving || status === 5) && Number.isFinite(area) && area > active.area) active.area = area
+      if ((moving || status === 5) && Number.isFinite(time) && time > active.time) active.time = time
+      if (
+        ending &&
+        Number.isFinite(time) &&
+        Number.isFinite(area) &&
+        time >= active.time &&
+        area >= active.area &&
+        time - active.time <= (t - active.last) / 1000 + 60
+      ) {
+        active.time = time
+        active.area = area
+      }
       if (moving || status === 5) {
         if (
           prev &&
@@ -212,12 +235,10 @@ window.brain = (() => {
           t - prev.at < 95000
         )
           active.used += Math.max(0, prev.battery - battery)
-        if (area != null) active.area = area
-        if (time != null) active.time = time
         active.last = t
       }
       if (status === 15 && prev?.status !== 15) active.stops++
-      if ([1, 2, 6, 9, 19, 21].includes(status)) {
+      if (ending) {
         closeRun(status !== 1 && d.job !== 10)
       } else save()
     }
@@ -478,6 +499,71 @@ window.brain = (() => {
       'note',
     )
   }
+  function importRoborock(expectedUnit, records) {
+    reset()
+    if (demo || data.provider !== 'roborock' || expectedUnit !== data.unit || unit !== 'unit' + expectedUnit)
+      throw tr('Сеанс подключения завершён.')
+    const next = [...ledger]
+    const added = new Set()
+    for (const { id, time, area } of records.slice(0, 20)) {
+      if (
+        ![id, time, area].every(Number.isSafeInteger) ||
+        id < 946684800000 ||
+        id > now() ||
+        time <= 0 ||
+        time > 86400 ||
+        id + time * 1000 > now() + 90000 ||
+        area <= 0 ||
+        area > 1000000
+      )
+        continue
+      // The robot timestamps the actual start. Local recording may have begun
+      // later. Preserve local telemetry, route keys and the active session.
+      const same = (r) =>
+        r.id === id ||
+        (r.source !== 'roborock' &&
+          ((r.id >= id - 30000 &&
+            r.id < id + time * 1000 &&
+            Math.abs((r.last || r.id + r.time * 1000) - (id + time * 1000)) < 120000) ||
+            (Math.abs(r.id - id) < 90000 && Math.abs(r.time - time) < 90 && Math.abs(r.area - area) < 100)))
+      if (active && same(active)) continue
+      const match = next.find(same)
+      if (match) {
+        if (match.source !== 'roborock' && match.job !== 10 && !activityUI.valid(match, now())) {
+          const fixed = { ...match, time, area, completed: true, source: 'roborock', robotStart: id }
+          next[next.indexOf(match)] = fixed
+          added.add(fixed)
+        }
+        continue
+      }
+      if (next.length >= 250 || next.some((r) => r.robotStart === id)) continue
+      const row = {
+        id,
+        last: id + time * 1000,
+        time,
+        area,
+        job: 1,
+        whole: false,
+        completed: true,
+        source: 'roborock',
+        stops: 0,
+      }
+      next.push(row)
+      added.add(row)
+    }
+    const kept = next.sort((a, b) => b.id - a.id).slice(0, 250)
+    const count = kept.filter((r) => added.has(r)).length
+    if (!count) return 0
+    const old = ledger
+    ledger = kept
+    if (!save()) {
+      ledger = old
+      throw tr('Не удалось сохранить историю на Mac.')
+    }
+    drawKey = ''
+    update()
+    return count
+  }
   function history() {
     const list = $('#runs')
     list.replaceChildren()
@@ -496,7 +582,13 @@ window.brain = (() => {
         row,
         'span',
         (modes[r.mode - 1]?.[1] || tr('Уборка')) +
-          (r.whole ? '' : tr(' · фрагмент')) +
+          (r.source === 'roborock'
+            ? ' · Roborock'
+            : r.whole
+              ? ''
+              : activityUI.valid(r, now())
+                ? phrase(' · по счётчикам', ' · robot counters')
+                : tr(' · фрагмент')) +
           (r.stops ? tr(' · задержки ') + r.stops : ''),
       )
       line(row, 'span', num(r.area / 100, tr(' м²'), 2))
@@ -640,5 +732,5 @@ window.brain = (() => {
         read: () => storeMap(scope + '.' + row.id, 'get'),
       }))
   }
-  return { sample, update, track, diagnose, storeMap, lastPlan, routes }
+  return { sample, update, track, diagnose, storeMap, lastPlan, routes, importRoborock }
 })()

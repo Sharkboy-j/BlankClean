@@ -35,8 +35,23 @@ window.activityUI = (() => {
     return n
   }
   function valid(r, now) {
+    // Older ledgers stored only the quality of the recording. Recover a
+    // continuous span of work only when its duration agrees with robot time.
+    // Never reinterpret a known abort, a partial start or a mapping trip.
+    const recovered =
+      r.completed === undefined &&
+      r.whole === false &&
+      r.fromStart === true &&
+      r.interrupted === true &&
+      r.stops === 0 &&
+      r.time > 60 &&
+      r.area > 15 &&
+      Number.isFinite(r.last) &&
+      r.last > r.id &&
+      r.last <= now &&
+      Math.abs((r.last - r.id) / 1000 - r.time) <= 120
     return (
-      r.whole === true &&
+      (r.completed === true || (r.completed === undefined && r.whole === true) || recovered) &&
       r.job !== 10 &&
       Number.isFinite(r.id) &&
       r.id > 0 &&
@@ -161,7 +176,7 @@ window.activityUI = (() => {
           '  ·  ' +
           fmt(values[2], 0) +
           min
-        : t('Нет полных записей', 'No complete runs'))
+        : t('Нет учтённых уборок', 'No runs recorded'))
     for (const b of $$('#dayGrid button'))
       b.setAttribute('aria-pressed', String(+b.dataset.day === selectedDay))
   }
@@ -261,9 +276,11 @@ window.activityUI = (() => {
     topRoom(a, node(rooms, 'strong', t('Нет данных о комнатах', 'No room data'), 'topRoom'))
     $('#historyHint').textContent =
       (log.length >= 250 ? t('Из последних 250 записей. ', 'From the last 250 records. ') : '') +
-      (log.some((r) => valid(r, today.getTime()))
-        ? t('Только полные записи. ', 'Complete records only. ')
-        : t('Оставьте приложение открытым на время уборки. ', 'Keep the app open during a run. ')) +
+      (a.entries.some((r) => !r.whole && r.source !== 'roborock')
+        ? t('Уборки с пропусками учтены по счётчикам робота. ', 'Runs with gaps use the robot’s counters. ')
+        : !log.length
+          ? t('Оставьте приложение открытым на время уборки. ', 'Keep the app open during a run. ')
+          : '') +
       t('Экономия времени при ручной уборке ', 'Time saved at a manual pace of ') +
       goals[3] +
       t(' м²/ч.', ' m²/h.')
@@ -298,6 +315,7 @@ window.activityUI = (() => {
       today.toDateString(),
       rows.length,
       rows[0]?.id,
+      rows.filter((r) => r.source === 'roborock').map((r) => r.id),
       rows.filter((r) => r.route).map((r) => r.id),
       data.rooms,
     ])
@@ -313,5 +331,5 @@ window.activityUI = (() => {
   $('#prevMonth').onclick = () => shift(-1)
   $('#nextMonth').onclick = () => shift(1)
   $('#reportBtn').onclick = () => monthCard.show(snapshot, goals[3], demo)
-  return { paint, calculate }
+  return { paint, calculate, valid }
 })()

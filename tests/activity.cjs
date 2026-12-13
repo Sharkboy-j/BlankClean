@@ -196,6 +196,51 @@ const { pathToFileURL } = require('node:url')
       await p.evaluate(() => actions.filter(([op, cmd]) => op === 'device' && cmd !== 'poll')),
       [],
     )
+    // Old interrupted records have no completion flag. Match both clocks and
+    // verify that an explicit abort always wins over a plausible duration.
+    const recovered = await p.evaluate(() => {
+      const now = Date.now()
+      const row = {
+        id: now - 2500000,
+        last: now - 40000,
+        time: 2400,
+        area: 2575,
+        job: 1,
+        fromStart: true,
+        interrupted: true,
+        stops: 0,
+        whole: false,
+      }
+      return [
+        {},
+        { completed: false },
+        { fromStart: false },
+        { stops: 1 },
+        { job: 10 },
+        { last: now - 2000000 },
+        { time: 0 },
+        { area: 0 },
+      ].map((changes) => activityUI.calculate([{ ...row, ...changes }], new Date(), new Date()).week[0])
+    })
+    assert.deepEqual(recovered, [1, 0, 0, 0, 0, 0, 0, 0])
+    // Device totals survive mode changes and counters resetting on the dock.
+    const counters = await p.evaluate(() => {
+      const feed = (status, mode, time, area) =>
+        brain.sample({ status, mode, time, area, job: 1, battery: 71 })
+      feed(4, 1, 0, 0)
+      feed(16, 3, 840, 1030)
+      feed(5, 3, 0, 0)
+      feed(6, 3, 0, 0)
+      feed(2, 3, 0, 0)
+      const rows = JSON.parse(localStorage.getItem('bc4.runs.unitrobotC')).ledger
+      return [
+        rows.length,
+        rows[0].completed,
+        rows[0].whole,
+        activityUI.calculate(rows, new Date(), new Date()).week,
+      ]
+    })
+    assert.deepEqual(counters, [1, true, false, [1, 10.3, 14]])
     assert.deepEqual(errors, [])
     console.log(
       'PASS · year boundary, weeks, partial runs, goals, route hits, private PNG, readings, health, robot switch',

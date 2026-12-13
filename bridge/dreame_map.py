@@ -1,4 +1,4 @@
-"""Authenticated L50s map reads. Frame layout based on Tasshack/dreame-vacuum
+"""Authenticated Dreamehome map reads. Frame layout based on Tasshack/dreame-vacuum
 (map.py, const.py DEVICE_INFO, MIT). Only rendered geometry leaves the worker.
 """
 
@@ -21,8 +21,9 @@ NO_MAP = "Нет актуальной карты Dreamehome. Сохраните 
 CHANGED = "Карта или комнаты изменились. Обновите карту и выберите комнаты заново."
 LIMIT = 8 * 1024 * 1024
 HEADER = struct.Struct("<hhBhhhhhhhhhhh")
-# All eight L50s Pro Ultra profiles in DEVICE_INFO use the same public protocol IV.
+# DEVICE_INFO entries 4 and 5. Original L10s Ultra frames use plain zlib.
 IV = b"NRwnBj5FsNPgBNbT"
+MAP_IV = {"gen5": IV, "l10": b"FmnfaI2pbem0k75t", "l10s": None}
 
 
 def fetch_object(api, name):
@@ -66,14 +67,14 @@ def fetch_object(api, name):
     return text + ("," + key if key and "," not in text else "")
 
 
-def unpack(text):
+def unpack(text, iv=IV):
     if not isinstance(text, str) or len(text) > LIMIT:
         raise Failure(NO_MAP)
     encoded, _, key = text.strip().partition(",")
     compressed = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
-    if key:
+    if key and iv:
         aes = algorithms.AES(hashlib.sha256(key.encode()).hexdigest()[:32].encode())
-        decoder = Cipher(aes, modes.CBC(IV)).decryptor()
+        decoder = Cipher(aes, modes.CBC(iv)).decryptor()
         compressed = decoder.update(compressed) + decoder.finalize()
     inflater = zlib.decompressobj()
     raw = inflater.decompress(compressed, LIMIT + 1)
@@ -117,13 +118,13 @@ def normalize(pixel, kind):
     return pixel
 
 
-def decode(text):
-    head, grid, meta = unpack(text)
+def decode(text, iv=IV):
+    head, grid, meta = unpack(text, iv)
     live = head
     trace = meta.get("tr")
     if meta.get("rism") and not meta.get("fsm"):
         # A live frame often carries the segmented floor in a nested saved map.
-        head, grid, saved = unpack(meta["rism"])
+        head, grid, saved = unpack(meta["rism"], iv)
         meta = {**saved, **{k: meta[k] for k in ("seg_inf", "vw") if meta.get(k)}}
     kind = (
         "v3"
@@ -158,7 +159,7 @@ def decode(text):
     return replace(data, path=tuple(path)), rooms, head[0]
 
 
-def current(api):
+def current(api, iv=IV):
     reply = api.send(
         "action",
         {
@@ -173,11 +174,11 @@ def current(api):
     fields = {p["piid"]: p["value"] for p in reply.get("out", []) if p.get("value")}
     name = fields.get(3)
     if not name and fields.get(1):
-        return decode(fields[1])
+        return decode(fields[1], iv)
     if not name and fields.get(13):
         fmt, _, value = fields[13].partition(",")
         if fmt == "0":
-            return decode(value)
+            return decode(value, iv)
         name = value
     if not name:
         # Some firmware acknowledges the frame request before publishing its
@@ -188,10 +189,10 @@ def current(api):
         name = refs[0].get("value")
         if isinstance(name, list):
             name = name[0] if name else None
-    return decode(fetch_object(api, name))
+    return decode(fetch_object(api, name), iv)
 
 
-def saved_floor(api):
+def saved_floor(api, iv=IV):
     rows = api.send("get_properties", [{"did": "83", "siid": 6, "piid": 8}])
     value = next(r["value"] for r in rows if r.get("siid") == 6 and r.get("piid") == 8 and not r.get("code"))
     info = json.loads(value) if isinstance(value, str) else value
@@ -204,14 +205,14 @@ def saved_floor(api):
         floor = floors[0]
     if not floor:
         raise Failure(NO_MAP)
-    return decode(floor.get("map") or fetch_object(api, floor["rismobj"]))
+    return decode(floor.get("map") or fetch_object(api, floor["rismobj"]), iv)
 
 
-def read(api):
+def read(api, layout="gen5"):
     candidate = None
     for request in (current, saved_floor):
         try:
-            candidate = request(api)
+            candidate = request(api, MAP_IV[layout])
             if candidate[1]:
                 return candidate
         except Failure as err:

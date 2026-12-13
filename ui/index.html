@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>BlankClean v1.2</title>
+    <title>BlankClean v1.3</title>
     <script defer src="english.js"></script>
     <script defer src="edition.js"></script>
     <script defer src="insights.en.js"></script>
@@ -28,6 +28,7 @@
     <script defer src="offline.js"></script>
     <script defer src="app.js"></script>
     <script defer src="dreame.js"></script>
+    <script defer src="roborock.js"></script>
     <script defer src="engineering.js"></script>
     <script defer src="brain.js"></script>
     <script defer src="controls.js"></script>
@@ -40,6 +41,8 @@
     <script defer src="activity.js"></script>
     <script defer src="report.js"></script>
     <link rel="stylesheet" href="insights.css" />
+    <link rel="stylesheet" href="rr-panel.css" />
+    <script defer src="rr-panel.js"></script>
   </head>
   <body>
     <header data-tauri-drag-region>
@@ -167,6 +170,7 @@
             </button>
             <button id="heat" title="Плотность проходов"><i>flame</i></button>
             <button id="replay" title="Повтор маршрута"><i>history</i></button>
+            <button id="rrPlan" hidden></button>
             <button id="zone" title="Выделить зону уборки"><i>square-dashed</i>Зона</button>
           </div>
           <div id="arena" hidden><div id="sceneLabels"></div></div>
@@ -288,6 +292,7 @@
                 <div>
                   <h2>Паспорт здоровья</h2>
                   <p id="healthName"></p>
+                  <p id="rrLifetime" hidden></p>
                 </div>
                 <button id="healthProfile"><i>list-checks</i>Возможности</button>
               </div>
@@ -345,6 +350,10 @@
                 <p>
                   Нажмите «Повтор», чтобы посмотреть маршрут. Оранжевые отметки показывают возможные задержки.
                 </p>
+                <div id="rrImportRow" hidden>
+                  <button id="rrImport"></button>
+                  <span id="rrImportNote" role="status"></span>
+                </div>
                 <div id="runs"></div>
               </div>
             </section>
@@ -666,7 +675,7 @@
           <span>Только локальная сеть</span><input type="checkbox" id="localOnly" role="switch" disabled />
         </label>
         <p class="note">
-          Отключает Dreamehome и блокирует вход и загрузку карт Xiaomi Home для всех роботов.
+          Завершает сеансы Dreamehome и Roborock. Блокирует вход в облако и загрузку карт для всех роботов.
         </p>
         <div class="privacyRows">
           <div><i>wifi</i><span>Управление</span><b id="privacyLink"></b></div>
@@ -680,7 +689,7 @@
           <b id="requestCount">—</b>
         </div>
         <p class="note">
-          HTTPS-запросы к Xiaomi Home и Dreamehome с запуска приложения, включая неудачные. Сообщения MQTT не учитываются.
+          HTTPS-запросы к Xiaomi Home, Dreamehome и Roborock с запуска приложения, включая неудачные. Сообщения MQTT не учитываются.
         </p>
       </section>
       <p id="macMsg" role="status"></p>
@@ -704,6 +713,20 @@
       </div>
       <div id="explanation" aria-live="polite"></div>
     </dialog>
+    <dialog id="rrPanel">
+      <div class="modalTitle">
+        <h2 id="rrTitle"></h2>
+        <button class="dismiss" aria-label="Закрыть"><i>x</i></button>
+      </div>
+      <div id="rrFloors"></div>
+      <div id="rrKinds" class="seg"></div>
+      <canvas id="rrCanvas" width="1000" height="510"></canvas>
+      <p class="note" role="status" id="rrNote"></p>
+      <div id="rrFooter">
+        <button id="rrUndo"></button>
+        <button id="rrSave" class="primary"></button>
+      </div>
+    </dialog>
     <dialog id="stationPanel">
       <div class="modalTitle">
         <h2>Станция</h2>
@@ -711,6 +734,8 @@
       </div>
       <p id="dockNote"></p>
       <div id="dockControls"></div>
+      <button id="rrDockOpen" hidden></button>
+      <div id="rrSettings" hidden></div>
       <p class="note">
         Каждое действие требует подтверждения. Набор команд зависит от прошивки и комплектации базы.
       </p>
@@ -804,6 +829,7 @@
           <button data-tab="nearby"><i>radar</i>Рядом</button>
           <button data-tab="qr"><i>qr-code</i>Xiaomi Home</button>
           <button data-tab="dreame"><i>cloud</i>Dreamehome</button>
+          <button data-tab="roborock"><i>cloud</i>Roborock</button>
           <button data-tab="local"><i>key-round</i>IP и токен</button>
         </div>
         <section id="nearby">
@@ -850,10 +876,24 @@
             подключения.
           </p>
         </div>
+        <section id="roborock" hidden>
+          <div class="dhIntro">
+            <div class="radioIcon"><i>cloud</i></div>
+            <div><h3>Roborock <small>Beta</small></h3><p>V1 · B01 (Q7 / Q10)</p></div>
+          </div>
+          <form id="rrForm" autocomplete="off">
+            <label>Почта аккаунта Roborock<input id="rrEmail" type="email" placeholder="name@example.com" maxlength="254" spellcheck="false" autocapitalize="off" autocomplete="off" required /></label>
+            <label id="rrVerify" hidden>Код из письма<input id="rrCode" inputmode="numeric" pattern="[0-9]{4,10}" maxlength="10" autocomplete="off" /></label>
+            <button type="submit" class="primary" id="rrSubmit">Получить код на почту</button>
+          </form>
+          <div id="rrList"></div>
+          <button type="button" id="rrAgain" hidden>Начать заново</button>
+          <p class="note">Для входа и карт нужен интернет. Команды могут идти через облако Roborock. Для автовхода сохраняются почта и данные сеанса. Одноразовый код не сохраняется.</p>
+        </section>
         <section id="dreame" hidden>
           <div class="dhIntro">
             <div class="radioIcon"><i>cloud</i></div>
-            <div><h3>Dreamehome <small>Beta</small></h3><p>L50s Pro Ultra · L50s Pro Ultra Complete</p></div>
+            <div><h3>Dreamehome <small>Beta</small></h3><p>L10 Ultra · L10s Ultra · L40 Ultra · L50s Pro Ultra · X40 Ultra</p></div>
           </div>
           <form id="dhForm" autocomplete="off">
             <label>Регион аккаунта<select id="dhRegion">

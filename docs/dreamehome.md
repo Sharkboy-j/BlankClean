@@ -1,8 +1,12 @@
-# BlankClean 1.2 · Dreamehome beta
+# BlankClean 1.3 · Dreamehome
 
 [Русский](#русский)
 
-The [eight profiles](../bridge/dreame_models.json) cover the L50s Pro Ultra family, including the Complete variant. A user [confirmed basic controls in 1.1.5](https://github.com/tbhworld/BlankClean/issues/2). The new features in v1.2 have been tested with simulated cloud responses. Firmware and account regions may behave differently.
+The [37 Dreamehome profiles](../bridge/dreame_models.json) match exact device IDs. Version 1.2 shipped with eight profiles for L50s Pro Ultra and Complete. Version 1.3 adds L10 Ultra (`dreame.vacuum.r2257o`), L10s Ultra (original, CE, Gen 2 and Gen 3), L40 Ultra, X40 Ultra and X40 Ultra Complete. [Device IDs and variants](https://dv.tasshack.com/guide/more/supported-devices) may differ by region.
+
+The L10 Ultra and original L10s Ultra have three cleaning modes. BlankClean reads their combined mode and moisture setting before changing either value. It uses a different map format for each family. For robots already linked to Xiaomi Home, the existing local profile remains available.
+
+A user [confirmed basic controls in 1.1.5](https://github.com/tbhworld/BlankClean/issues/2). Tests for the new profiles use simulated cloud responses. Firmware and account regions may behave differently.
 
 ## Connect and resume
 
@@ -25,7 +29,11 @@ Check state in the official app before repeating a command that timed out. Manua
 
 ## Русский
 
-В версии 1.2 доступны [восемь профилей](../bridge/dreame_models.json) для Dreame L50s Pro Ultra и Complete. Владелец робота [подтвердил базовые команды в 1.1.5](https://github.com/tbhworld/BlankClean/issues/2). Новые функции проверены на симуляторе. Работа с конкретным регионом и прошивкой требует проверки на роботе.
+В версии 1.3 доступно [37 профилей Dreamehome](../bridge/dreame_models.json). Восемь профилей L50s Pro Ultra и Complete есть с версии 1.2. Добавлены L10 Ultra (`dreame.vacuum.r2257o`), L10s Ultra (первое поколение, CE, Gen 2 и Gen 3), L40 Ultra, X40 Ultra и X40 Ultra Complete. У одной модели бывает несколько региональных кодов. BlankClean проверяет точное совпадение кода.
+
+На L10 Ultra и первом L10s Ultra доступны три режима уборки. Робот хранит режим и влажность в одном параметре. Перед изменением BlankClean считывает оба значения. Для каждой из этих моделей используется свой формат карты. Для устройств, привязанных к Xiaomi Home, сохраняется локальный профиль.
+
+Владелец робота [подтвердил базовые команды в 1.1.5](https://github.com/tbhworld/BlankClean/issues/2). Новые функции проверены на симуляторе. Работа с конкретным регионом и прошивкой требует проверки на роботе.
 
 1. В меню **Подключить → Dreamehome** укажите регион, логин и пароль от Dreamehome. Выберите уже привязанного робота. В режиме **Только локальная сеть** вкладка скрыта.
 2. Оставьте галочку сохранения подключения. Запрос на вход отправляется в Dreame. Программа сохраняет токен продления сеанса в системном хранилище. Пароль на диск не записывается. После перезапуска должен подключиться тот же робот. Если Dreame отзовёт токен, срок его действия закончится или хранилище окажется недоступным, может потребоваться повторный вход.

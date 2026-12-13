@@ -117,7 +117,7 @@ class Protocol(unittest.TestCase):
         self.assertEqual(self.http.post.call_count, 5)
 
     def test_profiles_and_invalid_session(self):
-        self.assertEqual(len(dreame.MODELS), 8)
+        self.assertEqual(len(dreame.MODELS), 37)
         self.assertNotIn("dreame.vacuum.r5039x", dreame.MODELS)
         self.robot.robots = [(DID, "dreame.vacuum.r5039x")]
         for index in (0, -1, True, 4):
@@ -225,17 +225,18 @@ class Protocol(unittest.TestCase):
     def test_invalid_or_missing_readings(self):
         self.assertEqual(dreame.readings([dict(ROWS[0], code=4), dict(ROWS[2], value=123), None]), {})
         self.assertEqual(dreame.readings([dict(ROWS[1], value=15)]), {"faults": [15]})
+        self.api.model = MODEL
         self.api.send = Mock(return_value=[ROWS[0]])
         with self.assertRaises(Failure):
             self.robot.poll()
 
 
-def frame(pixels, meta=None, key="", floor=34, kind=73):
+def frame(pixels, meta=None, key="", floor=34, kind=73, iv=dreame_map.IV):
     header = dreame_map.HEADER.pack(floor, 1, kind, 200, 150, 0, 100, 100, 0, 50, 20, 18, 0, 0)
     body = zlib.compress(header + pixels + json.dumps(meta or {}).encode())
     if key:
         aes = algorithms.AES(hashlib.sha256(key.encode()).hexdigest()[:32].encode())
-        cipher = Cipher(aes, modes.CBC(dreame_map.IV)).encryptor()
+        cipher = Cipher(aes, modes.CBC(iv)).encryptor()
         body = cipher.update(body + bytes(-len(body) % 16)) + cipher.finalize()
     return base64.urlsafe_b64encode(body).decode() + ("," + key if key else "")
 
@@ -244,7 +245,7 @@ def current(text, piid=1):
     return {"code": 0, "out": [{"piid": piid, "value": text}]}
 
 
-class L50s(unittest.TestCase):
+class UltraProfiles(unittest.TestCase):
     def setUp(self):
         self.api = Mock(did=DID, model=MODEL, region="eu", subscribed=True)
         self.robot = dreame.Robot(self.api)
@@ -327,6 +328,53 @@ class L50s(unittest.TestCase):
             result = self.request("map")
         self.assertEqual(result["floor"], 34)
         download.assert_called_once_with(self.api, "name,key")
+
+    def test_l10_discovery_and_settings(self):
+        self.api.model = "dreame.vacuum.r2257o"
+        self.api.devices.return_value = [dict(INFO, model=self.api.model)]
+        robot = dreame.Robot(self.api)
+        self.assertEqual(robot.discover()["devices"], [
+            {"name": "Dreame L10 Ultra", "model": self.api.model, "supported": True}
+        ])
+        packed = {"siid": 4, "piid": 23, "value": 0x020A02}
+        self.api.send.side_effect = [
+            [*ROWS, packed],
+            [packed], [{"code": 0}],
+            [dict(packed, value=0x030A02)], [{"code": 0}],
+            [dict(packed, value=0x000A02)],
+        ]
+        status = robot.request({"op": "select", "index": 0})
+        self.assertEqual((status["mode"], status["water"]), (1, 2))
+        self.assertFalse({20, 28} & {p["siid"] for p in self.api.send.call_args.args[1]})
+        for op, value, raw in (("water", 3, 0x030A02), ("mode", 2, 0x030A01)):
+            robot.setting(op, value)
+            self.assertEqual(self.api.send.call_args.args, (
+                "set_properties", [{"did": DID, "siid": 4, "piid": 23, "value": raw}]
+            ))
+        with self.assertRaises(Failure):
+            robot.setting("mode", 4)
+        robot.changed([packed, {"siid": 28, "piid": 1, "value": 27}])
+        self.assertEqual(robot.pending, {"mode": 1, "water": 2})
+        with self.assertRaises(Failure):
+            robot.setting("water", 1)
+        self.assertEqual(self.api.send.call_count, 6)
+
+    def test_l10_map_layouts_and_room_selection(self):
+        self.api.model = "dreame.vacuum.r2257o"
+        iv = b"FmnfaI2pbem0k75t"
+        saved = frame(bytes([7] * 360), key="map-key", iv=iv)
+        live = frame(bytes([1] * 360), {"ris": 2, "rism": saved}, key="live", iv=iv)
+        self.api.send.side_effect = [
+            current(live), None,
+            [{"siid": 6, "piid": 8, "value": {"mapstr": [{"id": 1, "map": saved}]}}],
+            {"code": 0},
+        ]
+        self.assertEqual(self.request("map")["rooms"][0]["id"], 7)
+        self.request("start", rooms=[7])
+        self.assertEqual(json.loads(self.api.send.call_args.args[1]["in"][1]["value"])["selects"], [[7, 1, 2, 2, 1]])
+        self.api.model = "dreame.vacuum.r2228o"
+        self.api.send.side_effect = [current(frame(bytes([3] * 360)) + ",unused")]
+        self.assertEqual(self.request("map")["rooms"][0]["id"], 3)
 
     def test_settings_and_consumables(self):
         extended = [

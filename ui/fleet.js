@@ -1,4 +1,11 @@
-for (const [id, name] of Object.entries(dreameModels)) {
+// Some L10s units also have a local Xiaomi profile. Preserve existing
+// device keys and give only those overlaps a separate cloud entry.
+const dreameIds = new Map()
+const rawModel = (id) => id.replace('.cloud.', '.vacuum.')
+for (const [raw, { name, layout }] of Object.entries(dreameModels)) {
+  const id = Object.hasOwn(models, raw) ? raw.replace('.vacuum.', '.cloud.') : raw
+  dreameIds.set(raw, id)
+  const packed = layout !== 'gen5'
   models[id] = {
     name,
     kind: 'dreamehome',
@@ -24,7 +31,7 @@ for (const [id, name] of Object.entries(dreameModels)) {
       faults: [2, 2],
       mode: [4, 23],
       fan: [4, 4],
-      water: [28, 1],
+      water: packed ? [4, 23] : [28, 1],
       brush: [9, 2],
       brushHours: [9, 1],
       side: [10, 2],
@@ -33,17 +40,60 @@ for (const [id, name] of Object.entries(dreameModels)) {
       filterHours: [11, 2],
       mop: [18, 1],
       mopHours: [18, 2],
-      detergent: [20, 1],
-      detergentHours: [20, 2],
+      ...(layout === 'l10' ? {} : { detergent: [20, 1], detergentHours: [20, 2] }),
       dock: [4, 25],
       dustState: [15, 5],
     },
-    writes: { mode: [1, 2, 3, 4], fan: [1, 2, 3, 4], water: [1, 2, 3] },
+    writes: { mode: packed ? [1, 2, 3] : [1, 2, 3, 4], fan: [1, 2, 3, 4], water: [1, 2, 3] },
     map: 'dreamehome',
   }
 }
+const isAccount = (kind) => kind === 'dreamehome' || kind === 'roborock'
+const vendorName = (kind) => (kind === 'roborock' ? 'Roborock' : 'Dreamehome')
+const cloudSlot = (slot) => /^(dh|rr)[0-9a-f]{16}$/.test(slot)
+// Keep cloud capabilities separate from the local miIO profile with the same model id.
+function registerRobot(d) {
+  if (d.provider === 'dreamehome') {
+    const id = dreameIds.get(d.model)
+    if (!id) throw tr('Нет профиля для этой модели')
+    d.model = id
+    return d
+  }
+  if (d.provider !== 'roborock') return d
+  const raw = d.model
+  if (!/^roborock\.vacuum\.[a-zA-Z0-9_-]{1,48}$/.test(raw)) throw tr('Сеанс подключения завершён.')
+  d.model = raw.replace('.vacuum.', '.cloud.')
+  const basic = ['start', 'pause', 'resume', 'home', 'stop', 'locate', 'rooms']
+  const enabled = d.protocol === 'B01' ? basic.filter((k) => d.commands?.includes(k)) : basic
+  const actions = [...enabled, ...(d.station || []).filter((key) => Object.hasOwn(dockNames, key))]
+  const fields = [
+    'status',
+    'battery',
+    'time',
+    'area',
+    'faults',
+    'fan',
+    'water',
+    'brush',
+    'side',
+    'filter',
+    'brushHours',
+    'sideHours',
+    'filterHours',
+  ]
+  const name = d.product || models[raw]?.name || raw.split('.').pop().toUpperCase()
+  models[d.model] = {
+    name: /^roborock /i.test(name) ? name : 'Roborock ' + name,
+    kind: 'roborock',
+    map: d.protocol === 'B01' ? null : 'roborock',
+    actions: Object.fromEntries(actions.map((k) => [k, [k]])),
+    read: Object.fromEntries(fields.map((k) => [k, [k]])),
+    writes: d.writes || {},
+  }
+  return d
+}
 const protocolName = (p) =>
-  p.kind === 'dreamehome' ? 'Dreamehome · Beta' : p.kind === 'miot' ? 'MIoT' : 'miIO'
+  isAccount(p.kind) ? vendorName(p.kind) + ' · Beta' : p.kind === 'miot' ? 'MIoT' : 'miIO'
 const baseModel = 'xiaomi.vacuum.ov71gl'
 const modelId = () => data.model || baseModel
 const profile = () => models[modelId()]
@@ -77,8 +127,15 @@ const fleet = (() => {
   try {
     const cache = JSON.parse(localStorage.getItem(storage) || '{}')
     active = cache.active
-    for (const entry of cache.robots || [])
+    for (const entry of cache.robots || []) {
+      if (
+        /^roborock\.cloud\.[a-zA-Z0-9_-]{1,48}$/.test(entry.model) &&
+        entry.unit?.startsWith('rr') &&
+        cloudSlot(entry.unit)
+      )
+        registerRobot({ provider: 'roborock', model: entry.model.replace('.cloud.', '.vacuum.') })
       if (Object.hasOwn(models, entry.model) && entry.unit) bots.set(entry.unit, entry)
+    }
   } catch {}
   function persist() {
     const robots = Array.from(bots.values())
@@ -93,9 +150,9 @@ const fleet = (() => {
   }
   function remember(d, method, saved) {
     if (!d.unit) return
-    // Only the active Dreamehome worker stays alive. Retain the saved device references.
+    // Only the active vendor worker stays alive. Retain the saved device references.
     for (const [key, bot] of bots)
-      if (models[bot.model]?.kind === 'dreamehome') {
+      if (isAccount(models[bot.model]?.kind)) {
         if (!bot.slot) bots.delete(key)
         else Object.assign(bot, { live: false, online: false })
       }
@@ -145,12 +202,12 @@ const fleet = (() => {
     try {
       for (const b of Array.from(bots.values())) {
         if (demo && !b.live && b.unit === preferred()?.unit) continue
-        if (models[b.model]?.kind === 'dreamehome') continue
+        if (isAccount(models[b.model]?.kind)) continue
         if (b.unit === data.unit || (!b.live && (!b.auto || !b.slot))) continue
         try {
           const d = await invoke('background', { unit: b.unit, slot: b.live ? null : b.slot })
           if (demo && !b.live && b.unit === preferred()?.unit) continue
-          if (models[b.model]?.kind === 'dreamehome') continue
+          if (isAccount(models[b.model]?.kind)) continue
           if (b.unit === data.unit || d?.unit !== b.unit) continue
           Object.assign(b, { status: d.status, battery: d.battery, online: true, live: true })
         } catch {
@@ -218,9 +275,9 @@ const fleet = (() => {
     const i = highlights.indexOf(id.split('.')[2])
     return i < 0 ? 100 : i
   }
-  const keys = Object.keys(models).sort(
-    (a, b) => order(a) - order(b) || models[a].name.localeCompare(models[b].name),
-  )
+  const keys = Object.keys(models)
+    .filter((k) => models[k].kind !== 'roborock')
+    .sort((a, b) => order(a) - order(b) || models[a].name.localeCompare(models[b].name))
   function describe(p) {
     return [
       tr('Уборка'),
@@ -244,7 +301,7 @@ const fleet = (() => {
     byId('modelCard').hidden = !p
     if (!p) return
     byId('modelName').textContent = p.name
-    byId('modelId').textContent = id + ' · ' + protocolName(p)
+    byId('modelId').textContent = rawModel(id) + ' · ' + protocolName(p)
     byId('features').replaceChildren(
       ...describe(p).map((t) => {
         const e = document.createElement('span')
@@ -257,7 +314,9 @@ const fleet = (() => {
   }
   function filter() {
     const search = byId('modelSearch').value.toLowerCase().trim()
-    const shown = keys.filter((k) => (k + ' ' + models[k].name).toLowerCase().includes(search))
+    const shown = keys.filter((k) =>
+      (rawModel(k) + ' ' + models[k].name + ' ' + protocolName(models[k])).toLowerCase().includes(search),
+    )
     const target = byId('modelList')
     target.replaceChildren(
       ...shown.map((id) => {
@@ -265,7 +324,7 @@ const fleet = (() => {
         b.dataset.model = id
         b.innerHTML = '<strong></strong><small></small>'
         b.firstChild.textContent = models[id].name
-        b.lastChild.textContent = id
+        b.lastChild.textContent = rawModel(id) + (id !== rawModel(id) ? ' · Dreamehome' : '')
         b.onclick = () => choose(id)
         return b
       }),
@@ -357,12 +416,12 @@ const fleet = (() => {
     }
     const hasMap = !!p.map
     for (const el of [byId('quickMap'), $('[data-page=map]'), byId('target')]) el.hidden = !hasMap
-    $('[data-page=engineering]').hidden = p.kind === 'dreamehome'
+    $('[data-page=engineering]').hidden = isAccount(p.kind)
     $('[data-page=remote]').hidden = !supports('drive')
     byId('scope').hidden = !supports('rooms') || (!data.rooms?.length && !some)
     byId('zone').hidden = !supports('zone')
     byId('locate').hidden = !supports('locate')
-    byId('station').hidden = !Object.keys(dockNames).some(supports)
+    byId('station').hidden = !data.dockSettings && !Object.keys(dockNames).some(supports)
     byId('station').disabled = busy || !online || authBusy || armed || awaiting
     const action = running() ? 'pause' : data.status === 5 && !some ? 'resume' : 'start'
     byId('go').disabled ||=
@@ -434,7 +493,11 @@ const fleet = (() => {
             (dreame
               ? ['stopDry', 'pauseWash', 'resumeWash'].includes(key) ||
                 (!data.dock && data.dustState !== 1 && [2, 9].includes(data.status))
-              : (key.startsWith('stop') ? [2, 9, 12, 14, 20] : [2, 9]).includes(data.status))
+              : profile().kind === 'roborock'
+                ? key === 'stopWash'
+                  ? data.status === 7
+                  : [2, 9].includes(data.status)
+                : (key.startsWith('stop') ? [2, 9, 12, 14, 20] : [2, 9]).includes(data.status))
           b.disabled = !valid()
           b.onclick = async () => {
             const epoch = version

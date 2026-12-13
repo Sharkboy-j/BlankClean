@@ -1,4 +1,20 @@
 Object.assign(english, {
+  'Роботы с протоколом V1': 'V1 robot vacuums',
+  'Почта аккаунта Roborock': 'Roborock account email',
+  'Код из письма': 'Email code',
+  'Получить код на почту': 'Send email code',
+  'Начать заново': 'Start over',
+  'Для входа и карт нужен интернет. Команды могут идти через облако Roborock. Для автовхода сохраняются почта и данные сеанса. Одноразовый код не сохраняется.':
+    'Sign-in and maps require internet. Commands may use the Roborock cloud. Auto sign-in stores your email and session data. The one-time code is never saved.',
+  'Проверьте почту аккаунта Roborock.': 'Check your Roborock account email.',
+  'Сеанс Roborock истёк. Подключитесь заново.': 'Your Roborock session expired. Sign in again.',
+  'Нет ответа от Roborock. Проверьте подключение.': 'No response from Roborock. Check your connection.',
+  'Слишком много запросов к Roborock. Повторите позже.': 'Too many requests to Roborock. Try again later.',
+  'Код Roborock неверный или истёк. Запросите новый код.':
+    'Invalid or expired Roborock code. Request a new code.',
+  'Эта функция Roborock недоступна для выбранного робота.':
+    'This Roborock feature is unavailable on the selected robot.',
+  'Обновите карту Roborock и выберите комнаты заново.': 'Refresh the Roborock map and select rooms again.',
   Основные: 'General',
   Конфиденциальность: 'Privacy',
   'Найдено в домашней сети': 'Found on your network',
@@ -27,15 +43,15 @@ Object.assign(english, {
   'Проверяем движение по карте, без неё — прирост площади за 3 минуты. О контейнере напоминаем по числу уборок, которые видело приложение. Датчик заполнения не используется.':
     'Checks position on the live map or three minutes of area progress offline. Dustbin reminders count observed runs without measuring fill level.',
   'Только локальная сеть': 'Local only',
-  'Отключает Dreamehome и блокирует вход и загрузку карт Xiaomi Home для всех роботов.':
-    'Disconnects Dreamehome and blocks Xiaomi Home sign-in and map requests for all robots.',
+  'Завершает сеансы Dreamehome и Roborock. Блокирует вход в облако и загрузку карт для всех роботов.':
+    'Disconnects Dreamehome and Roborock. Blocks cloud sign-in and map requests for all robots.',
   Управление: 'Control',
   'Локальный план': 'Saved floor plan',
   'Запись маршрутов': 'Record routes',
   'Сохранённый вход': 'Saved sign-in',
   'Облачные запросы': 'Cloud requests',
-  'HTTPS-запросы к Xiaomi Home и Dreamehome с запуска приложения, включая неудачные. Сообщения MQTT не учитываются.':
-    'HTTPS requests to Xiaomi Home and Dreamehome since launch, including failed attempts. MQTT messages are excluded.',
+  'HTTPS-запросы к Xiaomi Home, Dreamehome и Roborock с запуска приложения, включая неудачные. Сообщения MQTT не учитываются.':
+    'HTTPS requests to Xiaomi Home, Dreamehome and Roborock since launch, including failed attempts. MQTT messages are excluded.',
   'Разбор карты': 'Map insights',
   Проходы: 'Passes',
   Пробелы: 'Gaps',

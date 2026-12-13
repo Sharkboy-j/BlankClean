@@ -104,7 +104,7 @@ window.monthCard = (() => {
       label(value, left + 24, 1090, 52, 640, '#f9fcff', 260)
       label(title, left + 24, 1140, 27, 520, muted, 260)
     })
-    label(t('По полным записям уборок', 'Based on fully recorded runs'), 68, 1241, 27, 500, '#e1eaf5')
+    label(t('По сохранённым данным уборок', 'Based on saved cleaning records'), 68, 1241, 27, 500, '#e1eaf5')
     label(
       t('Оценка экономии при ручной уборке ', 'Time saved at a manual cleaning speed of ') +
         rate +

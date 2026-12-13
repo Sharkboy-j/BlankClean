@@ -87,7 +87,7 @@ STATES = {
 }
 
 
-def readings(rows):
+def readings(rows, layout="gen5"):
     out = {}
     if not isinstance(rows, list):
         return out
@@ -99,6 +99,8 @@ def readings(rows):
         if not all(type(v) is int for v in key) or key not in READS or type(value) is not int:
             continue
         name = READS[key][0]
+        if layout == "l10" and key[0] == 20:
+            continue
         if name == "status":
             out[name] = STATES.get(value, 0)
         elif name == "faults" and 0 <= value <= 65535:
@@ -107,10 +109,13 @@ def readings(rows):
             out[name] = value * (60 if name == "time" else 100)
         elif name == "fan" and 0 <= value <= 3:
             out[name] = value + 1
-        elif name == "water" and 1 <= value <= 32:
+        elif name == "water" and layout == "gen5" and 1 <= value <= 32:
             out[name] = 1 if value < 6 else 3 if value > 26 else 2
         elif name == "mode" and 0 <= value <= 0x7FFFFFFF:
-            out[name] = MODES[value & 3]
+            if layout == "gen5" or (value & 3) != 3:
+                out[name] = MODES[value & 3]
+            if layout != "gen5" and 1 <= value >> 16 <= 3:
+                out["water"] = value >> 16
         elif 0 <= value <= COUNTER_MAX.get(name, -1):
             out[name] = value
     return out
@@ -135,6 +140,13 @@ class Robot:
         self.dirty = False
         self.last = None
 
+    @property
+    def layout(self):
+        profile = MODELS.get(getattr(self.api, "model", None))
+        if profile is None:
+            raise Failure(UNSUPPORTED)
+        return profile["layout"]
+
     def discover(self):
         choices = []
         for d in self.api.devices():
@@ -144,7 +156,7 @@ class Robot:
             self.robots.append((did, model))
             choices.append(
                 {
-                    "name": str(d.get("customName") or MODELS.get(model) or model)[:80],
+                    "name": str(d.get("customName") or MODELS.get(model, {}).get("name") or model)[:80],
                     "model": model,
                     "supported": model in MODELS,
                 }
@@ -153,11 +165,16 @@ class Robot:
 
     def changed(self, rows):
         with self.lock:
-            self.pending.update(readings(rows))
+            self.pending.update(readings(rows, self.layout))
 
     def read(self, fields):
-        params = [{"did": ref, "siid": s, "piid": p} for (s, p), (_, ref) in fields.items()]
-        return readings(self.api.send("get_properties", params))
+        layout = self.layout
+        params = [
+            {"did": ref, "siid": s, "piid": p}
+            for (s, p), (_, ref) in fields.items()
+            if not ((layout != "gen5" and s == 28) or (layout == "l10" and s == 20))
+        ]
+        return readings(self.api.send("get_properties", params), layout)
 
     def poll(self, force=False):
         if (
@@ -202,7 +219,7 @@ class Robot:
         }
 
     def map(self):
-        data, rooms, floor = dreame_map.read(self.api)
+        data, rooms, floor = dreame_map.read(self.api, self.layout)
         result = dreame_map.render(data, rooms)
         self.rooms, self.floor = rooms, floor
         return {**result, "floor": floor}
@@ -210,17 +227,25 @@ class Robot:
     def setting(self, op, value):
         if type(value) is not int or op not in self.values or not 1 <= value <= (3 if op == "water" else 4):
             raise Failure(UNSUPPORTED)
-        if op == "mode":
+        packed = self.layout != "gen5"
+        if packed and op == "mode" and value == 4:
+            raise Failure(UNSUPPORTED)
+        siid, piid = WRITES[op]
+        if op == "mode" or (packed and op == "water"):
             # Other bytes store washing frequency and mop moisture. Read before modifying.
             rows = self.api.send("get_properties", [{"siid": 4, "piid": 23, "did": "27"}])
-            if not isinstance(rows, list) or len(rows) != 1 or "mode" not in readings(rows):
+            if not isinstance(rows, list) or len(rows) != 1 or op not in readings(rows, self.layout):
                 raise Failure(UNSUPPORTED)
-            raw = (rows[0]["value"] & ~3) | (2, 1, 0, 3)[value - 1]
+            siid, piid = WRITES["mode"]
+            raw = rows[0]["value"]
+            if op == "water":
+                raw = (raw & 0xFFFF) | (value << 16)
+            else:
+                raw = (raw & ~3) | (2, 1, 0, 3)[value - 1]
         elif op == "water":
             raw = (5, 16, 27)[value - 1]
         else:
             raw = value - 1
-        siid, piid = WRITES[op]
         self.last = None
         reply = self.api.send(
             "set_properties", [{"did": self.api.did, "siid": siid, "piid": piid, "value": raw}]
@@ -250,7 +275,7 @@ class Robot:
             or not set(ids).issubset({r["id"] for r in self.rooms})
         ):
             raise Failure(dreame_map.CHANGED)
-        _, rooms, floor = dreame_map.read(self.api)
+        _, rooms, floor = dreame_map.read(self.api, self.layout)
         if floor != self.floor or rooms != self.rooms:
             raise Failure(dreame_map.CHANGED)
         if "fan" not in self.values or "water" not in self.values:

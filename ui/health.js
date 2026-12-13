@@ -42,7 +42,7 @@ window.healthUI = (() => {
     const visible = parts
       .filter(([k]) => k in profile().read || k + 'Hours' in profile().read)
       .map(([k, g, n]) => ({ k, g, n, pct: value(data[k], 100), hours: value(data[k + 'Hours']) }))
-      .filter((v) => demo || data.provider !== 'dreamehome' || v.pct != null || v.hours != null)
+      .filter((v) => demo || !isAccount(data.provider) || v.pct != null || v.hours != null)
     const read = visible.filter((v) => v.pct != null)
     const avg = read.length ? Math.round(read.reduce((s, v) => s + v.pct, 0) / read.length) : null
     const low = visible.filter((v) => (v.pct != null && v.pct <= 10) || v.hours === 0)
@@ -55,6 +55,18 @@ window.healthUI = (() => {
       profile().name +
       ' · ' +
       (demo ? tr('Демо') : online ? t('На связи', 'Connected') : t('Последние данные', 'Last readings'))
+    const life = data.provider === 'roborock' && data.lifetime
+    const total = $('#rrLifetime')
+    total.hidden = !life
+    total.textContent = life
+      ? [
+          t('Всего уборок · ', 'Total cleans · ') + life.count,
+          life.area != null && Math.round(life.area).toLocaleString(bcLocale) + t(' м²', ' m²'),
+          life.seconds != null && Math.round(life.seconds / 3600).toLocaleString(bcLocale) + t(' ч', ' h'),
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : ''
     const dial = $('#lifeDial')
     dial.style.setProperty('--arc', (avg || 0) + '%')
     dial.style.setProperty('--glow', low.length ? 'var(--warn)' : 'var(--ok)')

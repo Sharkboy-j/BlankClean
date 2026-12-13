@@ -13,8 +13,14 @@ window.privacyUI = (() => {
   }
   function paint() {
     const blocked = !!stats?.blocked,
-      dh = data.provider === 'dreamehome'
-    for (const node of [$('#easyQR'), $('#cardQR'), $('[data-tab=qr]'), $('[data-tab=dreame]')])
+      vendor = isAccount(data.provider) && vendorName(data.provider)
+    for (const node of [
+      $('#easyQR'),
+      $('#cardQR'),
+      $('[data-tab=qr]'),
+      $('[data-tab=dreame]'),
+      $('[data-tab=roborock]'),
+    ])
       node.hidden = blocked
     $('#tabs').classList.toggle('localMode', blocked)
     $('#blockedHint').hidden = !blocked
@@ -25,8 +31,8 @@ window.privacyUI = (() => {
       'privacyTitle',
       blocked
         ? phrase('Облако заблокировано', 'Cloud blocked')
-        : dh
-          ? 'Dreamehome · Beta'
+        : vendor
+          ? vendor + ' · Beta'
           : data.cloud && !demo
             ? phrase('Загрузка карт включена', 'Map updates enabled')
             : phrase('Прямое управление', 'Direct control'),
@@ -35,14 +41,16 @@ window.privacyUI = (() => {
       'privacyLead',
       blocked
         ? phrase('Доступна домашняя сеть', 'Home network only')
-        : dh
-          ? phrase('Команды передаются через облако Dreame', 'Commands go through the Dreame cloud')
+        : vendor
+          ? data.provider === 'roborock'
+            ? phrase(
+                'Roborock может передавать команды через облако',
+                'Roborock may route commands through the cloud',
+              )
+            : phrase('Команды передаются через облако Dreame', 'Commands go through the Dreame cloud')
           : phrase('Команды идут по Wi-Fi прямо на робота', 'Commands go directly to the robot over Wi-Fi'),
     )
-    put(
-      'privacyLink',
-      demo ? tr('Демо') : online ? (dh ? 'Dreamehome' : phrase('Локально', 'Local')) : tr('Нет связи'),
-    )
+    put('privacyLink', demo ? tr('Демо') : online ? vendor || phrase('Локально', 'Local') : tr('Нет связи'))
     $('#privacyMap').previousElementSibling.textContent = mapLabel('Карта из Xiaomi Home')
     put('privacyMap', blocked ? phrase('Запрещено', 'Blocked') : onOff(!demo && data.cloud))
     put(
@@ -62,7 +70,7 @@ window.privacyUI = (() => {
           ? phrase('В хранилище ОС', 'System vault')
           : phrase('До выхода', 'This session'),
     )
-    put('requestCount', stats ? stats.login + stats.maps + (stats.dreame || 0) : '—')
+    put('requestCount', stats ? stats.login + stats.maps + (stats.dreame || 0) + (stats.roborock || 0) : '—')
     put(
       'requestSplit',
       stats
@@ -70,7 +78,8 @@ window.privacyUI = (() => {
             stats.login +
             phrase('  ·  Карта ', '  ·  Maps ') +
             stats.maps +
-            (stats.dreame ? '  ·  Dreamehome ' + stats.dreame : '')
+            (stats.dreame ? '  ·  Dreamehome ' + stats.dreame : '') +
+            (stats.roborock ? '  ·  Roborock ' + stats.roborock : '')
         : phrase('Счётчик недоступен', 'Counter unavailable'),
     )
   }
@@ -99,11 +108,11 @@ window.privacyUI = (() => {
         try {
           for (const k of Object.keys(localStorage))
             if (k.startsWith('bc6.map.')) {
-              if (k.startsWith('bc6.map.dh')) localStorage.setItem(k, 'off')
+              if (k.startsWith('bc6.map.dh') || k.startsWith('bc6.map.rr')) localStorage.setItem(k, 'off')
               else localStorage.removeItem(k)
             }
         } catch {}
-        if (data.provider === 'dreamehome') await disconnectRobot(true)
+        if (isAccount(data.provider)) await disconnectRobot(true)
         if (!demo) {
           data.cloud = false
           atlas.leave()

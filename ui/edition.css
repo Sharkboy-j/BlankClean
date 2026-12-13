@@ -148,8 +148,11 @@
   height: 32px;
   font-size: 12px;
 }
+#modal:has(#pairing:not([hidden])) {
+  width: min(546px, calc(100vw - 32px));
+}
 #modal #tabs {
-  grid-template-columns: 0.75fr 1.13fr 1.12fr 0.96fr;
+  grid-template-columns: .73fr 1.17fr 1.15fr 1fr 1fr;
 }
 #modal #tabs.localMode {
   grid-template-columns: 1fr 1fr;
@@ -506,17 +509,17 @@ body:has(dialog[open]) #nearbyCard {
   padding: 0 3px;
   font-size: 12.5px;
 }
-#dreame .dhIntro {
+:is(#dreame, #roborock) .dhIntro {
   display: flex;
   gap: 12px;
   align-items: center;
   margin-bottom: 14px;
 }
-#dreame h3 {
+:is(#dreame, #roborock) h3 {
   font-size: 16px;
   margin: 0;
 }
-#dreame h3 small {
+:is(#dreame, #roborock) h3 small {
   margin-left: 4px;
   padding: 3px 7px;
   border-radius: 6px;
@@ -524,19 +527,19 @@ body:has(dialog[open]) #nearbyCard {
   color: var(--blue);
   background: color-mix(in srgb, currentColor 12%, transparent);
 }
-#dreame .dhIntro p {
+:is(#dreame, #roborock) .dhIntro p {
   margin: 2px 0 0;
   font-size: 12px;
 }
-#dhForm label {
+:is(#dhForm, #rrForm) label {
   margin: 9px 0;
 }
-#dhForm select,
-#dhForm input {
+:is(#dhForm, #rrForm) select,
+:is(#dhForm, #rrForm) input {
   width: 100%;
   margin-top: 5px;
 }
-#modal #dhList button {
+#modal :is(#dhList, #rrList) button {
   height: auto;
   display: grid;
   padding: 12px;
@@ -545,7 +548,7 @@ body:has(dialog[open]) #nearbyCard {
   gap: 3px;
   overflow-wrap: anywhere;
 }
-#dhList small {
+:is(#dhList, #rrList) small {
   font-weight: 400;
   opacity: 0.8;
 }

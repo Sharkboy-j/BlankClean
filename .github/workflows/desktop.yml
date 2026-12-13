@@ -55,6 +55,7 @@ jobs:
         run: |
           PYTHONPATH=bridge python tests/test_cloud.py
           PYTHONPATH=bridge python tests/test_dreame.py
+          PYTHONPATH=bridge python tests/test_roborock.py
           bash bridge/build.sh
       - name: Protocol and simulator
         run: cargo test --release --locked
