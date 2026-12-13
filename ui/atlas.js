@@ -4,11 +4,13 @@ const atlas = (() => {
     el = (s) => document.getElementById(s),
     stageEl = el('arena'),
     labels = el('sceneLabels'),
+    flatRooms = document.createElement('div'),
     pins = document.createElement('div'),
     obstacleList = el('obstacleList'),
     obstacleDialog = el('obstacleDialog'),
     obstacleRows = el('obstacleRows')
   pins.id = 'obstaclePins'
+  flatRooms.id = 'flatRooms'
   let real,
     archive,
     renderer,
@@ -39,6 +41,7 @@ const atlas = (() => {
     stamp = 0,
     loadedAt = 0,
     paintId
+  const layers = () => demo || archive || real?.offline ? null : profile()?.controls?.layers
   const home = () => {
     az = (flatAngle * Math.PI) / 180
     free = false
@@ -334,12 +337,15 @@ const atlas = (() => {
         cylinder(x, z, 9 * u, 4 * u, '#fb593b', 4 * u)
         cylinder(x, z, 3 * u, 6 * u, '#ffffff', 5 * u)
       }
+    const options = layers()
     if (!archive && !frame.offline)
-      for (const { id, name, category } of data.rooms || []) {
+      for (const room of data.rooms || []) {
+        const { id, name, category } = room
         const anchor = frame.sample ? rooms.find((a) => a[0] === id)?.slice(3, 5) : centers.get(id)
         if (!anchor) continue
         const b = document.createElement('button')
-        b.textContent = profile()?.controls?.roomLabel?.(name, category) ?? name
+        if (options) options.roomTag(b, room)
+        else b.textContent = profile()?.controls?.roomLabel?.(name, category) ?? name
         b.dataset.room = id
         b.className = 'mapTag' + (some && selected.includes(id) ? ' chosen' : '')
         b.anchor = new T.Vector3(anchor[0], 26 * u, anchor[1])
@@ -387,13 +393,15 @@ const atlas = (() => {
       [frame.zones, '#167ffd'],
     ])
       for (const pts of group || []) polygon(pts, color)
-    for (const carpet of frame.carpets || []) polygon(carpet.points, markings.colors.carpets)
-    for (const points of frame.thresholds || []) {
-      const [[x, z], [a, b]] = points
-      if (markings.isLine(points)) {
-        const sill = cub((x + a) / 2, (z + b) / 2, Math.hypot(a - x, b - z), 1.6, 2 * u, markings.colors.thresholds)
-        sill.rotation.y = -Math.atan2(b - z, a - x)
-      } else polygon(points, markings.colors.thresholds)
+    if (options?.visible.ground !== false) {
+      for (const carpet of frame.carpets || []) polygon(carpet.points, markings.colors.carpets)
+      for (const points of frame.thresholds || []) {
+        const [[x, z], [a, b]] = points
+        if (markings.isLine(points)) {
+          const sill = cub((x + a) / 2, (z + b) / 2, Math.hypot(a - x, b - z), 1.6, 2 * u, markings.colors.thresholds)
+          sill.rotation.y = -Math.atan2(b - z, a - x)
+        } else polygon(points, markings.colors.thresholds)
+      }
     }
     sampleWall = null
     for (const [[x, z], [a, b]] of window.worldUI?.walls(frame) || frame.walls || []) {
@@ -594,8 +602,62 @@ const atlas = (() => {
     el('seek').value = Math.round(pos * 1000)
   }
   function flatScale(w, h) {
-    const margins = 2 * real.pngPadding
+    const margins = 2 * (real.pngPadding ?? 0)
     return Math.min(w / (real.width + margins), h / (real.height + margins))
+  }
+  let flatKey = ''
+  function syncFlatRooms(show, options) {
+    if (show || !options || !real || mode !== 'live' || !data.rooms?.length) {
+      flatRooms.remove()
+      if (flatKey) flatRooms.replaceChildren()
+      flatKey = ''
+      return
+    }
+    const key = JSON.stringify([real.stamp, data.rooms, options.visible, some, selected])
+    if (key !== flatKey) {
+      flatKey = key
+      flatRooms.replaceChildren()
+      const centers = new Map()
+      for (const [x, y, w, h, id] of real.blocks) {
+        if (id > 0 && w * h > (centers.get(id)?.area ?? 0))
+          centers.set(id, { x: x + w / 2, y: y + h / 2, area: w * h })
+      }
+      for (const room of data.rooms) {
+        if (!centers.has(room.id)) continue
+        const tag = document.createElement('button')
+        options.roomTag(tag, room)
+        if (!tag.childElementCount) continue
+        tag.dataset.room = room.id
+        tag.classList.toggle('chosen', some && selected.includes(room.id))
+        tag.anchor = centers.get(room.id)
+        flatRooms.append(tag)
+      }
+    }
+    if (!flatRooms.isConnected) el('plane').append(flatRooms)
+    return positionFlatRooms()
+  }
+  function positionFlatRooms() {
+    const shown = []
+    if (!flatRooms.isConnected || !real) return shown
+    const w = flatRooms.clientWidth, h = flatRooms.clientHeight
+    const { rad, fit } = flatProjection(w, h)
+    const scale = flatScale(w, h)
+    flatRooms.style.setProperty('--room-angle', -flatAngle + 'deg')
+    flatRooms.style.setProperty('--room-scale', 1 / (zoom * fit))
+    for (const tag of flatRooms.children) {
+      const x = (tag.anchor.x - real.width / 2) * scale, y = (tag.anchor.y - real.height / 2) * scale
+      tag.style.left = w / 2 + x + 'px'
+      tag.style.top = h / 2 + y + 'px'
+      const px = w / 2 + dx + zoom * fit * (x * Math.cos(rad) - y * Math.sin(rad))
+      const py = h / 2 + dy + zoom * fit * (x * Math.sin(rad) + y * Math.cos(rad))
+      tag.hidden = px < 0 || px > w || py < 0 || py > h || tagOverlap(tag, px, py, shown)
+      if (!tag.hidden) shown.push([px, py])
+    }
+    return shown
+  }
+  function tagOverlap(tag, x, y, shown) {
+    const details = tag.lastElementChild?.tagName === 'SMALL'
+    return shown.some(([px, py]) => Math.abs(px - x) < (details ? 160 : 88) && Math.abs(py - y) < (details ? 45 : 29))
   }
   function centerObstacle(item, pin) {
     obstacleDialog.close()
@@ -615,9 +677,11 @@ const atlas = (() => {
     pin.focus({ preventScroll: true })
   }
   let obstacleKey = ''
-  function syncObstacles(show) {
+  function syncObstacles(show, shown) {
     const items = real?.obstacles
-    obstacleList.hidden = demo || !!archive || mode !== 'live' || Array.isArray(items) === false
+    const options = layers()
+    obstacleList.hidden = demo || !!archive || mode !== 'live' || Array.isArray(items) === false ||
+      options?.visible.obstacles === false
     if (obstacleList.hidden) {
       if (obstacleDialog.open) obstacleDialog.close()
       pins.remove()
@@ -659,6 +723,7 @@ const atlas = (() => {
         row.querySelector('b').textContent = index + 1
         row.querySelector('span').textContent = name
         row.querySelector('strong').textContent = score
+        options?.obstacleDetails(row, item)
         pin.onclick = () => {
           obstacleDialog.showModal()
           row.focus()
@@ -671,7 +736,7 @@ const atlas = (() => {
     }
     if (show === false) {
       pins.hidden = false
-      positionObstacles(false)
+      positionObstacles(false, shown)
     }
   }
   function positionObstacles(show, shown = []) {
@@ -713,7 +778,8 @@ const atlas = (() => {
   }
   obstacleList.onclick = () => obstacleDialog.showModal()
   new ResizeObserver(() => {
-    if (pins.parentElement === el('plane')) positionObstacles(false)
+    const shown = positionFlatRooms()
+    if (pins.parentElement === el('plane')) positionObstacles(false, shown)
   }).observe(el('viewport'))
   function draw() {
     paintId = 0
@@ -799,7 +865,7 @@ const atlas = (() => {
         window.worldUI?.moving ||
         mode === 'zone' ||
         mode === 'replay' ||
-        shown.some((p) => Math.abs(p[0] - x) < 88 && Math.abs(p[1] - y) < 29)
+        !tag.hasChildNodes() || tagOverlap(tag, x, y, shown)
       if (!tag.hidden) shown.push([x, y])
     }
     if (pins.isConnected) {
@@ -888,14 +954,16 @@ const atlas = (() => {
       ? tr('Поворот на 30°. Тяните для вращения, Shift + перетаскивание для сдвига')
       : phrase('Повернуть 2D-карту на 30°', 'Rotate the 2D map by 30°')
     el('map').classList.toggle('historyView', !!archive)
-    if (current !== 'map' || !show) window.worldUI?.close()
+    if (current !== 'map' || (!show && !layers())) window.worldUI?.close()
     if (current !== 'map' && !remoteView) {
       pause()
       return
     }
     window.worldUI?.sync(show, mode, !!archive)
-    markings.sync(real, show, mode === 'live' && !archive && !demo)
-    syncObstacles(show)
+    const options = layers()
+    markings.sync(real, show, mode === 'live' && !archive && !demo, options?.visible.ground)
+    const shown = syncFlatRooms(show, options)
+    syncObstacles(show, shown)
     if (!show) return
     const targets = running() && data.cleanTargets ? [data.job, ...data.cleanTargets].join(',') : ''
     const key = [night(), some, selected.join(','), JSON.stringify(data.rooms), targets].join('/')
@@ -1390,6 +1458,7 @@ const atlas = (() => {
       pause()
       markings.reset()
       archive = real = frame = null
+      syncFlatRooms(false, null)
       syncObstacles(false)
       dispose(scene)
       scene = layer = zoneMesh = null

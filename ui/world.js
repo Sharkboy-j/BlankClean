@@ -240,9 +240,17 @@ window.worldUI = (() => {
   }
   function sync(show, state, history, f) {
     mode = state
-    $('#visual').hidden = $('#follow').hidden = !show || state === 'zone'
+    const layers = state === 'live' && !history && !demo && !atlas.floorPlan?.offline
+      ? profile()?.controls?.layers : null
+    const panel = editor.querySelector('.roomLayers')
+    if (panel && panel !== layers?.panel) panel.remove()
+    if (layers && layers.panel.parentNode !== editor) $('#sunset').before(layers.panel)
+    editor.classList.toggle('layersOnly', !show && !!layers)
+    $('#follow').hidden = !show || state === 'zone'
+    $('#visual').hidden = (!show && !layers) || state === 'zone'
     if (!show || state === 'zone') {
-      close()
+      if (layers && !moving) closeCard()
+      else close()
       stopFollow()
       return
     }

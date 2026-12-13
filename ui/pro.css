@@ -302,6 +302,7 @@ body:has(#map:not([hidden]).historyView) aside {
   padding-inline: 10px;
 }
 #mac,
+#quickScenes,
 #advanced,
 dialog .dismiss,
 #markingClose {
@@ -313,6 +314,7 @@ dialog .dismiss,
   margin: 0;
   border-radius: 100%;
 }
+#quickScenes,
 #advanced {
   width: 39px;
   height: 39px;

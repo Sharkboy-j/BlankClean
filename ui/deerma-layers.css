@@ -1,0 +1,73 @@
+#mapEditor .roomLayers {
+  display: grid;
+  gap: 10px;
+}
+#map #mapEditor.layersOnly > :not(.floatHead, .roomLayers) {
+  display: none;
+}
+#mapEditor:not(.layersOnly) .roomLayers {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+}
+#flatRooms {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#flatRooms button {
+  position: absolute;
+  pointer-events: auto;
+  transform: translate(-50%, -50%) rotate(var(--room-angle)) scale(var(--room-scale));
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: var(--smallShadow);
+  min-height: 25px;
+  padding: 4px 9px;
+  font-size: 12px;
+  display: block;
+  transition: none;
+}
+#flatRooms button:is(:hover, .chosen) {
+  color: white;
+  background: var(--blue);
+}
+:is(#flatRooms, #sceneLabels) button > span {
+  display: block;
+  max-width: 128px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#map :is(#flatRooms, #sceneLabels) button:has(small) {
+  max-width: 174px;
+  padding: 5px 8px;
+  border-radius: 12px;
+}
+:is(#flatRooms, #sceneLabels) button > span + small {
+  margin-top: 3px;
+}
+:is(#flatRooms, #sceneLabels) small,
+:is(#flatRooms, #sceneLabels) small span {
+  display: flex;
+  align-items: center;
+  font-size: 10px;
+  justify-content: center;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+:is(#flatRooms, #sceneLabels) small {
+  gap: 5px;
+}
+:is(#flatRooms, #sceneLabels) small .ico {
+  width: 12px;
+  height: 12px;
+}
+#obstacleRows button small {
+  display: block;
+  margin-top: 3px;
+  line-height: 1.35;
+  white-space: normal;
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.84;
+}

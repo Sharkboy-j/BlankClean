@@ -188,6 +188,10 @@ def profile(model, spec):
         field('deviceMessage','robot-extra.message')
         if acts.get('voice-management.download-voice')==(6,1,[1,5,6]):
             actions['downloadVoice']=[6,1]
+        if (acts.get('bit-test.bit-test')==(7,1,[1]) and
+                acts.get('bit-test.enter-bit-mode')==(7,2,[]) and
+                acts.get('bit-test.quit-bit-mode')==(7,3,[])):
+            actions.update(bitTest=[7,1],enterBitMode=[7,2],quitBitMode=[7,3])
         if acts.get('robot-extra.report-log')==(4,26,[]):
             actions['reportLog']=[4,26]
         if acts.get('robot-extra.get-map-list')==(4,2,[]):

@@ -13,6 +13,8 @@ use std::{
 
 #[path = "deerma.rs"]
 mod deerma;
+#[path = "deerma_bit.rs"]
+mod deerma_bit;
 #[path = "diagnostics.rs"]
 mod diagnostics;
 
@@ -101,7 +103,34 @@ struct Link<'a> {
     head: [u8; 8],
     id: &'a mut u32,
 }
-impl Link<'_> {
+impl<'a> Link<'a> {
+    fn open(ip: Ipv4Addr, key: [u8; 16], expected: &mut [u8; 4], id: &'a mut u32) -> Result<Self> {
+        let socket = UdpSocket::bind("0.0.0.0:0").map_err(|_| NO_ACK)?;
+        socket.connect((ip, 54321)).map_err(|_| NO_ACK)?;
+        socket
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .map_err(|_| NO_ACK)?;
+        let hello = crate::lan::HELLO;
+        let mut reply = [0; 64];
+        socket.send(&hello).map_err(|_| NO_ACK)?;
+        let n = socket.recv(&mut reply).map_err(
+            |_| "Пылесос не отвечает. Проверьте адрес, Wi-Fi и доступ к локальной сети в macOS.",
+        )?;
+        let did = crate::lan::identity(&reply[..n]).ok_or(BAD)?;
+        if *expected != [0; 4] && *expected != did {
+            return Err(
+                "По прежнему адресу отвечает другое устройство. Проверьте сеть робота.".into(),
+            );
+        }
+        *expected = did;
+        Ok(Link {
+            socket,
+            key,
+            head: reply[8..16].try_into().unwrap(),
+            id,
+        })
+    }
+
     fn send(&mut self, method: &str, params: Value) -> Result<u32> {
         *self.id = (*self.id % 9998) + 1;
         let id = *self.id;
@@ -374,30 +403,7 @@ impl Robot {
         hex::encode(self.did)
     }
     fn link(&mut self) -> Result<Link<'_>> {
-        let socket = UdpSocket::bind("0.0.0.0:0").map_err(|_| NO_ACK)?;
-        socket.connect((self.ip, 54321)).map_err(|_| NO_ACK)?;
-        socket
-            .set_read_timeout(Some(Duration::from_secs(2)))
-            .map_err(|_| NO_ACK)?;
-        let hello = crate::lan::HELLO;
-        let mut reply = [0; 64];
-        socket.send(&hello).map_err(|_| NO_ACK)?;
-        let n = socket.recv(&mut reply).map_err(
-            |_| "Пылесос не отвечает. Проверьте адрес, Wi-Fi и доступ к локальной сети в macOS.",
-        )?;
-        let did = crate::lan::identity(&reply[..n]).ok_or(BAD)?;
-        if self.did != [0; 4] && self.did != did {
-            return Err(
-                "По прежнему адресу отвечает другое устройство. Проверьте сеть робота.".into(),
-            );
-        }
-        self.did = did;
-        Ok(Link {
-            socket,
-            key: self.token,
-            head: reply[8..16].try_into().unwrap(),
-            id: &mut self.id,
-        })
+        Link::open(self.ip, self.token, &mut self.did, &mut self.id)
     }
     pub fn plan_report(&mut self) -> Result<Value> {
         if self.model != MODEL || self.remote {
@@ -532,6 +538,7 @@ impl Robot {
                     {
                         let v = &row["value"];
                         if *name == "checkStep" {
+                            out["waterReport"] = deerma::water_report(v);
                             if let Some(step) = deerma::water_step(v) {
                                 out["checkStep"] = json!(step);
                             }
@@ -631,6 +638,9 @@ impl Robot {
             return Err("Дождитесь ожидания или зарядки.".into());
         }
         let profile = self.profile()?;
+        let _guard = (profile.layout == Layout::Deerma)
+            .then(|| self.require_bit_off())
+            .transpose()?;
         let (s, action_id) = profile.action("zone")?;
         let input = match profile.layout {
             Layout::Deerma if (1..=5).contains(&areas.len()) => {
@@ -651,6 +661,9 @@ impl Robot {
             return Err("Сначала выйдите из режима пульта.".into());
         }
         let profile = self.profile()?;
+        let _guard = (profile.layout == Layout::Deerma && op != "stop")
+            .then(|| self.require_bit_off())
+            .transpose()?;
         if self.status == 0 && !matches!(op, "stop" | "home" | "locate" | "exit") {
             return Err("Неизвестный режим робота.".into());
         }
@@ -829,6 +842,7 @@ mod tests {
             process::{Command, Stdio},
         };
         let mut sim = Command::new(if cfg!(windows) { "python" } else { "python3" })
+            .current_dir(std::path::Path::new(file!()).parent().unwrap().join(".."))
             .arg("tests/simulator.py")
             .env("PYTHONPATH", "bridge")
             .stdout(Stdio::piped())
@@ -917,6 +931,7 @@ mod tests {
             "deerma.vacuum.a2505",
         ] {
             let mut sim = Command::new(if cfg!(windows) { "python" } else { "python3" })
+                .current_dir(std::path::Path::new(file!()).parent().unwrap().join(".."))
                 .args(["tests/simulator.py", model])
                 .env("PYTHONPATH", "bridge")
                 .stdout(Stdio::piped())
@@ -959,13 +974,40 @@ mod tests {
                     let details = robot.deerma_tool("details", &json!({})).unwrap();
                     assert_eq!(details["floors"][1]["name"], "Upper");
                     assert_eq!(details["parts"]["filter"], 83);
+                    assert_eq!(details["bit"]["active"], false);
                     assert_eq!(details["quiet"]["startHour"], 23);
                     assert_eq!(details["schedules"], json!([]));
                     assert!(robot.command("checkWater", 0, &[]).is_err());
                     assert!(robot.command("stopWash", 0, &[]).is_err());
                     assert!(robot.command("aiAvoid", 1, &[]).is_err());
+                    let confirmed = json!({"confirmed":true});
+                    assert!(robot.deerma_tool("enterBitMode", &json!({})).is_err());
+                    let session = robot.deerma_tool("enterBitMode", &confirmed).unwrap();
+                    assert!(robot.deerma_tool("enterBitMode", &confirmed).is_err());
+                    assert!(robot.command("start", 0, &[]).is_err());
+                    assert!(robot.command("lock", 1, &[]).is_err());
+                    assert!(robot.zone([5100, -9050, 6100, -8050]).is_err());
+                    let mut test = json!({"id":24,"session":session["session"],"confirmed":true});
+                    robot.deerma_tool("bitTest", &test).unwrap();
+                    assert!(robot.deerma_tool("bitTest", &test).is_err());
+                    robot.deerma_tool("quitBitMode", &confirmed).unwrap();
+                    let next = robot.deerma_tool("enterBitMode", &confirmed).unwrap();
+                    assert!(robot.deerma_tool("bitTest", &test).is_err());
+                    test["session"] = next["session"].clone();
+                    test["id"] = json!(18);
+                    assert!(robot.deerma_tool("bitTest", &test).is_err());
+                    test["calibration"] = json!(true);
+                    robot.deerma_tool("bitTest", &test).unwrap();
+                    deerma_bit::expire_for_test(robot.did);
+                    assert!(robot.deerma_tool("bitTest", &test).is_err());
+                    let timeout = Instant::now() + Duration::from_secs(5);
+                    while robot.bit_state()["active"] == true {
+                        assert!(Instant::now() < timeout);
+                        thread::sleep(Duration::from_millis(50));
+                    }
                     robot.command("lock", 1, &[]).unwrap();
                     robot.command("wash", 0, &[]).unwrap();
+                    assert!(robot.deerma_tool("enterBitMode", &confirmed).is_err());
                     // Cached status is still docked. The device is already washing.
                     assert!(robot.command("dry", 0, &[]).is_err());
                     assert!(robot.zone([5100, -9050, 6100, -8050]).is_err());

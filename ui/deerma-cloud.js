@@ -36,12 +36,17 @@ const deermaCloud = (() => {
 
   function service(root, { section, element, button, valid }) {
     const panel = section(root, t('История, этажи и прошивка · Xiaomi Home', 'History, floors and firmware · Xiaomi Home'))
+    panel.id = 'deermaHistory'
     if (window.privacyUI?.blocked)
       return panel.append(element('p', t('Включён режим «Только локальная сеть».', 'Local network only is on.')))
     if (data.hasCloud !== true)
       return panel.append(element('p', t('Войдите в Xiaomi Home по QR-коду.', 'Sign in to Xiaomi Home with a QR code.')))
 
     const unit = data.unit
+    const stream = element('p')
+    stream.id = 'deermaEvents'
+    stream.textContent = deermaEvents.label()
+    panel.append(stream)
     const status = element('p'), preview = element('div'), list = element('div')
     status.setAttribute('role', 'status')
     async function read(op, key, show) {

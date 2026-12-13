@@ -9,6 +9,7 @@ mod mac;
 #[path = "desktop.rs"]
 mod mac;
 mod miot;
+mod deerma_events;
 mod privacy;
 mod profiles;
 mod updates;
@@ -40,6 +41,7 @@ struct State {
     auth: Mutex<Option<Login>>,
     vendor: Mutex<Option<Login>>,
     map: Mutex<Option<Frame>>,
+    events: Mutex<Option<deerma_events::Stream>>,
 }
 struct Login {
     provider: &'static str,
@@ -299,6 +301,7 @@ async fn map_access(app: tauri::AppHandle, unit: String, enabled: bool) -> Resul
         if enabled && (lock(&state.cloud)?.is_none() || robot.profile()?.map.is_empty()) {
             return Err("Для загрузки этой карты нужен сеанс Xiaomi Home.".into());
         }
+        *lock(&state.events)? = None;
         robot.map_enabled = enabled;
         if !enabled && robot.profile()?.rooms_from_map() {
             robot.rooms.clear();
@@ -477,6 +480,7 @@ fn activate(
     others: &mut Sessions,
     target: (Robot, Option<Value>),
 ) -> Result<()> {
+    *lock(&state.events)? = None;
     let mut cloud = lock(&state.cloud)?;
     let mut map = lock(&state.map)?;
     if let Some(old) = current.take()
@@ -650,7 +654,7 @@ async fn deerma_cloud(
     task(move || {
         let state = app.state::<State>();
         let needs_map = matches!(op.as_str(), "history" | "record" | "floors" | "floor");
-        let req = {
+        let (req, maps) = {
             let guard = lock(&state.robot)?;
             let robot = guard.as_ref().ok_or(EXPIRED)?;
             require_unit(robot, &unit)?;
@@ -668,7 +672,7 @@ async fn deerma_cloud(
                 return Err(EXPIRED.into());
             }
             match op.as_str() {
-                "firmware" | "messages" | "history" if key.is_empty() => {}
+                "firmware" | "messages" | "history" | "events" | "bitResults" if key.is_empty() => {}
                 "record" if key.len() == 64 && key.bytes().all(|c| c.is_ascii_hexdigit()) => {}
                 "floors" if key.is_empty() => req["action"] = json!(profile.action("getMapList")?),
                 "floor" if key.len() <= 2 && key.parse::<u8>().is_ok_and(|id| id <= 99) => {
@@ -680,10 +684,24 @@ async fn deerma_cloud(
             req["map"] = json!(profile.map);
             req["request"] = json!(op);
             req["key"] = json!(key);
-            req
+            (req, robot.map_enabled)
         };
         // Предпросмотр не заменяет активную карту и не выдаёт разрешение на команды.
-        let reply = state.cloud_reply(&req)?;
+        let reply = match op.as_str() {
+            "events" => state.deerma_events(&req, maps, false)?,
+            "bitResults" => {
+                let result = state.deerma_events(&req, maps, true).ok();
+                match result {
+                    Some(reply)
+                        if reply["events"].as_array().is_some_and(|events| !events.is_empty()) =>
+                    {
+                        reply
+                    }
+                    _ => state.cloud_reply(&req)?,
+                }
+            }
+            _ => state.cloud_reply(&req)?,
+        };
         let guard = lock(&state.robot)?;
         let robot = guard.as_ref().ok_or(EXPIRED)?;
         require_unit(robot, &unit)?;
@@ -913,6 +931,7 @@ async fn device(
             *guard = None;
             *lock(&state.map)? = None;
             *lock(&state.cloud)? = None;
+            *lock(&state.events)? = None;
         } else if op == "poll" {
             let mut data = robot.refresh(&state.finder)?;
             if data["relocated"] == true {

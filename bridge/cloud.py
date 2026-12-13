@@ -178,6 +178,14 @@ def archive(c, req):
         return output(error="Нет поддержки этой модели.")
     c.restore_session(**req["session"])
     request, key = req["request"], req["key"]
+    if request == "bitResults":
+        events = c.get_device_fault_messages(req["region"], str(req["did"]), {"siid": 7, "eiid": 1})
+        results = []
+        for event in events:
+            stamp = event.get("timestamp")
+            if stamp and 1 <= event["code"] <= 42:
+                results.append(dict(code=event["code"], timestamp=stamp // 1000 if stamp >= 10**12 else stamp))
+        return output(events=results)
     if request == "messages":
         events = c.get_device_fault_messages(req["region"], str(req["did"]), {"siid": 4, "eiid": 3})
         return output(messages=[dict(code=event["code"], timestamp=event.get("timestamp")) for event in events])
@@ -252,6 +260,9 @@ def main():
     connector=_XiaomiCloudConnector()
     metered(connector._session)
     try:
+        if req.get("op") == "deerma_events":
+            from deerma_events import serve
+            return serve(req, output)
         if req.get("op") == "login":
             pair(connector,req["region"])
         elif req.get("op")=="address":

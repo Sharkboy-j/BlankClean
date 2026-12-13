@@ -7,6 +7,14 @@ const offline = (() => {
     pending = false,
     generation = 0
   const key = () => 'plan.' + data.unit
+  const lockKey = () => key() + '.protected'
+  const protectedPlan = () => {
+    try {
+      return localStorage.getItem(lockKey()) === 'yes'
+    } catch {
+      return false
+    }
+  }
   const label = (plan) =>
     (plan.history ? tr('Из истории') : plan.scene ? tr('Копия') : tr('Снимок')) +
     ' · ' +
@@ -135,10 +143,17 @@ const offline = (() => {
     $('#savePlan').hidden = !currentMap
     $('#savePlan').textContent = saved ? tr('Обновить копию на Mac') : tr('Сохранить текущую карту')
     $('#pickPlan').textContent = saved ? tr('Заменить изображение…') : tr('Выбрать изображение…')
-    for (const id of ['pickPlan', 'savePlan', 'removePlan']) $('#' + id).disabled = pending
+    const locked = protectedPlan()
+    const protect = $('#protectPlan')
+    protect.hidden = !saved && !locked
+    protect.disabled = pending
+    protect.textContent = locked
+      ? phrase('Снять защиту локальной копии', 'Unlock local copy')
+      : phrase('Защитить локальную копию от замены и удаления', 'Protect local copy from replacement and deletion')
+    for (const id of ['pickPlan', 'savePlan', 'removePlan']) $('#' + id).disabled = pending || locked
   }
   async function write(plan) {
-    if (pending || demo || !data.unit) return
+    if (pending || demo || !data.unit || protectedPlan()) return
     const id = generation
     pending = true
     options()
@@ -159,7 +174,7 @@ const offline = (() => {
         ))
       )
         return
-      if (id !== generation) return
+      if (id !== generation || protectedPlan()) return
       await brain.storeMap(key(), plan ? 'put' : 'delete', plan)
       if (id !== generation) return
       if (saved && !plan) window.coverageUI?.erase(saved)
@@ -222,6 +237,19 @@ const offline = (() => {
       const { at, scene, src } = currentMap
       write(src ? { at, src } : { at, scene: geometry(scene) })
     }
+    $('#protectPlan').onclick = () => {
+      if (pending || demo || !data.unit) return
+      try {
+        if (protectedPlan()) localStorage.removeItem(lockKey())
+        else if (saved) localStorage.setItem(lockKey(), 'yes')
+      } catch {
+        $('#planError').textContent = phrase('Не удалось изменить защиту копии.', 'Could not change copy protection.')
+      }
+      options()
+    }
+    window.addEventListener('storage', e => {
+      if (data?.unit && e.key === lockKey()) options()
+    })
     $('#removePlan').onclick = () => write(null)
   }
   return {

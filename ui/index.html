@@ -25,6 +25,12 @@
     <script defer src="deerma-rooms.js"></script>
     <script defer src="deerma-cloud.js"></script>
     <script defer src="deerma-alerts.js"></script>
+    <link rel="stylesheet" href="deerma-layers.css" />
+    <script defer src="deerma-layers.js"></script>
+    <script defer src="deerma-bit.js"></script>
+    <script defer src="deerma-service.js"></script>
+    <script defer src="deerma-setup.js"></script>
+    <script defer src="deerma-events.js"></script>
     <script defer src="deerma.js"></script>
     <script defer src="deerma-3d.js"></script>
     <script defer src="fleet.js"></script>
@@ -500,6 +506,7 @@
             </button>
           </div>
           <div class="vacButtons">
+            <button id="quickScenes" hidden><i>zap</i></button>
             <button id="advanced" aria-label="Расширенное управление" title="Расширенное управление">
               <i>sliders-horizontal</i></button
             ><button id="locate" title="Найти пылесос по звуку" aria-label="Найти пылесос по звуку">
@@ -915,6 +922,7 @@
       <input type="file" id="planFile" hidden accept="image/png,image/jpeg,image/webp" />
       <p class="note" id="planNote"></p>
       <button id="planCloud" hidden></button>
+      <button id="protectPlan" hidden></button>
       <button id="removePlan" hidden>Удалить копию с Mac</button>
       <button id="mapReport" hidden>Данные карты по Wi-Fi</button>
       <div id="planError" role="alert"></div>

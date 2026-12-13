@@ -199,6 +199,16 @@ window.confirmAction = (title, text) =>
     else $('#robotService').replaceChildren()
   }
   for (const b of $$('[data-pane]')) b.onclick = () => pane(b.dataset.pane)
+  const quick = $('#quickScenes')
+  quick.title = bcLanguage === 'ru' ? 'Быстрые команды · сценарии' : 'Shortcuts · scenes'
+  quick.setAttribute('aria-label', quick.title)
+  quick.onclick = () => {
+    if (!available()) return
+    settings()
+    panel.showModal()
+    pane('scenes')
+    $('#scenarios button')?.focus()
+  }
   $('#advanced').onclick = () => {
     if (!available()) return
     settings()

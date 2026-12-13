@@ -26,8 +26,10 @@ if model=="deerma.vacuum.a2505":
              (2,40):"1_Main,2_Upper", (4,10):False, (4,13):0,
              (4,5):'[{"type":"filter","used":17}]', (4,4):180,
              (4,1):'{"startHour":23,"startMin":15,"endHour":7,"endMin":0,"notDry":1}'}
-    expected = [(4,20),(2,19),(2,19),(2,4),(2,4),(2,24),(4,17),(4,7)]
+    expected = [(7,2),(7,1),(7,3),(7,2),(7,1),(7,3),(4,20),(2,19),(2,19),(2,4),(2,4),(2,24),(4,17),(4,7)]
     x90_inputs = [
+        [], [dict(piid=1,value=24)], [],
+        [], [dict(piid=1,value=18)], [],
         [dict(piid=10,value=True)],
         [dict(piid=10,value="true")],
         [dict(piid=10,value="false")],

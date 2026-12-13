@@ -80,6 +80,13 @@ const { pathToFileURL } = require('node:url')
     }
     const remove = async () => {
       await click('#managePlan')
+      await click('#protectPlan')
+      assert(await p.locator('#removePlan').isDisabled())
+      assert(await p.locator('#pickPlan').isDisabled())
+      await click('#mapOptions .dismiss')
+      await click('#managePlan')
+      assert(await p.locator('#removePlan').isDisabled())
+      await click('#protectPlan')
       await click('#removePlan')
       await click('#doAction')
       await p.locator('#empty').waitFor()

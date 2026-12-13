@@ -149,3 +149,29 @@ partial = dict(floor, carpets=floor["carpets"]+";invalid", thresholds=None)
 del partial["unSweepAreas"]
 assert decode_deerma(json.dumps(partial))[-1]["editable"] == ["walls", "dry"]
 print("X90 carpet policies, thresholds and partial map layers OK")
+
+# Синтетические события MIoT. Имя карты и сообщения других роботов не выдаются интерфейсу.
+from deerma_events import Events
+
+def emit(stream, path, **params):
+    stream.receive(path, json.dumps({"params": params}).encode())
+
+stream = Events("100", True)
+report = "device/100/up/event_occured/"
+emit(stream, report + "4/1", siid=4, eiid=1, arguments=[dict(piid=8, value="private")])
+assert stream.changes == {"map": True}
+emit(stream, report + "7/1", siid=7, eiid=1, arguments=[dict(piid=2, value=41)])
+assert len(stream.results) == 1 and stream.results[0]["code"] == 41
+emit(stream, report + "7/1", siid=7, eiid=1, arguments=[dict(piid=2, value=43)])
+emit(stream, report + "7/1", siid=7, eiid=1, arguments=[dict(piid=1, value=42)])
+assert len(stream.results) == 1
+stream = Events("100", False)
+emit(stream, report + "4/1", siid=4, eiid=1, arguments=[])
+emit(stream, "device/101/up/event_occured/4/3", siid=4, eiid=3, arguments=[dict(piid=6, value=2009)])
+assert not stream.changes
+emit(stream, report + "4/3", siid=4, eiid=3, arguments=[dict(piid=6, value=2009)])
+assert stream.changes == {"status": True, "message": 2009}
+stream.changes.clear()
+emit(stream, "device/100/up/properties_changed/2/2", siid=2, piid=2, value=7)
+assert stream.changes == {"status": True}
+print("PASS · X90 event filtering, map permissions and BIT results")

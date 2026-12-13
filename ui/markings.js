@@ -35,7 +35,7 @@ const markings = (() => {
   labels[1].textContent = t('Усиление', 'Boost')
   labels[2].textContent = t('Два прохода', 'Two passes')
   const modes = [t('Общие настройки', 'Use global settings'), tr('Автоматически'),
-    tr('Объехать'), tr('Игнорировать'), t('Только ковры', 'Carpets only')]
+    tr('Объехать'), t('Только проход', 'Pass through only'), tr('Игнорировать')]
   modes.forEach((name, i) => mode.add(new Option(name, i - 1)))
 
   function svg(tag, attrs) {
@@ -58,10 +58,10 @@ const markings = (() => {
       root.append(svg('polyline', { ...attrs, stroke: 'transparent', 'stroke-width': 20 }))
     }
   }
-  function sync(scene, tilted, live) {
+  function sync(scene, tilted, live, ground = true) {
     const editable = scene?.editable?.some((k) => names[k] && supports(action(k)))
     launcher.hidden = !(live && editable && data.floorSaved && data.cloud && !scene.offline)
-    if (tilted || live === false || (scene?.carpets == null && scene?.thresholds == null)) {
+    if (tilted || live === false || ground === false || (scene?.carpets == null && scene?.thresholds == null)) {
       flat.remove()
       return
     }

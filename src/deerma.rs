@@ -75,10 +75,22 @@ pub(super) fn clean_targets(raw: &Value) -> Option<Vec<u16>> {
     (targets.len() <= 40).then_some(targets)
 }
 
-pub(super) fn water_step(raw: &Value) -> Option<u8> {
+fn water_status(raw: &Value) -> Option<(u8, u8)> {
     let (step, code) = raw.as_str()?.split_once('_')?;
     let step = step.parse::<u8>().ok()?;
-    (code == "0" && (1..=6).contains(&step)).then_some(step)
+    (step <= 7).then_some((step, code.parse().ok()?))
+}
+
+pub(super) fn water_report(raw: &Value) -> Value {
+    match water_status(raw) {
+        Some((step, code)) => json!({"step":step,"code":code}),
+        None => Value::Null,
+    }
+}
+
+pub(super) fn water_step(raw: &Value) -> Option<u8> {
+    let (step, code) = water_status(raw)?;
+    (code == 0 && (1..=6).contains(&step)).then_some(step)
 }
 
 fn dock_task(status: u64, checking: bool) -> Option<&'static str> {
@@ -100,7 +112,19 @@ pub(super) fn station_state(out: &mut Value) {
     if let Some(status) = out["status"].as_u64() {
         out["pausedJob"] = json!(matches!(status, 6 | 20 | 35 | 38));
         out["returnPaused"] = json!(status == 19);
-        out["dockTask"] = json!(dock_task(status, out["checkStep"].is_number()));
+        let task = dock_task(status, out["checkStep"].is_number());
+        // Сохраняем общую проверку команд остановки, уточняем только отображение.
+        out["dockTask"] = json!(match (status, task) {
+            (12, Some("wash")) => Some("toWash"),
+            (23, Some("dust")) => Some("toDust"),
+            (24, Some("cut")) => Some("toCut"),
+            (26, Some("other")) => Some("removePads"),
+            (27, Some("other")) => Some("attachPads"),
+            (29 | 34, Some("other")) => Some("refill"),
+            (36, Some("other")) => Some("toRemovePads"),
+            (37, Some("other")) => Some("toAttachPads"),
+            _ => task,
+        });
         out["dockReady"] = json!(matches!(status, 9 | 13) && out["dockTask"].is_null());
     }
 }
@@ -147,7 +171,7 @@ fn floors(raw: &Value) -> Option<Vec<Value>> {
     Some(saved)
 }
 
-fn read(link: &mut Link<'_>, ids: &[(u8, u8)]) -> Result<Vec<Value>> {
+pub(super) fn read(link: &mut Link<'_>, ids: &[(u8, u8)]) -> Result<Vec<Value>> {
     let items: Vec<_> = ids
         .iter()
         .map(|(s, p)| json!({"siid":s,"piid":p,"did":format!("deerma-{s}-{p}")}))
@@ -379,6 +403,7 @@ impl Robot {
             }
             _ => return Err(UNAVAILABLE.into()),
         }
+        let _guard = self.require_bit_off()?;
         self.deerma_check_start()?;
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -419,6 +444,7 @@ impl Robot {
         }
         let list = virtual_list(layer, &args["items"], bounds, scene)?;
         let parameter = json!({"mapId":floor,"virtualList":list}).to_string();
+        let _guard = self.require_bit_off()?;
         self.deerma_check_start()?;
         self.link()?
             .action(s, a, json!([{"piid":17,"value":parameter}]))?;
@@ -483,6 +509,9 @@ impl Robot {
         if profile.layout != Layout::Deerma || self.remote {
             return Err(UNAVAILABLE.into());
         }
+        if matches!(op, "enterBitMode" | "quitBitMode" | "bitTest" | "bitState") {
+            return self.deerma_bit(op, args);
+        }
         if op == "details" {
             let mut link = self.link()?;
             let props = read(&mut link, &[(4, 1), (4, 4), (4, 5), (2, 40)])?;
@@ -493,9 +522,10 @@ impl Robot {
                 .and_then(|rows| timers(&rows[0]));
             let schedules = existing.map(|rows| rows.iter().map(timer_snapshot).collect::<Vec<_>>());
             return Ok(
-                json!({"floors":floors(&props[3]),"quiet":quiet,"parts":parts,"zone":props[1],"schedules":schedules}),
+                json!({"bit":self.bit_state(),"floors":floors(&props[3]),"quiet":quiet,"parts":parts,"zone":props[1],"schedules":schedules}),
             );
         }
+        let _guard = self.require_bit_off()?;
         if op == "roomResult" {
             let rows = read(&mut self.link()?, &[(2, 11)])?;
             let reply = rows[0].as_str().unwrap_or_default();
@@ -943,6 +973,15 @@ mod tests {
             (18, "dust"),
             (22, "cut"),
             (25, "selfClean"),
+            (12, "toWash"),
+            (23, "toDust"),
+            (24, "toCut"),
+            (26, "removePads"),
+            (27, "attachPads"),
+            (29, "refill"),
+            (34, "refill"),
+            (36, "toRemovePads"),
+            (37, "toAttachPads"),
         ] {
             let mut state = json!({"status":status});
             station_state(&mut state);
@@ -954,6 +993,12 @@ mod tests {
         assert_eq!(state["dockTask"], "checkWater");
         assert_eq!(state["dockReady"], false);
         assert_eq!(water_step(&json!("7_0")), None);
+        assert_eq!(water_step(&json!("4_249")), None);
+        assert_eq!(water_report(&json!("4_249")), json!({"step":4,"code":249}));
+        assert_eq!(water_report(&json!("7_0")), json!({"step":7,"code":0}));
+        for raw in ["8_0", "", "2_0_1", "3_x"] {
+            assert!(water_report(&json!(raw)).is_null());
+        }
         let mut state = json!({"status":19});
         station_state(&mut state);
         assert_eq!(state["returnPaused"], true);

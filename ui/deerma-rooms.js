@@ -13,6 +13,38 @@
   const icons = ['', '🛋️', '🛁', '🛏️', '🍳', '🪴', '🍽️', '🖥️', '🏋️', '🚪', '🌿', '🧸', '📦', '🪑', '🧺', '🚪', '🛏️', '🛏️']
   const roomLabel = (name, category) => icons[category] ? icons[category] + ' ' + name : name
 
+  function recommended(category) {
+    // Номера комнат берутся из карты, уровень мощности в интерфейсе начинается с единицы.
+    const defaults = { mode: 3, fan: 2, water: 2, times: 1, route: 2 }
+    if ([4, 6].includes(category)) return { ...defaults, fan: 3, water: 3, times: 2, route: 3 }
+    if ([1, 9, 15].includes(category)) return { ...defaults, times: 2 }
+    if ([2, 5, 10, 14].includes(category)) return { ...defaults, route: 3 }
+    if ([3, 7, 8, 11, 12, 13, 16, 17].includes(category)) return { ...defaults, water: 1 }
+    return defaults
+  }
+  function presets(box, rows, { button, element }) {
+    const message = element('p')
+    message.setAttribute('role', 'status')
+    let previous
+    const undo = button(tr('Отменить'), () => {
+      rows.forEach(({ room, prefs }) => prefs(previous.get(room.id)))
+      message.textContent = ''
+      undo.hidden = true
+    })
+    undo.hidden = true
+    function apply(smart) {
+      previous = new Map(rows.map(({ room, prefs }) => [room.id, prefs()]))
+      rows.forEach(({ room, prefs }) => prefs(recommended(smart ? Number(room.category) : 0)))
+      message.textContent = (smart ? t('Применены рекомендации по сохранённым типам комнат.',
+        'Applied recommendations based on saved room types.') :
+        t('Выбраны стандартные параметры.', 'Default settings selected.')) + ' ' +
+        t('Проверьте параметры комнат и нажмите «Сохранить режимы комнат».',
+          'Review each room and choose “Save room settings”.')
+      undo.hidden = false
+    }
+    box.append(button(t('Умные рекомендации', 'Smart recommendations'), () => apply(true)),
+      button(t('Вернуть стандартные параметры', 'Restore defaults'), () => apply(false)), message, undo)
+  }
   function targets(frame) {
     const points = data.cleanTargets
     if (frame.mm !== 50 || frame.floor !== data.floor || Array.isArray(points) === false) return
@@ -225,5 +257,5 @@
     box.append(room, hint, canvas, button(t('Сбросить линию', 'Reset line'), reset), apply)
     draw()
   }
-  window.deermaRooms = { targets, roomLabel, result, maps, split, merge, categories, tools, restore }
+  window.deermaRooms = { presets, targets, roomLabel, result, maps, split, merge, categories, tools, restore }
 })()

@@ -144,6 +144,14 @@ Before sharing a diagnostic report, review it for personal details. Keep tokens,
 
 [Report an issue](https://github.com/tbhworld/BlankClean/issues/new) · [Discussions](https://github.com/tbhworld/BlankClean/discussions)
 
+### DEERMA X90 Ultra controls and diagnostics
+
+Service includes a setup guide, room presets and maintenance tips. Review suggested room settings before saving them. Map style lets you show cleaning order and settings or hide room names, carpets and thresholds, and obstacles. Locking a local plan prevents replacement and deletion only in this client.
+
+BIT is for technicians attending the robot. Wheels, brushes or the pump may start. Calibration requires the service instructions and equipment. Confirm entry and one operation separately. Keep the app open until BIT exits. The app requests exit 20 seconds after the command. Check the robot if the connection drops. A missing result does not indicate success.
+
+Xiaomi Home events are experimental. QR sign-in continues to support polling. If you have authorized Xiaomi OAuth access with event subscriptions, create a private JSON file at `~/.config/blankclean/xiaomi-events.json` with `did`, `region`, `app_id` and `access_token`. Restrict access to the process owner and reconnect the robot. Never publish this file or substitute the local miIO token. Renew expired credentials in the file. Check subscription status in the history section. Xiaomi Home handles firmware installation and device sharing.
+
 ## Development
 
 [Build from source](docs/build.md) · [Automated checks](https://github.com/tbhworld/BlankClean/actions/workflows/desktop.yml) · [Third-party notices](licenses/)

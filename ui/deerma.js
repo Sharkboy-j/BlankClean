@@ -27,7 +27,7 @@
     ]],
     [tr('Ковры'), [
       ['carpet', t('Уборка ковров', 'Carpet cleaning'), [
-        tr('Автоматически'), tr('Объехать'), tr('Игнорировать'), t('Только ковры', 'Carpets only'),
+        tr('Автоматически'), tr('Объехать'), tr('Игнорировать'), t('Только проход', 'Pass through only'),
       ], 0],
       ['carpetOrder', t('Порядок уборки', 'Carpet order'), [
         t('В начале', 'First'), tr('Обычный'), t('В конце', 'Last'),
@@ -87,7 +87,11 @@
     stopCut: t('Остановить срезание волос', 'Stop cutting hair'),
     selfClean: t('Самоочистка станции', 'Clean the dock'),
     stopSelfClean: t('Остановить самоочистку', 'Stop dock cleaning'),
-    checkWater: t('Проверить подачу воды', 'Check water supply'),
+    get checkWater() {
+      return data?.waterReport?.code > 0
+        ? t('Повторить проверку воды', 'Retry water check')
+        : t('Проверить подачу воды', 'Check water supply')
+    },
     stopWater: t('Отменить проверку воды', 'Cancel water check'),
     stopWork: t('Остановить работу станции', 'Stop dock operation'),
   }
@@ -106,6 +110,14 @@
     cut: t('Удаление волос', 'Cutting hair'),
     selfClean: station.selfClean,
     checkWater: labels.waterCheck,
+    toWash: t('Возвращается для мойки салфеток', 'Returning to wash pads'),
+    toDust: t('Возвращается для выгрузки мусора', 'Returning to empty the dustbin'),
+    toCut: t('Возвращается для удаления волос', 'Returning to cut hair'),
+    removePads: t('Снятие салфеток', 'Removing pads'),
+    attachPads: t('Установка салфеток', 'Attaching pads'),
+    toRemovePads: t('Возвращается для снятия салфеток', 'Returning to remove pads'),
+    toAttachPads: t('Возвращается за салфетками', 'Returning to attach pads'),
+    refill: t('Долив воды в робот', 'Refilling the robot tank'),
     other: tr('Работа станции'),
   }
   function readings() {
@@ -118,7 +130,6 @@
       baseWater: typeof data.baseWater === 'number' && data.baseWater <= 100 ? data.baseWater + '%' : null,
       stationError: data.stationError ? deermaAlerts.fault(data.stationError) : null,
       deviceMessage: deermaAlerts.notice(data.deviceMessage),
-      checkStep: data.checkStep ? data.checkStep + ' / 6' : null,
     }
     const rows = []
     for (const [key, states] of Object.entries(values)) {
@@ -130,11 +141,15 @@
       if (key === 'stationError' || (Array.isArray(states) && data[key] !== 0)) status.className = 'warning'
       rows.push(title, status)
     }
+    deermaService.plumbing(rows, element)
     return rows
   }
   const stop = {
     wash: 'stopWash', dry: 'stopDry', dust: 'stopDust', cut: 'stopCut', selfClean: 'stopSelfClean',
     checkWater: 'stopWater', other: 'stopWork',
+    toWash: 'stopWash', toDust: 'stopDust', toCut: 'stopCut',
+    removePads: 'stopWork', attachPads: 'stopWork', refill: 'stopWork',
+    toRemovePads: 'stopWork', toAttachPads: 'stopWork',
   }
   function showDock(key) {
     if (key.startsWith('stop')) return stop[data.dockTask] === key
@@ -217,7 +232,10 @@
       grid.append(row)
     }
     parent.append(grid)
-    return () => Object.fromEntries(Object.entries(fields).map(([k, field]) => [k, Number(field.value)]))
+    return (settings) => {
+      if (settings) for (const [key, select] of Object.entries(fields)) select.value = settings[key]
+      return Object.fromEntries(Object.entries(fields).map(([k, field]) => [k, Number(field.value)]))
+    }
   }
   function quietHours(root, quiet, send) {
     const box = section(root, tools.quietHours)
@@ -335,6 +353,7 @@
 
   function deviceInfo(root, call, valid, send) {
     const box = section(root, t('Голос и сведения об устройстве', 'Voice and device information'))
+    box.id = 'deermaVoice'
     function reader(op, title, display) {
       const output = element('div')
       const open = button(title, async () => {
@@ -372,11 +391,16 @@
           pick.add(option)
         }
         label.append(pick)
-        const install = button(tools.downloadVoice, () => {
+        const install = button(tools.downloadVoice, async () => {
           const summary = describe(pick.value) + ' · ' + t(
-            'Робот загрузит пакет с сервера Deerma. После установки проверьте голос ещё раз.',
-            'The robot will download the pack from Deerma. Check the voice again after installation.')
-          send('downloadVoice', { code: pick.value, previous: state, confirmed: true }, summary)
+            'Робот загрузит пакет с сервера Deerma. Оставьте раздел открытым для проверки установки.',
+            'The robot will download the pack from Deerma. Keep this section open to check installation.')
+          const code = pick.value
+          if (await send('downloadVoice', { code, previous: state, confirmed: true }, summary)) {
+            const status = element('p')
+            output.replaceChildren(element('p', describe(code)), status)
+            deermaService.watchVoice(code, status, call, valid)
+          }
         })
         install.disabled = true
         pick.onchange = () => { install.disabled = pick.value === '' }
@@ -396,6 +420,7 @@
   }
   function rooms(root, floors, send) {
     const box = section(root, t('Карта и комнаты', 'Map and rooms'))
+    box.id = 'deermaMaps'
     const scene = atlas.floorPlan
     const live = Boolean(data.cloud && !offline.active && data.mapStamp != null && data.floorSaved != null && scene)
     const controls = { section, element, button, input, live }
@@ -428,6 +453,8 @@
     if (supports('mergeRooms') && data.rooms.length > 1) deermaRooms.merge(box, edit, controls)
     if (supports('splitRoom') && data.rooms.length < 15 && scene?.blocks?.length)
       deermaRooms.split(box, scene, edit, controls)
+    const presets = element('div')
+    if (supports('roomSettings')) box.append(presets)
     const rows = [...data.rooms].sort((a, b) => a.order - b.order).map(room => {
       const node = section(box, room.name)
       if (supports('roomName')) {
@@ -443,6 +470,7 @@
       })
       return { room, prefs }
     })
+    if (supports('roomSettings')) deermaRooms.presets(presets, rows, { button, element })
     const list = element('div')
     function paint() {
       list.replaceChildren()
@@ -514,6 +542,7 @@
           : tr('Команда принята. Проверьте состояние пылесоса.')
         if (version !== epoch || data.unit !== unit) return
         msg.textContent = status
+        if (op === 'downloadVoice') return valid()
         if (op === 'switchFloor' || (map && op !== 'schedule')) {
           delete data.mapStamp
           if (op === 'switchFloor' || Object.hasOwn(deermaRooms.tools, op)) {
@@ -560,17 +589,10 @@
       if (['switchFloor', 'saveFloor', 'mapName', 'roomName', 'roomSettings', 'roomOrder'].some(supports))
         rooms(root, result.floors, send)
       const box = section(root, t('Ресурс расходников', 'Consumable life'))
-      for (const [part, pct] of Object.entries(result.parts)) {
-        const row = element('div')
-        row.className = 'serviceRow'
-        row.append(element('span', supplies[part] + ' · ' + pct + '%'))
-        if (supports('resetPart'))
-          row.append(button(tools.resetPart, () => send('resetPart', part, supplies[part] + ' · ' +
-            t('Подтвердите замену или обслуживание.', 'Confirm replacement or maintenance.'))))
-        box.append(row)
-      }
-      if (!Object.keys(result.parts).length) box.append(element('p', tr('Нет данных')))
+      deermaService.supplies(box, result.parts, supplies, { element, section, button, reset: tools.resetPart, send })
       deviceInfo(root, call, valid, send)
+      deermaSetup.service(root, { section, element, button, valid })
+      deermaBit.service(root, { section, element, button, valid, call, unit, result })
       for (const section of root.querySelectorAll(':scope > details'))
         section.open = opened.has(section.firstElementChild.textContent)
     } catch (error) {
@@ -579,9 +601,10 @@
   }
   const controls = {
     roomLabel: deermaRooms.roomLabel, targets: deermaRooms.targets,
+    layers: deermaLayers, quickScenes: true,
     groups, labels, jobs, tools, service, obstacleName, zoneLimit: 5, alerts: deermaAlerts,
-    values: { job: { 12: jobs.carpetClean }, carpet: { 3: t('Только ковры', 'Carpets only') } },
-    dock: { commands: station, tasks, readings, show: showDock, can: canDock },
+    values: { job: { 12: jobs.carpetClean }, carpet: { 3: t('Только проход', 'Pass through only') } },
+    dock: { commands: station, tasks, readings, show: showDock, can: canDock, monitor: 'checkWater' },
     demo: { cleanTank: 0, drainTank: 0, dustBag: 0, washTray: 0, plumbed: false },
   }
   for (const p of Object.values(models)) {
