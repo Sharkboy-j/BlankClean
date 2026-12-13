@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BlankClean — [[Robot vacuum control for Mac, Windows and Linux|Управление роботом-пылесосом с компьютера]]</title>
-  <meta name="description" content="[[Control Xiaomi, Dreame and Roborock robot vacuums from your desktop. Explore maps, check compatibility and download BlankClean for free.|Карты, управление уборкой и аналитика для Xiaomi, Dreame и Roborock. Проверьте свою модель и скачайте BlankClean для macOS, Windows или Linux бесплатно.]]">
+  <meta name="description" content="[[Control Xiaomi, Dreame, MOVA and Roborock robot vacuums from your desktop. Explore maps, check compatibility and download BlankClean for free.|Карты, управление уборкой и аналитика для Xiaomi, Dreame, MOVA и Roborock. Проверьте свою модель и скачайте BlankClean для macOS, Windows или Linux бесплатно.]]">
   <meta name="theme-color" content="#090e18">
   <meta property="og:title" content="BlankClean — [[Your robot vacuum on desktop|Ваш робот-пылесос на большом экране]]">
   <meta property="og:image" content="https://tbhworld.github.io/BlankClean/hero-dark-@lang@.png">
@@ -39,9 +39,9 @@
 
 <section id="main" class="hero wrap">
  <div class="intro">
-  <a class="release" href="@release@"><b>@version@</b> [[Now with Roborock|Теперь с Roborock]] @icon:arrow-up-right@</a>
+  <a class="release" href="@release@"><b>@version@</b> [[MOVAhome beta|MOVAhome в бете]] @icon:arrow-up-right@</a>
   <h1>[[Cleaning|Уборка под]]<br><em>[[under control.|контролем.]]</em></h1>
-  <p>[[Control your Xiaomi, Dreame or Roborock vacuum from your desktop. Pick rooms, track cleaning and check your robot’s health.|Управляйте роботами Xiaomi, Dreame и Roborock с компьютера. Выбирайте комнаты, следите за уборкой и состоянием робота.]]</p>
+  <p>[[Control your Xiaomi, Dreame, MOVA or Roborock vacuum from your desktop. Pick rooms, track cleaning and check your robot’s health.|Управляйте роботами Xiaomi, Dreame, MOVA и Roborock с компьютера. Выбирайте комнаты, следите за уборкой и состоянием робота.]]</p>
   <div class="actions">
    <a class="cta" id="primary" href="#downloads">@icon:download@<span>[[Download BlankClean|Скачать BlankClean]]</span></a>
    <a id="secondary" class="textlink" href="#downloads">[[All platforms|Все платформы]] @icon:arrow-down@</a>
@@ -97,10 +97,11 @@
   </div>
   <div class="lookup">
     <label class="field">@icon:search@<input type="search" id="search" placeholder="[[Name or model ID|Название или код модели]]" aria-label="[[Find your robot|Найти своего робота]]" maxlength="80" autocomplete="off" spellcheck="false"></label>
-    <div class="examples"><button>Xiaomi S40 Pro</button><button>Dreame L10 Ultra</button><button>Roborock Q7</button></div>
+    <div class="examples"><button>Xiaomi S40 Pro</button><button>Dreame D9 Max</button><button>MOVA P50</button><button>Roborock Q7</button></div>
     <div id="results" aria-live="polite">
       <p>[[Local profiles|Локальные профили]] · Xiaomi Home / miIO</p>
       <p>Dreamehome · [[Beta|Бета]]</p>
+      <p>MOVAhome · [[Beta|Бета]]</p>
       <p>Roborock · [[Beta|Бета]]</p>
     </div>
   </div>
@@ -137,14 +138,16 @@
  <div><h2>[[Getting started|Как начать]]</h2><a class="inline" href="@repo@/issues">[[Discuss an issue on GitHub|Задать вопрос на GitHub]] @icon:arrow-up-right@</a></div>
  <div>
   <details open><summary>[[Can I use BlankClean without the cloud?|Можно ли обойтись без облака?]] @icon:plus@</summary>
-   <p>[[For a compatible miIO robot, connect over your home Wi-Fi using its IP address and 32-character token. Nearby discovery finds the address. Live maps require a supported account. You can view saved maps offline.|Совместимым роботам miIO достаточно домашней сети, IP-адреса и токена из 32 символов. Адрес можно найти на вкладке «Рядом». Для загрузки свежей карты нужен вход в аккаунт. Сохранённые планы доступны без интернета.]]</p></details>
+   <p>[[For a compatible miIO robot, connect over your home Wi-Fi using its IP address and 32-character token. Nearby discovery finds the address. Live maps require a supported account. You can view saved maps offline.|Совместимым роботам miIO достаточно домашней сети, IP-адреса и токена из 32 символов. В окне подключения робот появится автоматически, если сеть разрешает поиск. Для загрузки свежей карты нужен вход в аккаунт. Сохранённые планы доступны без интернета.]]</p></details>
   <details><summary>[[How do I connect a vacuum?|Как подключить пылесос?]] @icon:plus@</summary>
-   <p>[[Set up your robot in its mobile app first. In BlankClean, open Connect. Use Xiaomi Home for QR sign-in, Dreamehome for your region and account, or Roborock for an email code. Select the vacuum you want to use.|Сначала настройте пылесос в мобильном приложении. В BlankClean нажмите «Подключить». Для Xiaomi Home войдите по QR-коду, для Dreamehome укажите регион и аккаунт, для Roborock введите код из письма. Затем выберите робота.]]</p>
-   <p class="guides"><a href="@repo@/blob/@tag@/docs/dreamehome.md@guide@">Dreamehome ↗</a> <a href="@repo@/blob/@tag@/docs/roborock.md@guide@">Roborock ↗</a></p></details>
+   <p>[[Set up your robot in its mobile app first. In BlankClean, open Connect. Use Xiaomi Home for QR sign-in, Dreamehome or MOVAhome for your region and account, or Roborock for an email code. Select the vacuum you want to use.|Сначала настройте пылесос в мобильном приложении. В BlankClean нажмите «Подключить». Для Xiaomi Home войдите по QR-коду, для Dreamehome или MOVAhome укажите регион и аккаунт, для Roborock введите код из письма. Затем выберите робота.]]</p>
+   <p class="guides"><a href="@repo@/blob/@tag@/docs/dreamehome.md@guide@">Dreamehome / MOVAhome ↗</a> <a href="@repo@/blob/@tag@/docs/roborock.md@guide@">Roborock ↗</a></p></details>
   <details><summary>[[What does beta mean?|Что означает «Бета»?]] @icon:plus@</summary>
-   <p>[[Roborock and the new Dreamehome profiles were tested on simulated devices. Actual support can vary with region and firmware. Roborock maps require V1. Selected Q7 and Q10 models with B01 support controls and history.|Roborock и новые профили Dreamehome проверены на симуляторе. Возможности зависят от региона и прошивки. Для карт Roborock нужен протокол V1. На совместимых вариантах Q7 и Q10 с B01 доступны управление и история.]]</p></details>
+   <p>[[Roborock, MOVAhome and the new Dreamehome profiles were tested on simulated devices. Actual support can vary with region and firmware. Roborock maps require V1. Selected Q7 and Q10 models with B01 support controls and history.|Roborock, MOVAhome и новые профили Dreamehome проверены на симуляторе. Возможности зависят от региона и прошивки. Для карт Roborock нужен протокол V1. На совместимых вариантах Q7 и Q10 с B01 доступны управление и история.]]</p></details>
   <details><summary>[[Where does my data go?|Где хранятся мои данные?]] @icon:plus@</summary>
    <p>[[Cleaning history stays on your computer. When you save a connection, BlankClean uses the operating system’s credential store. Account sign-in and live maps contact the manufacturer’s cloud. You can disable cloud connections in Settings → Privacy.|История уборок остаётся на компьютере. Сохранённые данные для входа хранятся в системном хранилище. Для авторизации и загрузки карт программа обращается к облаку производителя. Облачные подключения можно отключить в разделе «Настройки → Конфиденциальность».]]</p></details>
+  <details><summary>[[How do I upgrade from 1.3 or earlier?|Как обновиться с версии 1.3 или более ранней?]] @icon:plus@</summary>
+   <p>[[Install the latest version manually once. BlankClean checks GitHub at launch and every 30 minutes while open. In Settings → Updates you can turn on background downloads. Installation requires your approval. Local network only mode disables update checks.|Один раз установите новую версию вручную. BlankClean проверяет GitHub при запуске и каждые 30 минут, пока приложение открыто. В разделе «Настройки → Обновления» можно включить фоновую загрузку. Для установки нужно подтверждение. Режим «Только локальная сеть» отключает проверку обновлений.]]</p></details>
   <details><summary>[[Can I try the app without a robot?|Как попробовать без пылесоса?]] @icon:plus@</summary>
    <p>[[Download BlankClean and open Demo. Explore the controls, map and activity history without signing in or sending any commands to a real robot.|Скачайте BlankClean и откройте режим «Демо». В нём можно изучить управление, карту и аналитику без входа в аккаунт и отправки команд настоящему пылесосу.]]</p></details>
  </div>
@@ -153,7 +156,7 @@
 <footer class="wrap">
  <a href="#top" class="brand"><img src="@root@mark.png" width="32" height="32" alt="">BlankClean</a>
  <div><a href="@repo@">GitHub</a><a href="@repo@/blob/@tag@/LICENSE">MIT</a><a href="@repo@/security/policy">[[Security|Безопасность]]</a></div>
- <small>[[An independent project, unaffiliated with Xiaomi, Dreame or Roborock.|Независимый проект, не связанный с Xiaomi, Dreame или Roborock.]]</small>
+ <small>[[An independent project, unaffiliated with Xiaomi, Dreame, MOVA or Roborock.|Независимый проект, не связанный с Xiaomi, Dreame, MOVA или Roborock.]]</small>
 </footer>
 <script type="application/json" id="catalog">@models@</script>
 </body></html>

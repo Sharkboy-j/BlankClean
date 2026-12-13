@@ -42,7 +42,8 @@ for path in ["ui/vacuum.svg", "ui/mark.png", "icons/icon.png", "docs/art/hero-da
              "docs/art/hero-dark-ru.png", "LICENSE"]:
     shutil.copy(repo / path, output / Path(path).name)
 models = []
-for provider, source in [("local", "src/models.json"), ("dreame", "bridge/dreame_models.json")]:
+for provider, source in [("local", "src/models.json"), ("dreame", "bridge/dreame_models.json"),
+                         ("mova", "bridge/mova_models.json")]:
     for model, info in json.loads((repo / source).read_text()).items():
         models.append([info["name"], model, provider])
 models.sort(key=lambda entry: (entry[0].lower(), entry[1]))

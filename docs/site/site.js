@@ -85,6 +85,7 @@ const normalize = (s) =>
     .replace(/роборок/g, 'roborock')
     .replace(/сяоми|ксяоми|ксиаоми/g, 'xiaomi')
     .replace(/дрими|дрим/g, 'dreame')
+    .replace(/мова/g, 'mova')
     .replace(/robot vacuum|робот-пылесос/g, '')
     .replace(/[^a-z0-9+а-яё]/g, '')
 const entries = JSON.parse(one('#catalog').textContent).map(([name, id, type]) => ({
@@ -119,10 +120,11 @@ function renderResults() {
   results.scrollTop = 0
   examples.forEach((b) => b.classList.toggle('active', !!q && q === normalize(b.textContent)))
   if (!q) {
-    const n = entries.filter((e) => e.type === 'local').length
+    const count = (type) => entries.filter((e) => e.type === type).length
     results.append(
-      element('p', t('Local profiles', 'Локальные профили') + ' · ' + n),
-      element('p', 'Dreamehome · ' + (entries.length - n) + t(' profiles', ' профилей') + ' · ' + beta),
+      element('p', t('Local profiles', 'Локальные профили') + ' · ' + count('local')),
+      element('p', 'Dreamehome · ' + count('dreame') + t(' profiles', ' профиля') + ' · ' + beta),
+      element('p', 'MOVAhome · ' + count('mova') + t(' profiles', ' профилей') + ' · ' + beta),
       element(
         'p',
         t(
@@ -157,8 +159,8 @@ function renderResults() {
     groups.get(key).ids.push(e.id)
   }
   for (const e of groups.values()) {
-    const cloud = e.type === 'dreame'
-    row(e.name, e.ids.join(' · '), cloud ? 'Dreamehome · ' + beta : local, cloud ? homeGuide : '#help')
+    const cloud = { dreame: 'Dreamehome', mova: 'MOVAhome' }[e.type]
+    row(e.name, e.ids.join(' · '), cloud ? cloud + ' · ' + beta : local, cloud ? homeGuide : '#help')
   }
   if (!results.childElementCount)
     results.append(
