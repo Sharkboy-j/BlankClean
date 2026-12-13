@@ -1,0 +1,121 @@
+#angleDialog .between {
+  gap: 8px;
+}
+#angleClose {
+  margin: 0;
+  width: 34px;
+  min-height: 34px;
+  padding: 0;
+}
+#angleDialog {
+  width: 390px;
+}
+#angleDialog .between button {
+  font-size: 13px;
+}
+#angleButton {
+  font-variant-numeric: tabular-nums;
+  min-width: 46px;
+}
+#atlasTools #angleButton {
+  padding: 0 7px;
+  color: var(--accent);
+}
+#pilotView {
+  position: absolute;
+  inset: 88px 24px clamp(178px, 26vh, 249px);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  overflow: hidden;
+  background:
+    radial-gradient(var(--line) 0.8px, transparent 1px) 50% 50%/18px 18px,
+    var(--wash);
+}
+#pilotView #arena {
+  inset: 0;
+}
+#pilotView #sceneLabels {
+  display: none;
+}
+#pilotCamera {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: var(--smallShadow);
+}
+#pilotCamera button {
+  display: flex;
+  gap: 5px;
+  font-size: 12px;
+  min-height: 30px;
+  padding: 0 12px;
+}
+#pilotCamera .ico {
+  width: 15px;
+  height: 15px;
+}
+#pilotStamp {
+  position: absolute;
+  pointer-events: none;
+  left: 12px;
+  bottom: 12px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--off);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.pad button {
+  touch-action: none;
+}
+#remote.hasView .remoteCentre {
+  display: grid;
+  inset: auto 24px 8px;
+  height: clamp(162px, calc(26vh - 16px), 233px);
+  grid-template-columns: 46% 54%;
+  grid-template-rows: auto auto auto;
+  align-content: center;
+  justify-items: center;
+  row-gap: 8px;
+}
+#remote.hasView .pad {
+  grid-column: 1;
+  grid-row: 1/4;
+  --key: clamp(54px, 8.2vh, 78px);
+  gap: 9px;
+  margin: 0;
+}
+#remote.hasView .pad:before,
+#remote.hasView .pad:after {
+  display: none;
+}
+#remote.hasView .pad button {
+  gap: 2px;
+  border-radius: 17px;
+}
+#remote.hasView .pad .ico {
+  width: 22px;
+  height: 22px;
+}
+#remote.hasView :is(#direction, #arm, .remoteCentre p) {
+  margin: 0;
+}
+#remote.hasView .remoteCentre p {
+  font-size: 12px;
+  line-height: 1.45;
+}
+@media (max-width: 1010px), (max-height: 700px) {
+  #pilotView {
+    top: 84px;
+    inset-inline: 14px;
+  }
+  #remote.hasView .remoteCentre {
+    inset-inline: 14px;
+  }
+  #map #atlasTools button {
+    padding-inline: 8px;
+  }
+}

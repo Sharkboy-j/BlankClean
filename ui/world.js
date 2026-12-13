@@ -192,7 +192,7 @@ window.worldUI = (() => {
     following = false
     $('#follow').classList.remove('selected')
     $('#follow').setAttribute('aria-pressed', 'false')
-    $('#rotate').disabled = mode === 'zone'
+    $('#angleButton').disabled = $('#rotate').disabled = false
   }
   for (const b of $$('.mapFloat .dismiss')) {
     title(b, t('Закрыть', 'Close'))
@@ -221,9 +221,9 @@ window.worldUI = (() => {
       following = true
       $('#follow').classList.add('selected')
       $('#follow').setAttribute('aria-pressed', 'true')
-      $('#rotate').disabled = true
+      $('#angleButton').disabled = $('#rotate').disabled = true
     }
-    atlas.paint()
+    atlas.sync()
   }
   $('#place').onclick = () => {
     close()

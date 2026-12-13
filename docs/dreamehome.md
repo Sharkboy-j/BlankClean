@@ -2,9 +2,18 @@
 
 [Русский](#русский)
 
-## Catalog in 1.5.0
+## Catalog in 1.5.1
 
 There are 560 [Dreamehome](../bridge/dreame_models.json) and 149 [MOVAhome](../bridge/mova_models.json) profiles, including regional IDs. Entries marked `basic` have no maps, room selection, station settings or remote control. Check your robot’s capabilities after connecting. [TROUVER and other accounts](accounts.md) have separate sign-in options.
+
+## Maps and remote control in 1.5.1
+
+**L50s Pro Ultra docking.** An owner reported that the robot took an unexpected route and may have entered a restricted area on its way back to the dock. The cause remains unconfirmed. Use the robot’s own dock button or Dreamehome for now and supervise the return. BlankClean now asks for confirmation, checks the latest robot and station state, and blocks duplicate requests for 15 seconds. The robot plans its route. These checks do not verify its location or path.
+
+- **Map** keeps the same rotation in 2D, 3D and Zone. Select the angle to enter a value from −360° to 360°. Save one angle per robot and floor and use **Recall** to restore it. Pan with Shift + drag or the middle mouse button.
+- **Zone** lets you adjust supported cleaning settings after drawing a rectangle. The start button follows the robot’s current state. If the floor or map layout changes, check the map and draw the zone again.
+- **Remote** is experimental on the L50s Pro Ultra and Complete. Keep the idle robot off the dock and in sight. Tap W, A or D for one step, or hold a direction for up to 15 seconds. Each step waits for the previous stop acknowledgement. Releasing stops further requests. A step already sent may finish later. S or Esc exits.
+- **Follow and Free** show the 3D map when a live position is available. The timestamp shows when BlankClean received the data. Cloud positions may lag behind the robot.
 
 ## Changes in 1.4.3
 
@@ -44,9 +53,18 @@ Check state in the official app before repeating a command that timed out. Depar
 
 ## Русский
 
-### Каталог в версии 1.5.0
+### Каталог в версии 1.5.1
 
 В каталоге 560 профилей [Dreamehome](../bridge/dreame_models.json) и 149 профилей [MOVAhome](../bridge/mova_models.json), включая региональные варианты. У профилей с пометкой `basic` нет карт, выбора комнат, настроек станции и пульта. Проверьте возможности робота после подключения. У [TROUVER и других сервисов](accounts.md#русский) отдельные способы входа.
+
+### Карта и пульт в 1.5.1
+
+**Возврат на базу у L50s Pro Ultra.** Владелец сообщил, что по пути к станции робот отклонился от маршрута и мог заехать в запретную зону. Причина пока неизвестна. Пока используйте кнопку на самом роботе или Dreamehome и следите за движением. Теперь BlankClean запрашивает подтверждение, проверяет состояние робота и станции и блокирует повторную команду на 15 секунд. Маршрут строит сам робот. Эти проверки не подтверждают его местоположение и путь до станции.
+
+- **Карта** сохраняет общий поворот при переключении между 2D, 3D и «Зоной». Нажмите на угол и введите значение от −360° до 360°. Для каждого этажа и робота можно сохранить один угол и восстановить его кнопкой «Вернуть». Чтобы сдвинуть карту, перетаскивайте её с зажатым Shift или средней кнопкой мыши.
+- **Зона** позволяет менять доступные настройки уборки после выделения. Кнопка запуска реагирует на изменение состояния робота. Если этаж или план изменился, проверьте карту и выделите зону заново.
+- **Пульт** доступен в экспериментальном режиме для L50s Pro Ultra и Complete. Робот должен быть вне базы, в режиме ожидания и в поле зрения. Нажмите W, A или D для одного шага либо удерживайте направление до 15 секунд. Перед каждым следующим шагом приложение ждёт подтверждения остановки. После отпускания новые команды не отправляются, но уже отправленный шаг может завершиться с задержкой. Для выхода нажмите S или Esc.
+- **«За роботом» и «Свободная»** показывают 3D-карту, когда доступны координаты робота. Отметка времени показывает, когда BlankClean получил данные. Положение на карте может запаздывать.
 
 ### Что нового в 1.4.3
 
