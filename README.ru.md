@@ -148,6 +148,27 @@
 
 [Сообщить об ошибке](https://github.com/tbhworld/BlankClean/issues/new) · [Обсуждения](https://github.com/tbhworld/BlankClean/discussions)
 
+## Участники и благодарности
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="275">
+      <a href="https://github.com/tbhworld"><img src="docs/art/readme/tbhworld.svg" width="64" alt=""><br><sub><strong>tbhworld</strong></sub></a><br>
+      <sub>Автор проекта<br>Разра&shy;ботка и под&shy;держка</sub>
+    </td>
+    <td align="center" valign="top" width="322">
+      <a href="https://github.com/Sharkboy-j"><img src="docs/art/readme/Sharkboy-j.svg" width="64" alt=""><br><sub><strong>Sharkboy-j</strong></sub></a><br>
+      <sub><a href="https://github.com/tbhworld/BlankClean/pull/3">DEERMA X90 Ultra</a><br>Карты и управ&shy;ление станцией</sub>
+    </td>
+    <td align="center" valign="top" width="275">
+      <a href="https://github.com/BuTema"><img src="docs/art/readme/BuTema.svg" width="64" alt=""><br><sub><strong>BuTema</strong></sub></a><br>
+      <sub><a href="https://github.com/tbhworld/BlankClean/issues/2">Dreame L50s Pro Ultra</a><br>Тесты, поиск ошибок и идеи</sub>
+    </td>
+  </tr>
+</table>
+
+Спасибо всем, кто проверяет BlankClean на своих роботах, сообщает об ошибках и помогает с кодом.
+
 ## Разработка
 
 [Сборка из исходников](docs/build.md) · [Проверки](https://github.com/tbhworld/BlankClean/actions/workflows/desktop.yml) · [Лицензии сторонних компонентов](licenses/)

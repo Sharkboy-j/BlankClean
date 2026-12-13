@@ -148,6 +148,27 @@ Before sharing a diagnostic report, review it for personal details. Keep tokens,
 
 [Report an issue](https://github.com/tbhworld/BlankClean/issues/new) · [Discussions](https://github.com/tbhworld/BlankClean/discussions)
 
+## Contributors & special thanks
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="275">
+      <a href="https://github.com/tbhworld"><img src="docs/art/readme/tbhworld.svg" width="64" alt=""><br><sub><strong>tbhworld</strong></sub></a><br>
+      <sub>Project creator<br>and main&shy;tainer</sub>
+    </td>
+    <td align="center" valign="top" width="322">
+      <a href="https://github.com/Sharkboy-j"><img src="docs/art/readme/Sharkboy-j.svg" width="64" alt=""><br><sub><strong>Sharkboy-j</strong></sub></a><br>
+      <sub><a href="https://github.com/tbhworld/BlankClean/pull/3">DEERMA X90 Ultra</a><br>Map editor and dock controls</sub>
+    </td>
+    <td align="center" valign="top" width="275">
+      <a href="https://github.com/BuTema"><img src="docs/art/readme/BuTema.svg" width="64" alt=""><br><sub><strong>BuTema</strong></sub></a><br>
+      <sub><a href="https://github.com/tbhworld/BlankClean/issues/2">Dreame L50s Pro Ultra</a><br>Testing, bug reports and ideas</sub>
+    </td>
+  </tr>
+</table>
+
+Thank you to everyone who tests BlankClean on their robots, reports issues and contributes code.
+
 ## Development
 
 [Build from source](docs/build.md) · [Automated checks](https://github.com/tbhworld/BlankClean/actions/workflows/desktop.yml) · [Third-party notices](licenses/)
