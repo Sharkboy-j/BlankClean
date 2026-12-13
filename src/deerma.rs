@@ -546,6 +546,9 @@ impl Robot {
         }
         if op == "serial" {
             let rows = read(&mut self.link()?, &[(1, 5)])?;
+            if rows[0].is_null() || rows[0] == "" {
+                return Ok(Value::Null);
+            }
             let serial = rows[0]
                 .as_str()
                 .filter(|s| (1..=96).contains(&s.len()) && !s.contains(char::is_control))

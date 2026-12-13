@@ -35,7 +35,7 @@ const deermaCloud = (() => {
   }
 
   function service(root, { section, element, button, valid }) {
-    const panel = section(root, t('История, этажи и прошивка · Xiaomi Home', 'History, floors and firmware · Xiaomi Home'))
+    const panel = section(root, 'Xiaomi Home', 'cloud', 'cloud')
     panel.id = 'deermaHistory'
     if (window.privacyUI?.blocked)
       return panel.append(element('p', t('Включён режим «Только локальная сеть».', 'Local network only is on.')))
@@ -46,7 +46,6 @@ const deermaCloud = (() => {
     const stream = element('p')
     stream.id = 'deermaEvents'
     stream.textContent = deermaEvents.label()
-    panel.append(stream)
     const status = element('p'), preview = element('div'), list = element('div')
     status.setAttribute('role', 'status')
     async function read(op, key, show) {
@@ -109,18 +108,25 @@ const deermaCloud = (() => {
       }
     }
 
-    panel.append(button(t('Сообщения робота', 'Robot messages'), () => read('messages', '', showMessages)))
+    function action(glyph, label, load) {
+      const row = button(label, load)
+      row.className = 'serviceLink'
+      row.insertAdjacentHTML('afterbegin', icon(glyph))
+      row.insertAdjacentHTML('beforeend', icon('chevron-right'))
+      return row
+    }
+    panel.append(action('bell', t('Сообщения робота', 'Robot messages'), () => read('messages', '', showMessages)))
     if (data.cloud) {
       panel.append(
-        button(t('История уборок', 'Cleaning history'), () => read('history', '', result => showList(result.records, true))),
-        button(t('Просмотр этажей без переключения', 'Preview floors without switching'), () => read('floors', '', result => showList(result.floors, false))),
+        action('history', t('История уборок', 'Cleaning history'), () => read('history', '', result => showList(result.records, true))),
+        action('layers-2', t('Просмотр этажей без переключения', 'Preview floors without switching'), () => read('floors', '', result => showList(result.floors, false))),
       )
     } else panel.append(element('p', t('Для истории и этажей включите загрузку карт.', 'Enable map downloads for history and floors.')))
     panel.append(
-      button(t('Проверить обновления прошивки', 'Check for firmware updates'), () => read('firmware', '', info => {
+      action('refresh-cw', t('Проверить обновления прошивки', 'Check for firmware updates'), () => read('firmware', '', info => {
         status.textContent = firmwareLabel(info)
       })),
-      status, preview, list,
+      status, preview, list, stream,
     )
   }
   return { service }

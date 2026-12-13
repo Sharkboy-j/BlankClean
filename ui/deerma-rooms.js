@@ -127,19 +127,15 @@
       }
       return
     }
-    const box = section(root, t('Сохранённые карты робота', 'Maps saved on the robot'))
-    box.open = live === false
-    const target = element('select')
+    root.append(element('h4', t('Сохранённые карты', 'Saved maps')))
     const title = map => (map.name || t('Карта', 'Map')) + ' · #' + map.id
-    target.setAttribute('aria-label', t('Сохранённая карта', 'Saved map'))
-    target.add(new Option(t('Выберите карту…', 'Select a map…'), ''))
-    for (const map of floors) target.add(new Option(title(map), map.id))
-    const actions = element('div')
-    box.append(target, actions)
-    target.onchange = () => {
-      actions.replaceChildren()
-      const map = floors.find(m => String(m.id) === target.value)
-      if (map == null) return
+    for (const map of floors) {
+      const active = live && floor === map.id
+      const actions = section(root, title(map) + (active ? t(' · текущая', ' · current') : ''), 'floor-' + map.id, 'layers-2')
+      if (live && active === false && data.floorSaved && supports('switchFloor')) {
+        actions.append(button(t('Использовать эту карту', 'Use this map'), () => edit('switchFloor', map.id,
+          title(map) + ' · ' + t('Убедитесь, что робот на этом этаже.', 'Make sure the robot is on this floor.'))))
+      }
       const args = { floor, target: map.id, floors }
       if (supports('switchFloor') && (live ? data.floorSaved && map.id === floor : data.cloud && data.mapStamp == null)) {
         const load = { restore: true, floor: map.id, floors }
@@ -147,10 +143,16 @@
           title(map) + ' · ' + t('Убедитесь, что робот на этом этаже. Он загрузит карту из своей памяти. Несохранённые изменения могут пропасть.',
             'Make sure the robot is on this floor. It will load the map from its memory. Unsaved changes may be lost.'))))
       }
-      if (live === false) return
+      if (live === false) {
+        if (!data.cloud || data.mapStamp != null)
+          actions.append(element('p', t('Для повторной загрузки подключите карты Xiaomi Home.', 'Enable Xiaomi Home maps to reload.')))
+        continue
+      }
       if (data.floorSaved === false && floor !== map.id && supports('replaceMap'))
         actions.append(button(tools.replaceMap, () => edit('replaceMap', args,
           title(map) + ' · ' + t('Эта карта будет перезаписана текущей картой №', 'Overwrite this map with the current map #') + floor)))
+      if (supports('deleteMap') || floors.length > 1 && supports('clearMapsExcept'))
+        actions.append(element('h4', t('Удаление карт', 'Delete maps')))
       if (supports('deleteMap'))
         actions.append(button(tools.deleteMap, () => edit('deleteMap', args,
           title(map) + ' · ' + t('Карта и её настройки будут удалены с робота безвозвратно.', 'This permanently deletes the map and its settings from the robot.'))))

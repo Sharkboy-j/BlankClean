@@ -206,16 +206,10 @@
     return node
   }
   const clock = (h, m) => [h, m].map(n => String(n).padStart(2, '0')).join(':')
-  function section(root, label) {
-    const box = element('details')
-    box.append(element('summary', label))
-    root.append(box)
-    return box
-  }
   function preferences(parent, preset) {
     const grid = element('div')
-    grid.className = 'tuneGrid'
-    const fields = {}
+    grid.className = 'serviceChoices'
+    const fields = {}, setters = {}
     for (const [key, title, options] of [
       ['mode', t('Режим', 'Mode'), modes.map(m => m[1])],
       ['fan', tr('Мощность'), levels.fan.slice(1)],
@@ -223,25 +217,41 @@
       ['times', t('Проходы', 'Passes'), ['1×', '2×']],
       ['route', tr('Маршрут'), [tr('Быстрый'), tr('Обычный'), tr('Тщательный')]],
     ]) {
-      const row = element('label', title)
-      const select = element('select')
-      options.forEach((name, i) => select.add(new Option(name, i + 1)))
-      select.value = preset[key] ?? ''
-      fields[key] = select
-      row.append(select)
-      grid.append(row)
+      const row = element('div')
+      row.className = 'seg'
+      row.setAttribute('role', 'group')
+      row.setAttribute('aria-label', title)
+      row.dataset.setting = key
+      function choose(value) {
+        fields[key] = options[Number(value) - 1] ? Number(value) : 0
+        Array.from(row.children).forEach((option, i) => {
+          option.classList.toggle('selected', fields[key] === i + 1)
+          option.setAttribute('aria-pressed', fields[key] === i + 1)
+        })
+      }
+      options.forEach((name, i) => {
+        const option = button(name, () => {
+          choose(i + 1)
+          row.dispatchEvent(new Event('change', { bubbles: true }))
+        })
+        if (key === 'mode') option.insertAdjacentHTML('afterbegin', icon(modes[i][0]))
+        row.append(option)
+      })
+      setters[key] = choose
+      choose(preset[key])
+      grid.append(element('strong', title), row)
     }
     parent.append(grid)
     return (settings) => {
-      if (settings) for (const [key, select] of Object.entries(fields)) select.value = settings[key]
-      return Object.fromEntries(Object.entries(fields).map(([k, field]) => [k, Number(field.value)]))
+      if (settings) for (const key of Object.keys(setters)) setters[key](settings[key])
+      return { ...fields }
     }
   }
-  function quietHours(root, quiet, send) {
-    const box = section(root, tools.quietHours)
+  function quietHours(root, section, quiet, send) {
+    const box = section(root, tools.quietHours, 'quiet', 'moon')
     if (quiet?.startHour == null || quiet.endHour == null) return box.append(element('p', tr('Нет данных')))
     const grid = element('div')
-    grid.className = 'tuneGrid'
+    grid.className = 'quietTimes'
     const from = input(grid, t('С', 'From'), 'time', clock(quiet.startHour, quiet.startMin))
     const to = input(grid, t('До', 'Until'), 'time', clock(quiet.endHour, quiet.endMin))
     box.append(grid)
@@ -253,18 +263,24 @@
     ]) {
       if (key in quiet) toggles[key] = input(box, title, 'checkbox', Number(quiet[key]))
     }
-    box.append(element('p', t('Включается в настройках «Не беспокоить».', 'Enable Do not disturb in robot settings.')))
-    box.append(button(tr('Применить'), () => {
+    const note = element('p')
+    note.textContent = t('Режим «Не беспокоить» включается на вкладке «Пылесос».', 'Turn on Do not disturb in the Vacuum tab.')
+    box.append(note)
+    const apply = button(tr('Применить'), () => {
       if (!from.value || !to.value || from.value === to.value) return
       const [startHour, startMin] = from.value.split(':').map(Number)
       const [endHour, endMin] = to.value.split(':').map(Number)
       const args = { startHour, startMin, endHour, endMin }
       for (const [key, field] of Object.entries(toggles)) args[key] = field.checked
       send('quietHours', args, from.value + ' – ' + to.value)
-    }))
+    })
+    apply.className = 'primary'
+    grid.oninput = () => { apply.disabled = !from.value || !to.value || from.value === to.value }
+    grid.oninput()
+    box.append(apply)
   }
-  function schedules(root, timers, zone, send) {
-    const box = section(root, tools.schedule)
+  function schedules(root, section, timers, zone, send) {
+    const box = section(root, t('Расписание', 'Schedule'), 'schedule', 'calendar-days')
     const offset = -new Date().getTimezoneOffset()
     const utc = n => 'UTC' + (n >= 0 ? '+' : '−') + clock(Math.floor(Math.abs(n) / 60), Math.abs(n) % 60)
     if (Number.isInteger(zone)) {
@@ -315,8 +331,9 @@
       editor.append(row)
       const picks = []
       if (canChoose) {
-        const area = section(editor, t('Комнаты · по умолчанию вся квартира', 'Rooms · defaults to whole home'))
-        area.open = byRoom
+        const area = element('div')
+        area.append(element('h4', t('Комнаты · по умолчанию вся квартира', 'Rooms · defaults to whole home')))
+        editor.append(area)
         const order = room => previousRooms.indexOf(room.id) < 0 ? previousRooms.length : previousRooms.indexOf(room.id)
         for (const room of [...data.rooms].sort((a, b) => order(a) - order(b)))
           picks.push({ room, check: input(area, room.name, 'checkbox', previousRooms.includes(room.id)) })
@@ -346,29 +363,55 @@
           Object.values(prefs()).some(n => n <= 0)
       }
       editor.onchange = refresh
+      save.className = 'primary'
       editor.append(save)
       refresh()
     }
   }
 
-  function deviceInfo(root, call, valid, send) {
-    const box = section(root, t('Голос и сведения об устройстве', 'Voice and device information'))
+  function deviceInfo(root, section, call, valid, send) {
+    const box = section(root, t('Голос и устройство', 'Voice and device'), 'device', 'speaker')
     box.id = 'deermaVoice'
+    const info = element('div')
+    info.className = 'serviceFacts'
+    for (const [label, value] of [[t('Модель', 'Model'), profile().name], [t('Прошивка', 'Firmware'), data.fw]]) {
+      if (value) info.append(element('span', label), element('strong', value))
+    }
+    box.append(info)
     function reader(op, title, display) {
       const output = element('div')
+      output.setAttribute('role', 'status')
+      let reading = false
+      box.addEventListener('leave', () => {
+        reading = false
+        output.replaceChildren()
+      })
       const open = button(title, async () => {
         if (valid() === false || busy || authBusy || awaiting || online === false) return
         open.disabled = true
-        output.replaceChildren()
+        reading = true
+        output.className = ''
+        output.replaceChildren(element('p', t('Читаю данные робота…', 'Reading robot settings…')))
         try {
           const result = await call(op, {})
-          if (valid() && box.open) display(output, result)
+          output.replaceChildren()
+          if (valid() && reading) display(output, result)
         } catch (error) {
-          if (valid()) output.textContent = localizedError(error)
+          if (valid() && reading) {
+            output.className = 'serviceError'
+            output.textContent = op === 'serial'
+              ? t('Серийный номер не получен. Проверьте наклейку на корпусе.', 'Serial number unavailable. Check the label on the robot.')
+              : t('Не удалось прочитать голосовой пакет.', 'Could not read the voice pack.')
+            output.append(element('small', localizedError(error)))
+          }
         } finally {
           open.disabled = false
         }
       })
+      open.className = 'serviceLink'
+      open.dataset.read = op
+      open.insertAdjacentHTML('afterbegin', icon(op === 'serial' ? 'scan-line' : 'volume-2'))
+      open.insertAdjacentHTML('beforeend', icon('chevron-right'))
       box.append(open, output)
     }
     if (supports('downloadVoice')) {
@@ -408,18 +451,23 @@
       })
     }
     reader('serial', t('Показать серийный номер', 'Show serial number'), (output, serial) => {
+      if (serial == null) {
+        output.append(element('p', t('Робот не передал серийный номер. Проверьте наклейку на корпусе.',
+          'The robot provided no serial number. Check the label on the robot.')))
+        return
+      }
       const hide = button(t('Скрыть', 'Hide'), () => output.replaceChildren())
       output.append(element('code', serial), hide)
-      box.addEventListener('toggle', () => output.replaceChildren(), { once: true })
     })
     if (supports('reportLog') && window.privacyUI?.blocked !== true) {
+      box.append(element('h4', t('Поддержка', 'Support')))
       box.append(button(tools.reportLog, () => send('reportLog', { confirmed: true }, t(
         'Робот отправит журнал диагностики производителю. Он может содержать идентификаторы, сетевые данные и сведения об уборках. BlankClean не видит содержимое и не может отменить отправку.',
         'The robot will send diagnostics to the manufacturer. Logs may contain identifiers, network data and cleaning details. BlankClean cannot inspect or recall them.'))))
     }
   }
-  function rooms(root, floors, send) {
-    const box = section(root, t('Карта и комнаты', 'Map and rooms'))
+  function rooms(root, section, floors, send) {
+    const box = section(root, t('Карта и комнаты', 'Map and rooms'), 'maps', 'map')
     box.id = 'deermaMaps'
     const scene = atlas.floorPlan
     const live = Boolean(data.cloud && !offline.active && data.mapStamp != null && data.floorSaved != null && scene)
@@ -439,24 +487,20 @@
       if (supports('saveFloor')) box.append(button(tools.saveFloor, () => edit('saveFloor', floor, t('Карта будет записана на робот.', 'Save this map on the robot.'))))
       return
     }
-    for (const target of floors ?? []) {
-      if (target.id === floor || supports('switchFloor') === false) continue
-      const title = target.name || t('Этаж ', 'Floor ') + target.id
-      box.append(button(tools.switchFloor + ' · ' + title, () => edit('switchFloor', target.id,
-        title + ' · ' + t('Убедитесь, что робот на этом этаже.', 'Make sure the robot is on this floor.'))))
-    }
     if (supports('mapName')) {
-      const mapName = input(box, t('Новое имя карты', 'New map name'), 'text', '')
-      box.append(button(tools.mapName, () => mapName.value.trim() && edit('mapName', { name: mapName.value }, mapName.value)))
+      const rename = section(box, tools.mapName)
+      const mapName = input(rename, t('Новое имя карты', 'New map name'), 'text', '')
+      rename.append(button(tools.mapName, () => mapName.value.trim() && edit('mapName', { name: mapName.value }, mapName.value)))
     }
     if (!data.rooms.length) return
     if (supports('mergeRooms') && data.rooms.length > 1) deermaRooms.merge(box, edit, controls)
     if (supports('splitRoom') && data.rooms.length < 15 && scene?.blocks?.length)
       deermaRooms.split(box, scene, edit, controls)
     const presets = element('div')
-    if (supports('roomSettings')) box.append(presets)
+    if (supports('roomSettings')) { presets.className = 'servicePair'; box.append(presets) }
+    box.append(element('h4', t('Настройки комнат', 'Room settings')))
     const rows = [...data.rooms].sort((a, b) => a.order - b.order).map(room => {
-      const node = section(box, room.name)
+      const node = section(box, room.name, 'room-' + room.id)
       if (supports('roomName')) {
         const name = input(node, t('Название', 'Name'), 'text', room.name)
         const category = deermaRooms.categories(node, Number(room.category ?? 0), element)
@@ -468,6 +512,8 @@
       const prefs = preferences(node, {
         times: room.count, mode: room.mode, fan: room.wind + 1, water: room.water, route: room.drag,
       })
+      const done = button(t('К списку комнат', 'Back to rooms'), () => node.querySelector('.serviceBack').click())
+      node.append(element('p', t('Сохраните режимы для всех комнат в списке.', 'Save the settings for all rooms from the room list.')), done)
       return { room, prefs }
     })
     if (supports('roomSettings')) deermaRooms.presets(presets, rows, { button, element })
@@ -493,7 +539,7 @@
     paint()
     if (supports('roomSettings')) box.append(button(tools.roomSettings, () => edit('roomSettings',
       rows.map(({ room, prefs }) => ({ id: room.id, ...prefs() })), t('Изменятся режимы всех комнат.', 'This changes preferences for every room.'))))
-    if (supports('roomOrder')) box.append(list, button(tools.roomOrder, () => edit('roomOrder',
+    if (supports('roomOrder')) box.append(element('h4', t('Порядок уборки', 'Cleaning order')), list, button(tools.roomOrder, () => edit('roomOrder',
       rows.map(({ room }) => ({ id: room.id })), rows.map(({ room }) => room.name).join(' → '))))
   }
   let request = 0
@@ -503,7 +549,7 @@
     const valid = () => id === request && demo === false && version === epoch && unit === data.unit &&
       $('#advancedPanel').open && !root.hidden
     if (!valid()) return
-    const opened = new Set([...root.querySelectorAll(':scope > details[open]')].map(box => box.firstElementChild.textContent))
+    const opened = root.querySelector('.serviceNav') && root.dataset.page
     root.replaceChildren(element('p', t('Читаю данные робота…', 'Reading robot settings…')))
     const call = (op, args) => invoke('deerma_tool', { unit, op, args, stamp: data.mapStamp })
     async function send(op, args, label, map) {
@@ -575,33 +621,28 @@
     try {
       const result = await call('details', {})
       if (!valid()) return
-      root.replaceChildren()
-      const stats = []
-      if (data.totalRuns != null) stats.push(labels.totalRuns + ' · ' + data.totalRuns)
-      if (data.totalArea != null) stats.push(areaText(data.totalArea, 2))
-      if (data.totalSeconds != null) stats.push(Math.round(data.totalSeconds / 3600) + t(' ч', ' h'))
-      if (stats.length) root.append(element('p', stats.join(' · ')))
-      const faults = activeFaultCodes()
-      if (faults.length) root.append(element('p', faultSummary(faults)))
-      deermaCloud.service(root, { section, element, button, valid })
-      if (supports('schedule')) schedules(root, result.schedules, result.zone, send)
-      if (supports('quietHours')) quietHours(root, result.quiet, send)
-      if (['switchFloor', 'saveFloor', 'mapName', 'roomName', 'roomSettings', 'roomOrder'].some(supports))
-        rooms(root, result.floors, send)
-      const box = section(root, t('Ресурс расходников', 'Consumable life'))
+      const { section, go, start } = deermaService.browser(root, { element, button })
+      const box = section(root, t('Состояние', 'Status'), 'status', 'activity')
+      box.querySelector('h3').textContent = profile().name
+      deermaService.overview(box, { element, tasks })
       deermaService.supplies(box, result.parts, supplies, { element, section, button, reset: tools.resetPart, send })
-      deviceInfo(root, call, valid, send)
-      deermaSetup.service(root, { section, element, button, valid })
+      if (['switchFloor', 'saveFloor', 'mapName', 'roomName', 'roomSettings', 'roomOrder'].some(supports))
+        rooms(root, section, result.floors, send)
+      if (supports('schedule')) schedules(root, section, result.schedules, result.zone, send)
+      if (supports('quietHours')) quietHours(root, section, result.quiet, send)
+      deermaCloud.service(root, { section, element, button, valid })
+      deviceInfo(root, section, call, valid, send)
+      deermaSetup.service(root, { section, element, button, valid, go, home: box })
       deermaBit.service(root, { section, element, button, valid, call, unit, result })
-      for (const section of root.querySelectorAll(':scope > details'))
-        section.open = opened.has(section.firstElementChild.textContent)
+      start(opened)
     } catch (error) {
-      if (valid()) root.replaceChildren(element('p', localizedError(error)))
+      if (valid()) root.replaceChildren(element('p', localizedError(error)), button(t('Повторить', 'Retry'), service))
     }
   }
   const controls = {
     roomLabel: deermaRooms.roomLabel, targets: deermaRooms.targets,
     layers: deermaLayers, quickScenes: true,
+    refreshService: () => $('#robotService .serviceStatus')?.dispatchEvent(new Event('refresh')),
     groups, labels, jobs, tools, service, obstacleName, zoneLimit: 5, alerts: deermaAlerts,
     values: { job: { 12: jobs.carpetClean }, carpet: { 3: t('Только проход', 'Pass through only') } },
     dock: { commands: station, tasks, readings, show: showDock, can: canDock, monitor: 'checkWater' },

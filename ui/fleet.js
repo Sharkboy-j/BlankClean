@@ -559,6 +559,7 @@ const fleet = (() => {
     byId('profileInfo').hidden = visible > 1
     $('#profileInfo p').textContent = describe(p).join(' · ')
     byId('quickScenes').hidden = !p.controls?.quickScenes
+    p.controls?.refreshService?.()
     byId('advanced').hidden =
       !Object.keys(p.writes).some((k) => writable(k)) && !hasJobs(p) && !hasService(p)
     if (byId('stationPanel').open) station()

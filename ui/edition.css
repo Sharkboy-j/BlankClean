@@ -101,7 +101,7 @@
   margin-top: 4px;
 }
 #macPanel input[role='switch'],
-#macPanel input[type='checkbox'] {
+:is(#macPanel, .servicePage > .switch) input[type='checkbox'] {
   appearance: none;
   -webkit-appearance: none;
   display: block;
@@ -116,10 +116,10 @@
   flex: none;
   border: none;
 }
-#macPanel input[type='checkbox']:checked {
+:is(#macPanel, .servicePage > .switch) input[type='checkbox']:checked {
   background: var(--blue);
 }
-#macPanel input[type='checkbox']:after {
+:is(#macPanel, .servicePage > .switch) input[type='checkbox']:after {
   content: '';
   position: absolute;
   left: 2px;
@@ -130,7 +130,7 @@
   border-radius: 50%;
   box-shadow: 0 1px 3px #0003;
 }
-#macPanel input[type='checkbox']:checked:after {
+:is(#macPanel, .servicePage > .switch) input[type='checkbox']:checked:after {
   transform: translateX(13px);
 }
 #alertOptions {

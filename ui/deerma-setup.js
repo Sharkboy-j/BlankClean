@@ -2,12 +2,12 @@ const deermaSetup = (() => {
   const t = (ru, en) => (bcLanguage === 'ru' ? ru : en)
   let unit, page = 0
 
-  function service(root, { section, element, button, valid }) {
+  function service(root, { section, element, button, valid, go, home }) {
     if (unit !== data.unit) {
       unit = data.unit
       page = 0
     }
-    const box = section(root, t('Первоначальная настройка', 'Initial setup'))
+    const box = section(root, t('Настройка', 'Setup'), 'setup', 'sliders-horizontal')
     const body = element('div')
     const heading = element('p')
     heading.setAttribute('role', 'status')
@@ -17,7 +17,7 @@ const deermaSetup = (() => {
     const next = button('', () => {
       if (page + 1 < steps.length) show(page + 1)
       else {
-        box.open = false
+        go(home)
         show(0)
       }
     })
@@ -28,9 +28,7 @@ const deermaSetup = (() => {
       const target = root.querySelector('#' + id)
       if (target) body.append(button(title, () => {
         if (valid() === false) return
-        target.open = true
-        target.querySelector('summary').focus()
-        target.scrollIntoView({ block: 'nearest' })
+        go(target)
       }))
     }
     function pane(name, title, focus) {
@@ -105,9 +103,7 @@ const deermaSetup = (() => {
       back.disabled = page === 0
       next.textContent = page + 1 < steps.length ? t('Далее', 'Next') : t('Готово', 'Done')
     }
-    box.ontoggle = () => {
-      if (box.open && valid()) show(page)
-    }
+    box.addEventListener('enter', () => { if (valid()) show(page) })
   }
   return { service }
 })()

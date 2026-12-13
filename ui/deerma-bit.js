@@ -29,7 +29,7 @@ const deermaBit = (() => {
 
   function service(root, { section, element, button, valid, call, unit, result }) {
     if (['bitTest', 'enterBitMode', 'quitBitMode'].every(supports) === false) return
-    const box = section(root, t('Инженерная диагностика · BIT', 'Service diagnostics · BIT'))
+    const box = section(root, t('Диагностика BIT', 'BIT diagnostics'), 'bit', 'wrench')
     const status = element('p'), report = element('p')
     status.setAttribute('role', 'status')
     report.setAttribute('role', 'status')
@@ -41,33 +41,43 @@ const deermaBit = (() => {
     const enter = button(t('Войти в BIT', 'Enter BIT'), () => execute('enterBitMode', enter.textContent, warning))
     const exit = button(t('Выйти из BIT', 'Exit BIT'), () => execute('quitBitMode', exit.textContent,
       t('Отправить команду выхода из сервисного режима?', 'Send the command to leave service mode?')))
+    const bar = element('div'), tabs = element('div')
+    bar.className = 'servicePair'
+    tabs.className = 'seg'
+    bar.append(enter, exit)
     const panel = element('div')
-    box.append(element('p', warning), status, enter, exit, panel, report)
-    for (const [items, isCalibration, title] of [
-      [tests, false, t('Проверка узла', 'Component test')],
-      [calibrations, true, t('Калибровка', 'Calibration')],
-    ]) {
-      const area = isCalibration ? section(panel, title) : panel
-      if (isCalibration) area.append(element('p', caution))
-      const pick = element('select')
-      pick.setAttribute('aria-label', title)
-      for (const [id, name] of items) pick.add(new Option(name, id))
-      const run = button(title, () => {
-        const [id, name, success] = items[pick.selectedIndex]
-        execute('bitTest', title + ' · ' + name, isCalibration ? caution : warning,
-          { id, calibration: isCalibration, session }, { name, success })
-      })
-      const row = element('div')
-      row.className = 'serviceRow'
-      row.append(pick, run)
-      area.append(row)
+    panel.className = 'bitChoices'
+    const help = element('p', warning)
+    box.append(help, status, bar, report, tabs, panel)
+    const pick = (items, isCalibration) => {
+      help.textContent = isCalibration ? caution : warning
+      for (const tab of tabs.children) {
+        const chosen = (tab === tabs.lastChild) === isCalibration
+        tab.classList.toggle('selected', chosen)
+        tab.setAttribute('aria-pressed', chosen)
+      }
+      panel.replaceChildren()
+      for (const [id, name, success] of items) {
+        const run = button(name, () => {
+          if (!session) return
+          const title = (isCalibration ? t('Калибровка', 'Calibration') : t('Проверка', 'Test')) + ' · ' + name
+          execute('bitTest', title, isCalibration ? caution : warning,
+            { id, calibration: isCalibration, session }, { name, success })
+        })
+        run.dataset.bit = id
+        run.disabled = !session
+        panel.append(run)
+      }
     }
-
+    tabs.append(button(t('Проверки', 'Tests'), () => pick(tests, false)),
+      button(t('Калибровка', 'Calibration'), () => pick(calibrations, true)))
+    pick(tests, false)
     function show(state) {
       clearTimeout(timer)
       if (state?.active !== true || state.exitFailed || state.started) session = null
       enter.hidden = state?.active === true
-      panel.hidden = !session
+      exit.className = state?.exitFailed ? 'warning' : ''
+      for (const run of panel.children) run.disabled = !session
       if (state?.exitFailed) {
         status.textContent = t('Выход из BIT не подтверждён. Проверьте робот и нажмите «Выйти из BIT».',
           'BIT exit was not confirmed. Check the robot and select Exit BIT.')
@@ -79,7 +89,7 @@ const deermaBit = (() => {
             : t('BIT уже открыт. Доступен выход из режима.', 'BIT is already open. You can exit the mode.')
         timer = setTimeout(refresh, state.started ? 21000 : session ? 46000 : 4000)
       } else {
-        status.textContent = t('Сеанс BIT в BlankClean не открыт.', 'No active BIT session in BlankClean.')
+        status.textContent = t('Выберите режим ниже. Для запуска нужно войти в BIT.', 'Review the options below. Enter BIT to run one operation.')
       }
     }
     async function refresh() {
@@ -136,7 +146,7 @@ const deermaBit = (() => {
       } catch (error) {
         if (valid()) {
           session = null
-          panel.hidden = true
+          for (const run of panel.children) run.disabled = true
           report.textContent = localizedError(error)
           await refresh()
         }

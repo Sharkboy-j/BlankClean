@@ -377,20 +377,6 @@ aside:has(#station:not([hidden])) .range {
   overflow: auto;
   padding-right: 5px;
 }
-#robotService details {
-  border-top: 1px solid var(--line);
-  padding: 12px 0;
-  font-size: 13px;
-}
-#robotService details details {
-  margin-top: 14px;
-}
-#robotService summary {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--accent);
-  cursor: pointer;
-}
 .serviceRow,
 .scheduleDays {
   display: flex;
