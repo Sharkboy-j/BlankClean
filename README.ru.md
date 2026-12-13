@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.5.1/BlankClean-macOS-arm64.zip"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/mac-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/mac-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/mac-dark.png"><img src="docs/art/mac-light.png" width="31.3%" alt="Скачать для macOS · Apple silicon"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.5.1/BlankClean_1.5.1_x64-setup.exe"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/win-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/win-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/win-dark.png"><img src="docs/art/win-light.png" width="31.3%" alt="Скачать для Windows · x64"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.5.1/BlankClean_1.5.1_amd64.AppImage"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/linux-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/linux-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/linux-dark.png"><img src="docs/art/linux-light.png" width="31.3%" alt="Скачать для Linux · AppImage"></picture></a>
+  <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.5.2/BlankClean-macOS-arm64.zip"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/mac-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/mac-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/mac-dark.png"><img src="docs/art/mac-light.png" width="31.3%" alt="Скачать для macOS · Apple silicon"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.5.2/BlankClean_1.5.2_x64-setup.exe"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/win-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/win-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/win-dark.png"><img src="docs/art/win-light.png" width="31.3%" alt="Скачать для Windows · x64"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.5.2/BlankClean_1.5.2_amd64.AppImage"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/linux-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/linux-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/linux-dark.png"><img src="docs/art/linux-light.png" width="31.3%" alt="Скачать для Linux · AppImage"></picture></a>
 </p>
 
 <p align="center">
@@ -65,6 +65,8 @@
 | [**Eufy Clean**](docs/accounts.md#русский) · Бета | Почта и пароль | Управление моделями с новым протоколом MQTT |
 | [**Smart Life / Tuya**](docs/accounts.md#русский) · Бета | Код пользователя и QR-код | Команды, которые поддерживает выбранный робот |
 
+**DEERMA X90 Ultra · Бета.** [Подключите робота через Xiaomi Home](docs/deerma.md#русский) для загрузки карты. Для локального управления достаточно IP и токена miIO.
+
 **Dreame L50s Pro Ultra.** Владелец сообщил об отклонении от маршрута при возврате на базу. Пока причина не установлена, используйте Dreamehome или кнопку на самом роботе и следите за его движением. [Подробности](docs/dreamehome.md#русский)
 
 **1 004 профиля** включают 268 локальных, 560 Dreamehome, 149 MOVAhome и 27 TROUVER. Региональные варианты считаются отдельно. У 202 профилей доступны только базовые команды. Для облачных подключений Roborock, ECOVACS, Eufy и Tuya совместимость проверяется после входа.
@@ -82,15 +84,17 @@
 ## Подробнее
 
 <details>
-<summary><strong>Что нового в 1.5.1</strong></summary>
+<summary><strong>Что нового в 1.5.2</strong></summary>
 
-**Карты.** Для 2D, 3D и «Зоны» можно сохранить общий угол. Сдвигайте карту средней кнопкой мыши или с зажатым Shift. После выделения зоны можно менять параметры уборки. Кнопка запуска обновляется, когда робот готов к работе.
+**DEERMA X90 Ultra.** На карте видны комнаты, маршрут и отмеченные роботом препятствия. Можно выбрать зону уборки, настроить ковры и пороги, изменить виртуальные стены и запретные зоны. Перед записью приложение сверяет разметку с картой робота.
 
-**Пульт Dreame L50s.** Удерживайте направление до 15 секунд. В пульте можно следовать за роботом на 3D-карте или выбрать свободную камеру. Координаты и команды могут запаздывать. Держите робота в поле зрения.
+**Станция и сервис.** Проверяйте состояние баков и мешка, запускайте мойку и сушку салфеток, меняйте расписание и тихие часы.
 
-**Обновление с 1.4.3 или 1.5.0.** Откройте **Настройки → Обновления**. Приложение проверяет GitHub при запуске и каждые 30 минут. Установка требует подтверждения. Для версии 1.3 и более ранних нужна ручная установка. [Как работают обновления](docs/updates.md)
+Спасибо [Sharkboy-j](https://github.com/tbhworld/BlankClean/pull/3) за поддержку X90. Объединённую сборку проверили на симуляторе. Проверка на реальном роботе ещё предстоит.
 
-[Список изменений и загрузки](https://github.com/tbhworld/BlankClean/releases/tag/v1.5.1)
+**Обновление с 1.4.3 и выше.** Откройте **Настройки → Обновления**. Приложение проверяет GitHub при запуске и каждые 30 минут. Установка требует подтверждения. Для версии 1.3 и более ранних нужна ручная установка. [Как работают обновления](docs/updates.md)
+
+[Список изменений и загрузки](https://github.com/tbhworld/BlankClean/releases/tag/v1.5.2)
 
 </details>
 
@@ -99,9 +103,9 @@
 
 | Система | Пакет | Где хранится подключение |
 | --- | --- | --- |
-| macOS 14+ · Apple silicon | [ZIP](https://github.com/tbhworld/BlankClean/releases/download/v1.5.1/BlankClean-macOS-arm64.zip) | Связка ключей |
-| Windows x64 · WebView2 | [EXE](https://github.com/tbhworld/BlankClean/releases/download/v1.5.1/BlankClean_1.5.1_x64-setup.exe) или [MSI](https://github.com/tbhworld/BlankClean/releases/download/v1.5.1/BlankClean_1.5.1_x64_en-US.msi) | Диспетчер учётных данных |
-| Linux x86-64 | [AppImage](https://github.com/tbhworld/BlankClean/releases/download/v1.5.1/BlankClean_1.5.1_amd64.AppImage), [DEB](https://github.com/tbhworld/BlankClean/releases/download/v1.5.1/BlankClean_1.5.1_amd64.deb) или [RPM](https://github.com/tbhworld/BlankClean/releases/download/v1.5.1/BlankClean-1.5.1-1.x86_64.rpm) | Secret Service |
+| macOS 14+ · Apple silicon | [ZIP](https://github.com/tbhworld/BlankClean/releases/download/v1.5.2/BlankClean-macOS-arm64.zip) | Связка ключей |
+| Windows x64 · WebView2 | [EXE](https://github.com/tbhworld/BlankClean/releases/download/v1.5.2/BlankClean_1.5.2_x64-setup.exe) или [MSI](https://github.com/tbhworld/BlankClean/releases/download/v1.5.2/BlankClean_1.5.2_x64_en-US.msi) | Диспетчер учётных данных |
+| Linux x86-64 | [AppImage](https://github.com/tbhworld/BlankClean/releases/download/v1.5.2/BlankClean_1.5.2_amd64.AppImage), [DEB](https://github.com/tbhworld/BlankClean/releases/download/v1.5.2/BlankClean_1.5.2_amd64.deb) или [RPM](https://github.com/tbhworld/BlankClean/releases/download/v1.5.2/BlankClean-1.5.2-1.x86_64.rpm) | Secret Service |
 
 Версия для Mac подписана локально без нотариализации Apple. Установщики для Windows без подписи издателя. В Linux для сохранения входа разблокируйте Secret Service. Если хранилище недоступно, подключение работает в текущем сеансе.
 
