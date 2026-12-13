@@ -1,5 +1,5 @@
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/hero-dark-en.png"><img src="docs/art/hero-light-en.png" width="100%" alt="BlankClean — Desktop control for Xiaomi and Dreamehome (Beta) robot vacuums"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/hero-dark-en.png"><img src="docs/art/hero-light-en.png" width="100%" alt="BlankClean — Desktop control for Xiaomi, Dreamehome (beta) and Roborock (beta) robot vacuums"></picture>
 </p>
 
 <p align="center">
@@ -7,20 +7,22 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.2.0/BlankClean-macOS-arm64.zip"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/mac-dark.png"><img src="docs/art/mac-light.png" width="31.3%" alt="Download for macOS · Apple silicon"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.2.0/BlankClean_1.2.0_x64-setup.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/win-dark.png"><img src="docs/art/win-light.png" width="31.3%" alt="Download for Windows · x64"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.2.0/BlankClean_1.2.0_amd64.AppImage"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/linux-dark.png"><img src="docs/art/linux-light.png" width="31.3%" alt="Download for Linux · AppImage"></picture></a>
+  <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.3.0/BlankClean-macOS-arm64.zip"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/mac-dark.png"><img src="docs/art/mac-light.png" width="31.3%" alt="Download for macOS · Apple silicon"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.3.0/BlankClean_1.3.0_x64-setup.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/win-dark.png"><img src="docs/art/win-light.png" width="31.3%" alt="Download for Windows · x64"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.3.0/BlankClean_1.3.0_amd64.AppImage"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/linux-dark.png"><img src="docs/art/linux-light.png" width="31.3%" alt="Download for Linux · AppImage"></picture></a>
 </p>
 
 <p align="center">
   <a href="README.ru.md"><strong>Русский</strong></a> &nbsp; · &nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/latest">All downloads</a> &nbsp; · &nbsp; <a href="#quick-start">Quick start</a> &nbsp; · &nbsp; <a href="https://github.com/tbhworld/BlankClean/issues/new">Report an issue</a>
 </p>
 
-## [BlankClean v1.2 — Dreame Support](https://github.com/tbhworld/BlankClean/releases/tag/v1.2.0)
+## [BlankClean v1.3 — Roborock & Dreame Expansion](https://github.com/tbhworld/BlankClean/releases/tag/v1.3.0)
 
-**Dreame L50s Pro Ultra** and **L50s Pro Ultra Complete** now have maps and room cleaning. Select rooms on the map, then choose a cleaning mode, suction and water flow. You can also run dock tasks and check supply life in **Insights → Health**.
+**Roborock (beta).** Open **Connect → Roborock**, enter the code sent to your email and pick your vacuum. Import up to 20 recent cleaning summaries from **Insights → History**. On compatible V1 models you can also switch floors, select rooms and draw no-go zones or virtual walls. [Preview a sample map](docs/roborock-zones.png)
 
-Open **Connect → Dreamehome**. Leave the save option checked to reconnect to the same robot after restarting. BlankClean stores a session token in your system credential store. It never saves your password.
+**Dreamehome (beta).** The catalog grew from 8 to 37 profiles. L10 Ultra, L10s Ultra, L40 Ultra and X40 Ultra variants join the L50s Pro Ultra family. Several regional profiles can cover a single model. [Preview the L50s Pro Ultra with demo data](docs/dreame-l50s.png)
 
-**Dreamehome is in beta.** The new features have been tested with simulated devices. [Setup and testing guide](docs/dreamehome.md) · [Preview with demo data](docs/dreame-l50s.png)
+**Activity rings.** BlankClean can now count completed runs after a connection gap using the robot’s time and area counters. It also checks older records for recoverable runs.
+
+Testing for Roborock and the new Dreamehome profiles used simulated devices. Features vary by model and firmware.
 
 ## Inside BlankClean
 
@@ -30,7 +32,7 @@ Open **Connect → Dreamehome**. Leave the save option checked to reconnect to t
 
 **Local control.** Discover your robot over Wi-Fi, check its charge and select rooms. With auto-connect enabled, BlankClean can find a saved robot even after its IP address changes.
 
-**Maps and routes.** Rotate the 3D floor plan, replay a cleaning run or see which areas got the most passes. Live maps require a compatible model and a Xiaomi Home or Dreamehome session. A saved plan stays available offline for reference.
+**Maps and routes.** Rotate the 3D floor plan, replay a cleaning run or see which areas got the most passes. Live maps require a compatible model and a Xiaomi Home, Dreamehome or Roborock session. A saved plan stays available offline for reference.
 
 **Robot features.** Open **Overview → Features** to see commands listed for the model, readings received from your robot and which features need cloud access.
 
@@ -44,9 +46,11 @@ Open **Connect → Dreamehome**. Leave the save option checked to reconnect to t
 - **Insights → Health.** Compare battery use and check brush, filter and mop life. When the robot reports remaining hours, the app can estimate replacement dates from past runs.
 - **Map → Map insights.** Compare routes, see pass frequency over up to 30 days, place furniture and link rooms. Gaps show where the app has no recorded pass.
 - **Settings → General.** Enable warnings about possible stalls and low supply life. Choose how many observed runs should trigger a dustbin reminder.
-- **Settings → Privacy.** Local only mode ends the Dreamehome session and blocks Xiaomi Home sign-in and map requests for all robots. The counter shows cloud requests since launch.
+- **Settings → Privacy.** Local only mode ends Dreamehome and Roborock sessions and blocks cloud sign-in and map requests for all robots. The counter shows cloud requests since launch.
 
 ## Quick start
+
+**Roborock** · [Sign in with an email code](docs/roborock.md). Sign-in requires internet access. Compatible B01 variants in the Q7 and Q10 families support cloud controls and cleaning history. Maps require V1.
 
 **Dreamehome** · [Sign in and select a robot](docs/dreamehome.md)
 
@@ -64,9 +68,9 @@ Try **Demo** without connecting a robot. To change the language, select the **mo
 
 | System | Package | Credential storage |
 | --- | --- | --- |
-| macOS 14+ · Apple silicon | [ZIP](https://github.com/tbhworld/BlankClean/releases/download/v1.2.0/BlankClean-macOS-arm64.zip) | Keychain |
-| Windows x64 · WebView2 | [EXE](https://github.com/tbhworld/BlankClean/releases/download/v1.2.0/BlankClean_1.2.0_x64-setup.exe) or [MSI](https://github.com/tbhworld/BlankClean/releases/download/v1.2.0/BlankClean_1.2.0_x64_en-US.msi) | Credential Manager |
-| Linux x86-64 | [AppImage](https://github.com/tbhworld/BlankClean/releases/download/v1.2.0/BlankClean_1.2.0_amd64.AppImage), [DEB](https://github.com/tbhworld/BlankClean/releases/download/v1.2.0/BlankClean_1.2.0_amd64.deb) or [RPM](https://github.com/tbhworld/BlankClean/releases/download/v1.2.0/BlankClean-1.2.0-1.x86_64.rpm) | Secret Service |
+| macOS 14+ · Apple silicon | [ZIP](https://github.com/tbhworld/BlankClean/releases/download/v1.3.0/BlankClean-macOS-arm64.zip) | Keychain |
+| Windows x64 · WebView2 | [EXE](https://github.com/tbhworld/BlankClean/releases/download/v1.3.0/BlankClean_1.3.0_x64-setup.exe) or [MSI](https://github.com/tbhworld/BlankClean/releases/download/v1.3.0/BlankClean_1.3.0_x64_en-US.msi) | Credential Manager |
+| Linux x86-64 | [AppImage](https://github.com/tbhworld/BlankClean/releases/download/v1.3.0/BlankClean_1.3.0_amd64.AppImage), [DEB](https://github.com/tbhworld/BlankClean/releases/download/v1.3.0/BlankClean_1.3.0_amd64.deb) or [RPM](https://github.com/tbhworld/BlankClean/releases/download/v1.3.0/BlankClean-1.3.0-1.x86_64.rpm) | Secret Service |
 
 The macOS build has an ad hoc signature and is not notarized. Windows installers are unsigned. On Linux, unlock Secret Service to save credentials. If storage is unavailable, you can still connect for this session.
 
@@ -77,9 +81,9 @@ Use the SHA-256 values in `SHA256SUMS` on the [release page](https://github.com/
 <details>
 <summary><strong>Compatibility and offline use</strong></summary>
 
-The catalog lists 173 local profiles and 8 experimental Dreamehome profiles. Features depend on model, firmware and local protocol support. Physical hardware checks covered discovery and status on an S40 Pro with macOS. Windows and Linux builds were tested with a simulator. The screenshots use demo data.
+The 1.3 catalog lists 173 local profiles and 37 experimental Dreamehome profiles, including L10 Ultra, L10s Ultra, L40 Ultra, L50s Pro Ultra and X40 Ultra variants. Features depend on model, firmware and local protocol support. Physical hardware checks covered discovery and status on an S40 Pro with macOS. Windows and Linux builds were tested with a simulator. The screenshots use demo data.
 
-Dreamehome needs a segmented map. Local connections can use room IDs supplied by the robot without a map. To stop map requests, open **Connection** and turn off the map switch for your provider. This leaves the robot’s own settings unchanged. Under **Map → Local plan**, import a screenshot or save the current map. BlankClean can also reuse the layout of a recorded run. Static plans are for viewing only.
+Dreamehome and Roborock need a segmented map for room cleaning. Local connections can use room IDs supplied by the robot without a map. To stop map requests, open **Connection** and turn off the map switch for your provider. This leaves the robot’s own settings unchanged. Under **Map → Local plan**, import a screenshot or save the current map. BlankClean can also reuse the layout of a recorded run. Static plans are for viewing only.
 
 Menu bar controls, the widget, voice commands and Shortcuts are macOS-specific. Remote control is experimental. Keep the robot in sight and verify that it stops.
 
@@ -90,7 +94,7 @@ Menu bar controls, the widget, voice commands and Shortcuts are macOS-specific. 
 
 To receive alerts, keep BlankClean open and allow notifications in system settings. You can minimize the window.
 
-Activity totals use complete runs from the last 250 local records. The time saved estimate uses your manual cleaning speed. Route recording is optional and retains up to 20 route maps. Delete them in **History**. Delete a separate saved plan in **Local plan**. Removing a saved connection leaves history, plans and presets in place.
+Activity uses the last 250 local records. BlankClean counts completed runs with gaps using the robot’s time and area counters. Older interrupted runs are estimates based on recorded duration and robot time. The time saved estimate uses your manual cleaning speed. Route recording is optional and retains up to 20 route maps. Delete them in **History**. Delete a separate saved plan in **Local plan**. Removing a saved connection leaves history, plans and presets in place.
 
 Before sharing a diagnostic report, review it for personal details. Keep tokens, QR codes, network addresses, maps and personal logs out of public issues.
 
@@ -100,8 +104,10 @@ Before sharing a diagnostic report, review it for personal details. Keep tokens,
 
 [Build from source](docs/build.md) · [Automated checks](https://github.com/tbhworld/BlankClean/actions/workflows/desktop.yml) · [Third-party notices](licenses/)
 
-BlankClean is independent of Xiaomi and Dreame. Built with Rust, Tauri, Swift, Python and Three.js. Includes code adapted from [ha-xiaomi-vacuum](https://github.com/roquerodrigo/ha-xiaomi-vacuum) and [xiaomi-vacuum-sdk](https://github.com/roquerodrigo/xiaomi-vacuum-sdk) and uses [MIoT profiles](https://miot-spec.org/miot-spec-v2/instances?status=all).
+BlankClean is independent of Xiaomi, Dreame and Roborock. Built with Rust, Tauri, Swift, Python and Three.js. Includes code adapted from [ha-xiaomi-vacuum](https://github.com/roquerodrigo/ha-xiaomi-vacuum) and [xiaomi-vacuum-sdk](https://github.com/roquerodrigo/xiaomi-vacuum-sdk) and uses [MIoT profiles](https://miot-spec.org/miot-spec-v2/instances?status=all).
 
 [MIT license](LICENSE) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Accessibility](ACCESSIBILITY.md)
 
 Dreamehome support is based on [dreame-vacuum](https://github.com/Tasshack/dreame-vacuum) by Tasshack and uses [Eclipse Paho](https://github.com/eclipse-paho/paho.mqtt.python) for MQTT.
+
+Roborock support uses [python-roborock](https://github.com/Python-roborock/python-roborock). See the [dependency notices](licenses/roborock-dependencies.txt).
