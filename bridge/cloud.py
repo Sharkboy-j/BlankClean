@@ -35,15 +35,23 @@ def image(data):
     return base64.b64encode(data).decode("ascii")
 
 
-def renderer():
+def renderer(scale=6):
     colors = ((39,91,85),(52,73,113),(116,91,58),(79,69,106),(38,86,109))
     palette = Palette(wall=(187,205,216),floor=(63,82,92),path=(140,250,218),
                       room_colors=colors*2, charger=(70,229,169), vacuum_outline=(24,44,55))
-    return MapRenderer(RenderOptions(scale=6,palette=palette,border=22,path_width=3))
+    return MapRenderer(RenderOptions(
+        scale=scale, palette=palette, border=round(22 * scale / 6),
+        path_width=max(1, round(scale / 2)), vacuum_radius=3 * scale,
+        charger_radius=round(10 * scale / 6),
+    ))
 
 
 def render_data(data):
-    return renderer().render_map_data(data)
+    # Render linework and markers at display density, without changing map coordinates.
+    # Limit the long edge on large floors to cap working memory.
+    extent = max(data.width, data.height, 1)
+    scale = max(1, min(16, 3200 // (extent + 8)))
+    return renderer(scale).render_map_data(data)
 
 
 def render_full(data, did, model=MODEL):

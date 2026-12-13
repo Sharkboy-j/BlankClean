@@ -30,6 +30,9 @@ AUTH = {
 ROWS = [{"siid": s, "piid": p, "value": v, "code": 0} for (s, p), v in zip(dreame.FIELDS, [12, 0, 62, 3, 5])]
 
 
+READY = [dict(ROWS[0], value=2), ROWS[1], {"siid": 4, "piid": 1, "value": 0}, {"siid": 4, "piid": 25, "value": 0}]
+
+
 def ok(data):
     return {"code": 0, "data": data}
 
@@ -170,6 +173,8 @@ class Protocol(unittest.TestCase):
         commands = [{"op": "select", "index": 0}]
         expected = {"start": (2, 1), "pause": (2, 2), "resume": (2, 1), "stop": (4, 2), "home": (3, 1)}
         for action in expected:
+            if action == "home":
+                sequence.append(ok({"result": READY}))
             commands.extend([{"op": action, "unit": unit}, {"op": "poll", "unit": unit}])
             sequence.extend([ok({"result": {"code": 0}}), ok({"result": ROWS})])
         self.http.post.side_effect = [response(data) for data in sequence]
@@ -182,7 +187,8 @@ class Protocol(unittest.TestCase):
         self.assertNotIn("password", req)
         self.assertEqual(results[1]["unit"], unit)
         self.assertEqual(results[2::2], [{"ok": True}] * 5)
-        sent = [json.loads(c.kwargs["data"])["data"]["params"] for c in self.http.post.call_args_list[4::2]]
+        packets = [json.loads(c.kwargs["data"])["data"] for c in self.http.post.call_args_list[4:]]
+        sent = [p["params"] for p in packets if p["method"] == "action"]
         self.assertEqual([(p["siid"], p["aiid"]) for p in sent], list(expected.values()))
         self.client.disconnect.assert_called_once()
         self.http.close.assert_called_once()
@@ -307,26 +313,74 @@ class UltraProfiles(unittest.TestCase):
         self.assertEqual(dreame.readings([dict(ROWS[0], value=3), *stopped])["status"], 1)
 
     def test_remote_requires_idle_and_arming_and_stops_per_step(self):
-        idle = [dict(ROWS[0], value=2)]
+        idle = READY
         with self.assertRaises(Failure):
             self.request("left")
         self.api.send.return_value = [dict(ROWS[0], value=6)]
         with self.assertRaises(Failure):
             self.request("enter")
         reply = [{"siid": 4, "piid": 15, "code": 0}]
-        self.api.send.side_effect = [idle, idle, reply, reply, reply]
+        self.api.send.side_effect = [idle, idle, reply, reply]
         self.request("enter")
         with patch("dreame.sleep"):
             self.request("forward")
         self.request("exit")
         values = [json.loads(c.args[1][0]["value"]) for c in self.api.send.call_args_list
                   if c.args[0] == "set_properties"]
-        self.assertEqual([(v["spdv"],v["spdw"]) for v in values], [(100,0),(0,0),(0,0)])
+        self.assertEqual([(v["spdv"],v["spdw"]) for v in values], [(100,0),(0,0)])
         with self.assertRaises(Failure):
             self.request("right")
 
+    def test_dock_rejects_remote_fault_station_and_incomplete_state(self):
+        for index, value in [(0, 23), (0, 5), (0, 105), (1, 24), (2, 13), (2, 15), (3, 2), (3, None)]:
+            self.robot.last = 0
+            rows = list(READY)
+            rows[index] = dict(rows[index], value=value)
+            self.api.send.return_value = rows
+            with self.assertRaisesRegex(Failure, "dock.wait"):
+                self.request("home")
+        self.assertTrue(all(c.args[0] == "get_properties" for c in self.api.send.call_args_list))
+
+    def test_dock_does_not_repeat_when_ack_is_missing(self):
+        self.api.send.side_effect = [READY, Failure(OFFLINE)]
+        with self.assertRaises(Failure):
+            self.request("home")
+        self.robot.last = 0
+        with self.assertRaisesRegex(Failure, "dock.wait"):
+            self.request("home")
+        self.assertEqual(self.api.send.call_count, 2)
+        self.api.send.assert_called_with("action", {"did": DID, "siid": 3, "aiid": 1, "in": []})
+
+    def test_drive_exit_does_not_reenter_remote_and_failed_neutral_blocks_home(self):
+        self.api.send.side_effect = [READY, READY, [{"code": 0}], Failure(OFFLINE), [{"code": 0}]]
+        self.request("enter")
+        with patch("dreame.sleep"), self.assertRaises(Failure):
+            self.request("forward")
+        with self.assertRaisesRegex(Failure, "remote.unconfirmed"):
+            self.request("home")
+        self.request("exit")
+        self.request("exit")
+        self.assertEqual(self.api.send.call_count, 5)
+        self.assertFalse(self.robot.neutral_pending)
+
+    def test_remote_incomplete_or_busy_never_writes(self):
+        for rows in [READY[:1], READY[:-1], [*READY[:-1], dict(READY[-1], value=1)]]:
+            self.api.send.return_value = rows
+            with self.assertRaises(Failure):
+                self.request("enter")
+        self.assertTrue(all(c.args[0] == "get_properties" for c in self.api.send.call_args_list))
+
+    def test_live_position_while_driving_does_not_send_motion(self):
+        self.api.send.side_effect = [current(self.live), READY, current(self.live)]
+        s = self.request("map")["scene"]
+        self.request("enter")
+        self.assertEqual(self.request("pose"), {"stamp": s["stamp"], "bot": s["bot"]})
+        self.request("exit")
+        self.assertEqual(self.api.send.call_count, 3)
+        self.assertFalse(any(c.args[0] == "set_properties" for c in self.api.send.call_args_list))
+
     def test_remote_slow_preflight_never_moves(self):
-        self.api.send.return_value = [dict(ROWS[0], value=2)]
+        self.api.send.return_value = READY
         self.request("enter")
         with patch("dreame.monotonic", side_effect=[1, 1, 4]):
             with self.assertRaises(Failure):
@@ -336,7 +390,7 @@ class UltraProfiles(unittest.TestCase):
         self.assertTrue(all(c.args[0] == "get_properties" for c in self.api.send.call_args_list))
 
     def test_remote_lost_ack_sends_only_neutral(self):
-        idle = [dict(ROWS[0], value=2)]
+        idle = READY
         self.api.send.side_effect = [idle, idle, Failure(OFFLINE), [{"code": 0}]]
         self.request("enter")
         with self.assertRaises(Failure):

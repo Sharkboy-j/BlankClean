@@ -196,10 +196,12 @@ function update() {
     !can || (!running() && !resume && ((some && !selected.length) || ![1, 2, 3, 5, 9].includes(s)))
   $('#stop').disabled = !can || [1, 2, 9, 11].includes(s)
   $('#home').disabled = !can || [2, 6, 9, 11].includes(s)
+  if (!demo && isHomeCloud(data.provider) && supports('drive'))
+    $('#home').disabled ||= ![1, 4, 5, 16, 17].includes(s) || !!data.faults?.length || !!data.dock
   $('#locate').disabled = !can
   $('#advanced').disabled = !can
   $('main').classList.toggle('analysisPage', current === 'insights')
-  $('aside').inert = current === 'map' && (atlas.showingHistory || atlas.editing)
+  $('aside').inert = current === 'map' && atlas.showingHistory
   $('#badge').textContent = demo ? tr('Демо') : online ? 'Wi-Fi' : tr('Нет связи')
   $('#badge').classList.toggle('live', online && !demo)
   $('#connect span').textContent = demo ? tr('Подключить') : tr('Подключение')
@@ -210,7 +212,10 @@ function update() {
   $$('.page').forEach((e) => (e.hidden = e.id !== current))
   $('#arm').textContent = armed ? tr('Выйти из режима') : tr('Включить пульт')
   $('#arm').disabled = busy || awaiting || !online || (!armed && !demo && ![1, 8].includes(s))
-  $$('.pad button').forEach((e) => (e.disabled = !armed || (busy && e.dataset.dir !== 'stop')))
+  $$('.pad button').forEach(
+    (e) => (e.disabled = !armed || (busy && e.dataset.dir !== 'stop' && !e.classList.contains('held'))),
+  )
+  window.pilot?.sync()
   $('#direction').textContent = armed
     ? tr('Пульт активен')
     : demo
@@ -227,6 +232,7 @@ function update() {
   window.rrPanelUI?.paint()
   window.macUI?.update()
   window.worldUI?.checkRoom()
+  atlas.zoneState()
   window.updateUI?.stateChanged()
 }
 
@@ -255,7 +261,7 @@ function response(text) {
   $('#response').textContent = localizedError(text || '')
 }
 function rotateFlat() {
-  flatAngle += 30
+  flatAngle = (Math.round(flatAngle) + 30) % 360
   transform()
 }
 new ResizeObserver(() => {
@@ -295,12 +301,18 @@ let drag = null,
   moved = false
 vp.onpointerdown = (e) => {
   moved = false
-  if (zoom <= 1) return
-  drag = [e.clientX, e.clientY, dx, dy]
+  const pan = e.button === 1 || (e.button === 0 && e.shiftKey)
+  if (!pan && (zoom <= 1 || e.button !== 0)) return
+  if (pan) {
+    e.preventDefault()
+    vp.setPointerCapture(e.pointerId)
+    moved = true
+  }
+  drag = [e.clientX, e.clientY, dx, dy, e.pointerId]
   $('#plane').style.transition = 'none'
 }
 vp.onpointermove = (e) => {
-  if (!drag) return
+  if (!drag || drag[4] !== e.pointerId) return
   const x = e.clientX - drag[0],
     y = e.clientY - drag[1]
   if (Math.hypot(x, y) > 4 && !moved) {
@@ -308,16 +320,19 @@ vp.onpointermove = (e) => {
     vp.setPointerCapture(e.pointerId)
   }
   if (!moved) return
-  const maxX = (vp.clientWidth * (zoom - 0.7)) / 2,
-    maxY = (vp.clientHeight * (zoom - 0.7)) / 2
+  const maxX = (vp.clientWidth * Math.max(0.55, zoom - 0.7)) / 2,
+    maxY = (vp.clientHeight * Math.max(0.55, zoom - 0.7)) / 2
   dx = Math.min(maxX, Math.max(-maxX, drag[2] + x))
   dy = Math.min(maxY, Math.max(-maxY, drag[3] + y))
   transform()
 }
-vp.onpointerup = vp.onpointercancel = () => {
-  drag = null
-  $('#plane').style.transition = ''
-}
+vp.onpointerup =
+  vp.onpointercancel =
+  vp.onlostpointercapture =
+    () => {
+      drag = null
+      $('#plane').style.transition = ''
+    }
 $('#map').onclick = (e) => {
   if (atlas.showingHistory || atlas.editing) return
   const b = e.target.closest('[data-room]')
@@ -349,7 +364,8 @@ async function tabTo(name) {
   if (name === 'map' && !profile().map) return toast(tr('Для этой модели пока нет декодера карты.'))
   if (name === 'engineering' && isAccount(profile().kind)) return
   if (name === 'remote' && !supports('drive')) return
-  if (current === 'remote' && armed && name !== 'remote') {
+  if (current === 'remote' && name !== 'remote' && (armed || busy)) {
+    window.pilot?.release()
     await run('exit')
     if (armed) return
   }
@@ -563,13 +579,43 @@ async function settleAction(op) {
     )
 }
 async function run(op, val = 0, ids = []) {
-  if ((current === 'engineering' || authBusy || atlas.showingHistory || atlas.editing) && op !== 'exit')
-    return
+  if (op === 'exit') window.pilot?.release()
+  const zoneBlocked = atlas.editing && !['mode', 'fan', 'water', 'times', 'stop'].includes(op)
+  if ((current === 'engineering' || authBusy || atlas.showingHistory || zoneBlocked) && op !== 'exit') return
   if (busy) {
     if (op === 'exit') driveStop = true
     return
   }
   if ((!online || awaiting) && op !== 'exit') return
+  if (op === 'home' && !demo && isHomeCloud(data.provider) && supports('drive')) {
+    const unit = data.unit,
+      epoch = version
+    if (
+      $('#home').disabled ||
+      !(await confirmAction(
+        phrase('Отправить на базу?', 'Return to dock?'),
+        phrase(
+          'На L50s сообщали об отклонении от маршрута. Следите за роботом. Если путь вызывает сомнения, отмените команду и используйте Dreamehome.',
+          'Unexpected routing was reported on the L50s. Keep the robot in sight. If in doubt, cancel and use Dreamehome.',
+        ),
+      ))
+    )
+      return
+    if (
+      version !== epoch ||
+      data.unit !== unit ||
+      $('#home').disabled ||
+      busy ||
+      authBusy ||
+      armed ||
+      awaiting ||
+      !online ||
+      atlas.editing ||
+      atlas.showingHistory ||
+      current === 'engineering'
+    )
+      return
+  }
   commandCycle++
   busy = true
   update()
@@ -610,6 +656,14 @@ async function run(op, val = 0, ids = []) {
     if (['left', 'right', 'forward'].includes(op) || (op === 'exit' && isHomeCloud(data.provider))) {
       armed = false
       clearTimeout(remoteTimer)
+      if (op !== 'exit' && isHomeCloud(data.provider)) {
+        // Exit only retries an unacknowledged neutral write, never a movement.
+        try {
+          await command('exit')
+        } catch {
+          toast('remote.unconfirmed', 9000)
+        }
+      } else if (op === 'exit') toast('remote.unconfirmed', 9000)
     }
   } finally {
     busy = false
@@ -657,41 +711,6 @@ $('#arm').onclick = async () => {
   }
   run(armed ? 'exit' : 'enter')
 }
-function move(dir) {
-  if (!armed || current !== 'remote' || panel.open) return
-  if (dir === 'stop') {
-    run('exit')
-    return
-  }
-  if (busy) return
-  const b = $('[data-dir="' + dir + '"]')
-  b.classList.add('held')
-  setTimeout(() => b.classList.remove('held'), 230)
-  run(dir)
-}
-$$('[data-dir]').forEach((b) => (b.onclick = () => move(b.dataset.dir)))
-document.addEventListener('keydown', (e) => {
-  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || panel.open || current !== 'remote' || !armed) return
-  const dir = {
-    KeyW: 'forward',
-    KeyA: 'left',
-    KeyD: 'right',
-    KeyS: 'stop',
-    Escape: 'stop',
-    ArrowUp: 'forward',
-    ArrowLeft: 'left',
-    ArrowRight: 'right',
-    ArrowDown: 'stop',
-  }[e.code]
-  if (dir) {
-    e.preventDefault()
-    move(dir)
-  }
-})
-window.addEventListener('blur', () => {
-  if (armed || (busy && current === 'remote')) run('exit')
-})
-
 function mapMessage(msg) {
   $('#empty p').textContent = localizedError(msg)
   $('#loadMap').textContent = data.cloud ? tr('Обновить карту') : tr('Настроить подключение')
@@ -712,17 +731,14 @@ let poseBusy = false,
   nextPose = 0
 function livePoseAllowed() {
   return (
-    current === 'map' &&
-    tilted &&
+    ((current === 'map' && tilted && running() && !armed) || (current === 'remote' && supports('drive'))) &&
     !document.hidden &&
     !demo &&
     online &&
     isHomeCloud(data.provider) &&
     data.cloud &&
     !window.privacyUI?.blocked &&
-    running() &&
     atlas.acceptsPose &&
-    !armed &&
     !busy &&
     !awaiting &&
     !authBusy &&
@@ -730,8 +746,8 @@ function livePoseAllowed() {
     !polling
   )
 }
-// Only ask for a position while watching a live 3D cleaning. Never replay a command or extrapolate.
-setInterval(async () => {
+// Only request live positions in an active map or remote view. No extrapolation.
+async function refreshPose() {
   if (poseBusy || performance.now() < nextPose || !livePoseAllowed()) return
   const session = version
   poseBusy = true
@@ -747,14 +763,22 @@ setInterval(async () => {
   } finally {
     poseBusy = false
   }
+}
+setInterval(() => {
+  if (!window.pilot?.holding) refreshPose()
 }, 500)
 async function refreshMap(manual = false) {
   if (window.privacyUI?.blocked || demo || !profile().map || !data.cloud || mapBusy) return
-  if (!manual && isHomeCloud(data.provider) && (armed || busy || awaiting || atlas.editing || poseBusy)) {
+  if (
+    !manual &&
+    isHomeCloud(data.provider) &&
+    (armed || busy || awaiting || atlas.deferZoneRefresh || poseBusy)
+  ) {
     scheduleMap(2200)
     return
   }
   mapBusy = true
+  atlas.zoneState()
   const epoch = version
   clearTimeout(loadTimer)
   mapMessage(mapLabel('Загружаю карту из Xiaomi Home…'))
@@ -794,6 +818,7 @@ async function refreshMap(manual = false) {
   } finally {
     if (version === epoch) {
       mapBusy = false
+      atlas.zoneState()
       mapMessage(msg)
       window.worldUI?.checkRoom()
       window.rrPanelUI?.paint()

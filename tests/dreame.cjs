@@ -100,8 +100,9 @@ const { pathToFileURL } = require('node:url')
                     { id: 7, name: '' },
                   ]
                   robot.floor = 12
+                  window.mapTicket = (window.mapTicket || 400) + 1
                   const scene = {
-                    stamp: 401,
+                    stamp: window.mapTicket,
                     floor: 12,
                     width: 170,
                     height: 125,
@@ -140,7 +141,7 @@ const { pathToFileURL } = require('node:url')
                   return { rooms: robot.rooms, floor: robot.floor, scene, png: c.toDataURL().split(',')[1] }
                 }
                 if (op === 'clean_zone') {
-                  if (!robot.cloud || local || a.stamp !== 401 || a.unit !== robot.unit)
+                  if (!robot.cloud || local || a.stamp !== window.mapTicket || a.unit !== robot.unit)
                     throw Error('wrong map')
                   window.zoneArea = a.area
                   robot.status = 4
@@ -154,7 +155,7 @@ const { pathToFileURL } = require('node:url')
                   if (a.unit !== robot.unit || local) throw Error('wrong unit')
                   if (a.op === 'pose') {
                     window.poseCount = (window.poseCount || 0) + 1
-                    return { stamp: 401, bot: [32, 60, 45] }
+                    return { stamp: window.mapTicket, bot: [32, 60, 45] }
                   }
                   if (a.rooms?.length && a.op !== 'start') throw 'unexpected rooms'
                   window.activityCalls.push(a.op)
@@ -162,8 +163,17 @@ const { pathToFileURL } = require('node:url')
                     window.stale = false
                     return { ...robot, status: 4 }
                   }
-                  if (['enter', 'left', 'right', 'forward', 'exit'].includes(a.op)) return
-                  if (a.op === 'poll' || a.op === 'refresh') return { ...robot }
+                  if (['left', 'right', 'forward'].includes(a.op)) {
+                    if (window.stepping) throw Error('concurrent motion')
+                    window.stepping = true
+                    await new Promise((resolve) => setTimeout(resolve, 170))
+                    window.stepping = false
+                    if (window.failStep) throw 'lost acknowledgement'
+                    return
+                  }
+                  if (['enter', 'exit'].includes(a.op)) return
+                  if (a.op === 'poll' || a.op === 'refresh')
+                    return window.stationBusy ? { ...robot, status: 12, dock: 1 } : { ...robot }
                   if (a.op === 'start') window.targetRooms = a.rooms
                   if (['mode', 'fan', 'water'].includes(a.op)) {
                     robot[a.op] = a.value
@@ -344,6 +354,25 @@ const { pathToFileURL } = require('node:url')
       await p.mouse.down()
       await p.mouse.move(rect.x + rect.width * 0.54, rect.y + rect.height * 0.63, { steps: 5 })
       await p.mouse.up()
+      await p.evaluate(() => {
+        window.stationBusy = true
+        return poll()
+      })
+      await p.waitForFunction(() => data.status === 12)
+      assert(await p.isDisabled('#sendZone'))
+      const oldTicket = await p.evaluate(() => mapTicket)
+      await p.evaluate(() => refreshMap(true))
+      assert(await p.evaluate((old) => atlas.editing && mapTicket > old, oldTicket))
+      assert(await p.isDisabled('#sendZone'))
+      await p.evaluate(() => {
+        window.stationBusy = false
+        return poll()
+      })
+      await p.waitForFunction(() => data.status === 1)
+      assert(!(await p.isDisabled('#sendZone')))
+      assert(await p.isDisabled('#go'))
+      await click('#fan button[data-value="2"]')
+      await p.waitForFunction(() => data.fan === 2 && !busy && atlas.editing && !$('#sendZone').disabled)
       await shot('zone')
       await click('#sendZone')
       await click('#doAction')
@@ -356,13 +385,54 @@ const { pathToFileURL } = require('node:url')
         await click('#arm')
         await click('#doAction')
         await p.waitForFunction(() => armed)
+        await p.locator('#pilotView #arena canvas').waitFor()
+        const beforePose = await p.evaluate(() => {
+          nextPose = 0
+          return poseCount
+        })
+        await p.waitForFunction((n) => poseCount > n, beforePose)
+        await click('#pilotFree')
+        await click('#pilotTrack')
+        await shot('pilot')
         await click('[data-dir=forward]')
+        await p.waitForFunction(() => !busy)
+        const count = (dir) => p.evaluate((dir) => activityCalls.filter((op) => op === dir).length, dir)
+        assert.equal(await count('forward'), 1)
+        await p.keyboard.down('KeyW')
+        await p.waitForFunction(() => activityCalls.filter((op) => op === 'forward').length >= 3)
+        await p.keyboard.up('KeyW')
+        const end = await count('forward')
+        await p.waitForTimeout(500)
+        assert.equal(await count('forward'), end)
+        await p.hover('[data-dir=left]')
+        await p.mouse.down()
+        await p.waitForFunction(() => activityCalls.filter((op) => op === 'left').length >= 2)
+        await p.mouse.move(2, 3)
+        await p.mouse.up()
+        const turns = await count('left')
+        await p.waitForTimeout(480)
+        assert.equal(await count('left'), turns)
+        await p.keyboard.down('ArrowRight')
+        await p.waitForFunction(() => window.stepping)
         await click('[data-dir=stop]')
-        await p.waitForFunction(() => !armed)
-        assert.deepEqual(
-          await p.evaluate(() => activityCalls.filter((op) => ['enter', 'forward', 'exit'].includes(op))),
-          ['enter', 'forward', 'exit'],
-        )
+        await p.keyboard.up('ArrowRight')
+        await p.waitForFunction(() => !armed && !busy)
+        assert.equal(await count('right'), 1)
+        assert.equal(await count('exit'), 1)
+        await click('#arm')
+        await click('#doAction')
+        await p.waitForFunction(() => armed)
+        await p.evaluate(() => (window.failStep = true))
+        await p.keyboard.down('KeyD')
+        await p.waitForFunction(() => !armed && !busy)
+        await p.keyboard.up('KeyD')
+        assert.equal(await count('right'), 2)
+        assert.equal(await count('exit'), 2)
+        assert(!(await p.evaluate(() => pilot.holding)))
+        await p.waitForFunction(() => !$('#home').disabled)
+        await click('#home')
+        await p.keyboard.press('Escape')
+        assert.equal(await count('home'), 0)
       }
       await click('[data-page=overview]')
       await p.reload()
@@ -398,6 +468,7 @@ const { pathToFileURL } = require('node:url')
         ['#home', 6],
       ]) {
         await click(sel)
+        if (sel === '#home' && method === 'dreame' && !d9) await click('#doAction')
         await p.waitForFunction((n) => !busy && !awaiting && data.status === n, state)
       }
       assert.deepEqual(

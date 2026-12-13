@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>BlankClean v1.5.0</title>
+    <title>BlankClean v1.5.1</title>
     <script defer src="english.js"></script>
     <script defer src="edition.js"></script>
     <script defer src="insights.en.js"></script>
@@ -50,6 +50,8 @@
     <link rel="stylesheet" href="smart.css" />
     <link rel="stylesheet" href="accounts.css" />
     <script defer src="accounts.js"></script>
+    <link rel="stylesheet" href="pilot.css" />
+    <script defer src="pilot.js"></script>
   </head>
   <body>
     <header data-tauri-drag-region>
@@ -182,7 +184,9 @@
             >
               <i>rotate-cw</i>
             </button>
+            <button id="angleButton">0°</button>
             <button id="visual"><i>sliders-horizontal</i><span></span></button>
+            <button id="freeCamera" hidden><i>move-3d</i></button>
             <button id="follow"><i>navigation</i></button>
             <button id="heat" title="Плотность проходов"><i>flame</i></button>
             <button id="replay" title="Повтор маршрута"><i>history</i></button>
@@ -252,7 +256,14 @@
         </div>
         <div class="page" id="remote" hidden>
           <h1>Ручное управление</h1>
-          <p>Один шаг за нажатие. Держите пылесос в поле зрения.</p>
+          <p id="pilotHint"></p>
+          <div id="pilotView" hidden>
+            <div class="seg" id="pilotCamera">
+              <button id="pilotTrack"><i>navigation</i><span></span></button>
+              <button id="pilotFree"><i>move-3d</i><span></span></button>
+            </div>
+            <div id="pilotStamp"></div>
+          </div>
           <div class="remoteCentre">
             <div class="pad">
               <button data-dir="forward" title="Вперёд"><i>arrow-up</i>W</button>
@@ -783,6 +794,15 @@
         <button id="rrUndo"></button>
         <button id="rrSave" class="primary"></button>
       </div>
+    </dialog>
+    <dialog id="angleDialog" aria-labelledby="angleTitle">
+      <form method="dialog">
+        <div class="between"><h2 id="angleTitle"></h2><button type="button" class="dismiss" id="angleClose"><i>x</i></button></div>
+        <p id="angleTip"></p>
+        <input aria-labelledby="angleTitle" id="angleValue" type="number" step="1" min="-360" max="360" required />
+        <div class="between"><button type="button" id="angleRecall"></button><button type="button" id="angleSave"></button></div>
+        <button type="submit" class="primary" id="angleApply"></button>
+      </form>
     </dialog>
     <dialog id="stationPanel">
       <div class="modalTitle">

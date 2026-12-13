@@ -20,15 +20,22 @@ const atlas = (() => {
     pos = 1,
     start,
     box,
-    az = -0.38,
+    az = 0,
+    beforeZone,
+    free = false,
+    remoteTrack = true,
+    remoteView = false,
+    camera,
     alt = 0.89,
     pan = [0, 0],
     dirty = true,
     broken = false,
     stamp = 0,
+    loadedAt = 0,
     paintId
   const home = () => {
-    az = -0.38
+    az = (flatAngle * Math.PI) / 180
+    free = false
     alt = 0.89
     pan = [0, 0]
   }
@@ -42,7 +49,8 @@ const atlas = (() => {
     lastPose,
     wallDrag,
     sampleWall
-  const following = () => !!window.worldUI?.following
+  const following = () => (remoteView ? remoteTrack : !!window.worldUI?.following)
+  const freeOrbit = () => (remoteView ? !remoteTrack : free && mode !== 'zone' && !following())
   const followReset = () => {
     window.worldUI?.stopFollow()
     wallDrag = null
@@ -100,7 +108,7 @@ const atlas = (() => {
         angle: lastPose.yaw,
         turn: angleDelta(yaw - lastPose.yaw),
         time: performance.now(),
-        duration: demo ? 750 : isHomeCloud(data.provider) ? 2100 : 1100,
+        duration: remoteView ? 180 : demo ? 750 : isHomeCloud(data.provider) ? 2100 : 1100,
       }
     } else motion = null
     bot.position.copy(motion?.from || target)
@@ -549,7 +557,7 @@ const atlas = (() => {
   }
   function draw() {
     paintId = 0
-    if (!scene || stageEl.hidden || current !== 'map') return
+    if (!scene || stageEl.hidden || (current !== 'map' && !remoteView)) return
     const w = stageEl.clientWidth,
       h = stageEl.clientHeight
     if (!w || !h) return
@@ -586,12 +594,16 @@ const atlas = (() => {
     cam.lookAt(cx, 0, cz)
     cam.updateProjectionMatrix()
     animate(performance.now())
-    if (following() && bot.visible) {
+    camera = cam
+    if ((following() && bot.visible) || freeOrbit()) {
       if (!perspective) perspective = new T.PerspectiveCamera(54, 1, 0.1, r * 2)
-      const u = bot.scale.x / Math.min(1.6, Math.max(0.65, zoom))
+      camera = perspective
       perspective.aspect = w / h
+      perspective.far = r * 4
+    }
+    if (following() && bot.visible) {
+      const u = bot.scale.x / Math.min(1.6, Math.max(0.65, zoom))
       perspective.near = Math.max(0.02, u * 0.45)
-      perspective.far = r * 3
       perspective.position.set(
         bot.position.x + Math.sin(heading) * 105 * u,
         126 * u,
@@ -602,12 +614,22 @@ const atlas = (() => {
         3 * u,
         bot.position.z - Math.cos(heading) * 29 * u,
       )
-      perspective.updateProjectionMatrix()
-      renderer.render(scene, perspective)
-    } else renderer.render(scene, cam)
+    } else if (freeOrbit()) {
+      // Match the apparent scale at the orbit centre when switching projections.
+      const distance = (1.22 * h * ratio) / (2 * Math.tan((perspective.fov * Math.PI) / 360))
+      perspective.near = Math.max(0.01, distance / 1000)
+      perspective.position.set(
+        cx + distance * Math.sin(az) * Math.cos(alt),
+        distance * Math.sin(alt),
+        cz + distance * Math.cos(az) * Math.cos(alt),
+      )
+      perspective.lookAt(cx, 0, cz)
+    }
+    if (camera === perspective) camera.updateProjectionMatrix()
+    renderer.render(scene, camera)
     const shown = []
     for (const tag of labels.children) {
-      const v = tag.anchor.clone().project(cam),
+      const v = tag.anchor.clone().project(camera),
         x = (w * (1 + v.x)) / 2,
         y = (h * (1 - v.y)) / 2
       tag.style.left = x + 'px'
@@ -659,13 +681,35 @@ const atlas = (() => {
     scene.add(key, key.target, new T.HemisphereLight('#f0f7ff', '#b6c8e5', 1.72))
     floor()
     plot()
+    if (mode === 'zone' && box && stamp === frame.stamp) drawBox(...box)
     dirty = false
     paint()
   }
   let last = ''
   function sync() {
-    const has = Boolean(archive || demo || real),
-      show = has && tilted && !broken
+    const has = Boolean(archive || demo || real)
+    az = (flatAngle * Math.PI) / 180
+    el('angleButton').textContent = Math.round(flatAngle) + '°'
+    remoteView =
+      current === 'remote' &&
+      !broken &&
+      !archive &&
+      !!(demo || (isHomeCloud(data.provider) && data.cloud && real?.bot && !real.offline))
+    const preview = el('pilotView')
+    if (remoteView && stageEl.parentNode !== preview) preview.prepend(stageEl)
+    else if (!remoteView && stageEl.parentNode === preview) el('viewport').before(stageEl)
+    preview.hidden = !remoteView
+    el('remote').classList.toggle('hasView', remoteView)
+    const show = has && (tilted || remoteView) && !broken
+    el('freeCamera').hidden = !show || mode === 'zone'
+    for (const [id, active] of [
+      ['pilotTrack', remoteTrack],
+      ['pilotFree', !remoteTrack],
+      ['freeCamera', free && !following()],
+    ]) {
+      el(id).classList.toggle('selected', active)
+      el(id).setAttribute('aria-pressed', String(active))
+    }
     if (broken) tilted = false
     for (const id of ['rotate', 'zone', 'replay', 'heat']) if (broken) el(id).disabled = true
     el('atlasTools').hidden = !has
@@ -675,13 +719,13 @@ const atlas = (() => {
     stageEl.hidden = !show
     el('tilt').classList.toggle('selected', show)
     el('tilt').disabled = broken || mode === 'replay' || mode === 'zone'
-    el('rotate').disabled = !has || mode === 'zone' || following()
+    el('angleButton').disabled = el('rotate').disabled = !has || following()
     el('rotate').title = show
       ? tr('Поворот на 30°. Тяните для вращения, Shift + перетаскивание для сдвига')
       : phrase('Повернуть 2D-карту на 30°', 'Rotate the 2D map by 30°')
     el('map').classList.toggle('historyView', !!archive)
     if (current !== 'map' || !show) window.worldUI?.close()
-    if (current !== 'map') {
+    if (current !== 'map' && !remoteView) {
       pause()
       return
     }
@@ -730,7 +774,11 @@ const atlas = (() => {
     box = null
     start = null
     dragState = null
-    if (mode === 'zone') home()
+    if (mode === 'zone' && beforeZone) {
+      ;({ tilted, alt, pan, zoom } = beforeZone)
+      beforeZone = null
+    }
+    if (next === 'zone') beforeZone = { tilted, alt, pan, zoom }
     if (archive && next !== 'replay') {
       archive = null
       dirty = true
@@ -739,16 +787,14 @@ const atlas = (() => {
     mode = next
     pos = mode === 'replay' ? 0 : 1
     el('map').classList.toggle('drawing', mode === 'zone')
-    document.querySelector('aside').inert = mode === 'zone' || !!archive
+    document.querySelector('aside').inert = !!archive
     el('zoneConfirm').hidden = true
     el('scrub').hidden = mode !== 'replay'
     if (mode !== 'live') tilted = true
     if (mode === 'zone') {
-      az = 0
       alt = 1.569
       pan = [0, 0]
       zoom = 1
-      transform()
     }
     hint(
       mode === 'zone'
@@ -761,8 +807,9 @@ const atlas = (() => {
               : tr('Повтор  ·  только просмотр')
             : '',
     )
+    update()
     if (!broken) {
-      sync()
+      transform()
       plot()
       paint()
     }
@@ -793,14 +840,15 @@ const atlas = (() => {
       ray = new T.Raycaster()
     ray.setFromCamera(
       { x: (2 * (e.clientX - r.left)) / r.width - 1, y: 1 - (2 * (e.clientY - r.top)) / r.height },
-      cam,
+      camera || cam,
     )
     const p = ray.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), 0), new T.Vector3())
+    if (!p) return [-1, -1]
     return [Math.max(0, Math.min(frame.width - 1, p.x)), Math.max(0, Math.min(frame.height - 1, p.z))]
   }
-  function highlight(e) {
-    const [x, y] = start,
-      [a, b] = floorPoint(e)
+  function drawBox(x, y, width, height) {
+    const a = x + width,
+      b = y + height
     dispose(zoneMesh)
     zoneMesh = polygon(
       [
@@ -812,6 +860,11 @@ const atlas = (() => {
       '#067afa',
     )
     paint()
+  }
+  function highlight(e) {
+    const [x, y] = start,
+      [a, b] = floorPoint(e)
+    drawBox(x, y, a - x, b - y)
     const w = Math.abs(x - a),
       h = Math.abs(y - b)
     const left = Math.min(x, a),
@@ -827,23 +880,52 @@ const atlas = (() => {
     el('zoneConfirm').querySelector('span').textContent = valid
       ? ((w * h * frame.mm ** 2) / 1e6).toFixed(1) + tr(' м²')
       : tr('Выберите пол от 50 × 50 см')
-    el('sendZone').disabled =
-      !valid || !online || busy || awaiting || (!demo && ![1, 2, 9].includes(data.status))
-    hint(!demo && ![1, 2, 9].includes(data.status) ? tr('Нужен режим ожидания или зарядки') : '')
+    zoneState()
+  }
+  function zoneReady() {
+    return (
+      demo ||
+      ([1, 2, 9].includes(data.status) && !data.faults?.length && !(isHomeCloud(data.provider) && data.dock))
+    )
+  }
+  function canSendZone() {
+    return (
+      current === 'map' &&
+      mode === 'zone' &&
+      !!box &&
+      !frame?.offline &&
+      stamp === frame?.stamp &&
+      online &&
+      !busy &&
+      !awaiting &&
+      !authBusy &&
+      !armed &&
+      !mapBusy &&
+      zoneReady()
+    )
+  }
+  function zoneState() {
+    if (mode !== 'zone') return
+    for (const id of ['go', 'home', 'locate', 'station', 'advanced']) el(id).disabled = true
+    el('sendZone').disabled = !canSendZone()
+    if (!el('zoneConfirm').hidden) hint(!zoneReady() ? tr('Нужен режим ожидания или зарядки') : '')
   }
   stageEl.onpointerdown = (e) => {
-    if (e.target.closest('button') || e.button !== 0 || following()) return
+    if (![0, 1].includes(e.button) || following()) return
+    const sliding = e.button === 1 || e.shiftKey
+    if (!sliding && e.target.closest('button')) return
+    if (sliding) e.preventDefault()
     window.worldUI?.closeCard()
-    if (window.worldUI?.moving) {
+    if (window.worldUI?.moving && !sliding) {
       wallDrag = window.worldUI.startWall(floorPoint(e))
       if (wallDrag) stageEl.setPointerCapture(e.pointerId)
       return
     }
     stageEl.setPointerCapture(e.pointerId)
-    if (mode === 'zone') {
+    if (mode === 'zone' && !sliding) {
       start = floorPoint(e)
       stamp = frame.stamp
-    } else dragState = [e.clientX, e.clientY, az, alt, ...pan, e.shiftKey]
+    } else dragState = [e.clientX, e.clientY, az, alt, ...pan, sliding]
   }
   stageEl.onpointermove = (e) => {
     if (wallDrag) return window.worldUI.dragWall(wallDrag, floorPoint(e))
@@ -856,7 +938,9 @@ const atlas = (() => {
         w = ((y - e.clientY) * u) / Math.sin(alt)
       pan = [px + v * Math.cos(az) + w * Math.sin(az), py - v * Math.sin(az) + w * Math.cos(az)]
     } else {
-      az = a - (e.clientX - x) * 0.008
+      az = (a - (e.clientX - x) * 0.008) % (2 * Math.PI)
+      flatAngle = (az * 180) / Math.PI
+      el('angleButton').textContent = Math.round(flatAngle) + '°'
       alt = Math.max(0.31, Math.min(1.565, b + (e.clientY - y) * 0.007))
     }
     paint()
@@ -870,6 +954,8 @@ const atlas = (() => {
     if (start) highlight(e)
     else if (
       dragState &&
+      !dragState[6] &&
+      !remoteView &&
       mode === 'live' &&
       !archive &&
       !frame.offline &&
@@ -896,13 +982,15 @@ const atlas = (() => {
     if (mode !== 'zone') setZoom(zoom * Math.exp(-e.deltaY * 0.003))
   }
   el('sendZone').onclick = async () => {
-    if (frame?.offline || !box || !online || busy || awaiting || mode !== 'zone' || stamp !== frame.stamp)
-      return
+    if (!canSendZone()) return
+    const chosen = box,
+      robot = data.unit,
+      epoch = version,
+      ticket = stamp
     const [x, y, w, h] = box,
       [l, , , u] = frame.bounds,
       unit = frame.mm
     const area = [l + x * unit, u - (y + h) * unit, l + (x + w) * unit, u - y * unit].map(Math.round)
-    if (!demo && ![1, 2, 9].includes(data.status)) return toast(tr('Проверьте состояние робота.'))
     if (
       !demo &&
       !(await window.confirmAction(
@@ -911,7 +999,8 @@ const atlas = (() => {
       ))
     )
       return
-    if (mode !== 'zone' || stamp !== frame.stamp || current !== 'map' || busy || awaiting || !online) return
+    if (epoch !== version || robot !== data.unit || ticket !== stamp || chosen !== box || !canSendZone())
+      return
     commandCycle++
     busy = true
     update()
@@ -958,10 +1047,19 @@ const atlas = (() => {
     paint()
   }
   el('quitZone').onclick = el('doneReplay').onclick = () => setMode('live')
-  el('rotate').onclick = () => {
-    if (!tilted) return rotateFlat()
-    az += Math.PI / 6
-    paint()
+  el('rotate').onclick = () => rotateFlat()
+  el('freeCamera').onclick = () => {
+    window.worldUI?.close()
+    window.worldUI?.stopFollow()
+    free = !free
+    sync()
+  }
+  el('follow').addEventListener('click', () => {
+    free = false
+  })
+  el('pilotTrack').onclick = el('pilotFree').onclick = (e) => {
+    remoteTrack = e.currentTarget.id === 'pilotTrack'
+    sync()
   }
   new MutationObserver(() => {
     dirty = true
@@ -969,6 +1067,7 @@ const atlas = (() => {
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-scheme'] })
   return {
     sync,
+    zoneState,
     invalidate() {
       dirty = true
       sync()
@@ -988,8 +1087,8 @@ const atlas = (() => {
     },
     center() {
       followReset()
-      home()
       if (mode === 'zone') setMode('live')
+      home()
       paint()
     },
     toggle() {
@@ -997,15 +1096,40 @@ const atlas = (() => {
       if (!tilted) setMode('live')
       transform()
     },
+    get deferZoneRefresh() {
+      // Dreame refuses a selection on a map older than 150 s. Renew while
+      // waiting for station service, never in the middle of a drag or confirmation.
+      return (
+        mode === 'zone' &&
+        (performance.now() - loadedAt < 105000 || !!start || !!document.querySelector('dialog[open]'))
+      )
+    },
     load(g) {
       if (real && (real.stamp !== g?.stamp || real.floor !== g?.floor)) window.worldUI?.closeCard()
+      const samePlan =
+        mode === 'zone' &&
+        real &&
+        g &&
+        !g.offline &&
+        isHomeCloud(data.provider) &&
+        Number.isInteger(g.stamp) &&
+        Number.isInteger(g.floor) &&
+        g.floor === data.floor &&
+        ['floor', 'mm', 'width', 'height', 'bounds', 'blocks', 'walls', 'restricted', 'dry'].every(
+          (key) => JSON.stringify(g[key]) === JSON.stringify(real[key]),
+        )
+      loadedAt = performance.now()
       real = g
+      window.pilot?.received()
       if (!archive) {
-        if (mode === 'zone') {
-          setMode('live')
-          toast(tr('Карта обновлена. Выделите зону снова.'))
-        }
         dirty = true
+        if (mode === 'zone') {
+          if (samePlan && !start) stamp = g.stamp
+          else {
+            setMode('live')
+            toast(tr('Карта обновлена. Выделите зону снова.'))
+          }
+        }
       }
     },
     get acceptsPose() {
@@ -1031,6 +1155,7 @@ const atlas = (() => {
       const [x, y] = point.bot
       if (x < 0 || y < 0 || x >= frame.width || y >= frame.height) return
       frame.bot = point.bot
+      window.pilot?.received()
       bot.visible = true
       locate(point.bot)
       paint()
@@ -1048,6 +1173,8 @@ const atlas = (() => {
       window.worldUI?.reset()
       followReset()
       flatAngle = 0
+      remoteTrack = true
+      beforeZone = null
       motion = lastPose = null
       pause()
       archive = real = frame = null

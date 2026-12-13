@@ -38,6 +38,16 @@ function tr(text) {
 }
 function localizedError(value) {
   const message = String(value)
+  if (message === 'dock.wait')
+    return phrase(
+      'Возврат заблокирован. Проверьте состояние и положение робота в Dreamehome.',
+      'Dock request blocked. Check the robot’s state and location in Dreamehome.',
+    )
+  if (message === 'remote.unconfirmed')
+    return phrase(
+      'Остановка не подтверждена. Проверьте робота и остановите его вручную.',
+      'Stop unconfirmed. Check the robot and stop it manually.',
+    )
   if (message.startsWith('partner.') && window.partnerUI) return window.partnerUI.message(message.slice(8))
   if (bcLanguage === 'en' && message.includes('TROUVER'))
     return tr(message.replace('TROUVER', 'Dreamehome')).replace('Dreamehome', 'TROUVER')

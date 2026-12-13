@@ -32,6 +32,11 @@ blob=base64.b64encode(zlib.compress(raw))
 frame=cloud.render_full(blob,did,x20)
 assert frame.png.startswith(b'\x89PNG')
 assert cloud.geometry(frame,x20)["blocks"]==[[0,0,20,18,6]]
+assert struct.unpack(">I", frame.png[16:20])[0] == 20 * 16 + 2 * round(22 * 16 / 6)
+assert cloud.geometry(frame,x20) == cloud.geometry(cloud.renderer().render_map_data(frame.map_data), x20)
+with patch.object(cloud, 'renderer') as renderer:
+    cloud.render_data(Mock(width=240,height=740))
+    renderer.assert_called_once_with(4)
 for code in ["b108gl","d109gl","e101gb","d102gl","ov81gl","ov51gl","ov31gl","ov21gl"]:
     model="xiaomi.vacuum."+code
     key=_derive_key(model.replace("xiaomi","mi"),did)

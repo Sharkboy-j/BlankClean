@@ -182,6 +182,8 @@ class Robot:
         self.floor = None
         self.frame = None
         self.armed_until = 0
+        self.neutral_pending = False
+        self.home_lock_until = 0
         self.hours = {}
         self.next_hours = 0
         self.dirty = False
@@ -240,7 +242,7 @@ class Robot:
         return readings(self.api.send("get_properties", params), layout)
 
     def poll(self, force=False):
-        active = self.values.get("status") in (4, 5, 6, 16, 17)
+        active = self.values.get("status") in (4, 5, 6, 7, 12, 14, 16, 17) or self.values.get("dock")
         interval = (10 if active else 30) if self.api.subscribed else (6 if active else 15)
         if (
             force
@@ -334,7 +336,8 @@ class Robot:
                    for pixel in data.pixels[row*w+a:row*w+b+1]):
             raise Failure(dreame_map.CHANGED)
         now = self.read(FIELDS)
-        if now.get("status") not in (1, 2, 9) or "fan" not in now or "water" not in now:
+        if (now.get("status") not in (1, 2, 9) or now.get("faults") or now.get("dock")
+                or "fan" not in now or "water" not in now):
             raise Failure(REJECTED)
         self.frame = None  # consume the selection before issuing the non-idempotent action
         request = {"areas": [[*area, 1, now["fan"] - 1, now["water"]]]}
@@ -350,15 +353,52 @@ class Robot:
                 or reply[0].get("siid", 4) != 4 or reply[0].get("piid", 15) != 15):
             raise Failure(REJECTED)
 
+    def _neutral(self):
+        # A neutral write is itself a remote-control command. Do not send an
+        # extra one on exit after the final step already stopped successfully.
+        if self.neutral_pending:
+            self._motion(0, 0)
+            self.neutral_pending = False
+
+    def _check_home(self):
+        # The robot plans its route. Only ask it to dock once, with a fresh
+        # consistent state, never as a way to leave manual driving.
+        self.last = None
+        started = monotonic()
+        if self.neutral_pending or started < self.home_lock_until:
+            raise Failure("dock.wait")
+        fields = ((2, 1), (2, 2), (4, 1), (4, 25))
+        rows = self.api.send("get_properties", [
+            {"did": FIELDS[k][1], "siid": k[0], "piid": k[1]} for k in fields
+        ])
+        if not isinstance(rows, list) or monotonic() - started > 3:
+            raise Failure("dock.wait")
+        observed = {}
+        for row in rows:
+            if not isinstance(row, dict) or row.get("code", 0) != 0:
+                continue
+            key = row.get("siid"), row.get("piid")
+            if key not in fields:
+                continue
+            if key in observed or type(row.get("value")) is not int:
+                raise Failure("dock.wait")
+            observed[key] = row["value"]
+        if (observed.get((2, 1)) not in (1, 2, 3, 7, 12)
+                or observed.get((2, 2)) != 0 or observed.get((4, 25)) != 0
+                or observed.get((4, 1)) not in (0, 1, 2, 4, 5, 17, 18, 19, 20)):
+            raise Failure("dock.wait")
+        self.home_lock_until = monotonic() + 15
+
     def remote(self, op):
         if not self.catalog[self.api.model].get("drive"):
             raise Failure(UNSUPPORTED)
         if op == "exit":
-            if self.armed_until:
-                self.armed_until = 0
-                self.last = None
-                self._motion(0, 0)
+            self.armed_until = 0
+            self.last = None
+            self._neutral()
             return {"ok": True}
+        if self.neutral_pending:
+            raise Failure("remote.unconfirmed")
         if op != "enter" and monotonic() >= self.armed_until:
             raise Failure(UNSUPPORTED)
         issued = monotonic()
@@ -366,21 +406,22 @@ class Robot:
         if monotonic() - issued > 2:
             self.armed_until = 0
             raise Failure(OFFLINE)
-        if current.get("status") not in (1, 8) or current.get("faults") or current.get("dock"):
+        if current.get("status") not in (1, 8) or current.get("faults") != [] or current.get("dock") != 0:
             self.armed_until = 0
             raise Failure(REJECTED)
         if op != "enter":
             if monotonic() >= self.armed_until:
                 raise Failure(UNSUPPORTED)
             speed, turn = {"forward": (100, 0), "left": (0, 30), "right": (0, -30)}[op]
-            # One discrete step, no auto-repeat. Always send neutral, even on a lost acknowledgement.
+            # A hold can request another step only after this step and its stop have completed.
             self.armed_until = 0
             self.last = None
+            self.neutral_pending = True
             try:
                 self._motion(speed, turn)
                 sleep(0.25)
             finally:
-                self._motion(0, 0)
+                self._neutral()
         self.armed_until = monotonic() + 30
         return {"ok": True}
 
@@ -484,12 +525,14 @@ class Robot:
             return self.remote(op)
         if op in ("poll", "refresh"):
             return self.poll(op == "refresh")
-        if monotonic() < self.armed_until:
-            raise Failure(UNSUPPORTED)
-        if op == "map":
-            return self.map()
         if op == "pose":
             return self.position()
+        if monotonic() < self.armed_until:
+            raise Failure(UNSUPPORTED)
+        if self.neutral_pending and op != "stop":
+            raise Failure("remote.unconfirmed")
+        if op == "map":
+            return self.map()
         if self.last is None:
             raise Failure(UNSUPPORTED)
         ids = req.get("rooms", [])
@@ -506,6 +549,8 @@ class Robot:
         elif op in DOCK or op == "dust":
             siid, aiid, payload = self.station(op)
         elif op in ACTIONS:
+            if op == "home" and self.catalog[self.api.model].get("drive"):
+                self._check_home()
             siid, aiid = ACTIONS[op]
             payload = []
         else:
