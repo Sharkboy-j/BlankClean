@@ -141,7 +141,7 @@ const atlas = (() => {
       bounds: [0, 0, 12144, 8464],
       sample: true,
       bot: [...demoPos, angle],
-      dock: [65, 257],
+      dock: profile()?.illustration ? [74, 257, -90] : [65, 257],
       path: pts,
       walls: [
         [
@@ -343,11 +343,19 @@ const atlas = (() => {
       }
     if (frame.sample) furniture()
     if (!archive) window.coverageUI?.decorate(frame, { cub, cylinder, u })
+    const illustration = frame.mm > 0 ? profile()?.illustration : null
+    const modelScale = illustration && (frame.sample ? (34 * u * 1.18) / illustration.diameter : 1 / frame.mm)
     const metric = !frame.sample && !frame.offline && isHomeCloud(data.provider) && frame.mm > 0
     const l50 = metric && profile()?.name.startsWith('Dreame L50s Pro Ultra')
     if (frame.dock) {
       const [x, z, angle] = frame.dock
-      if (metric) {
+      if (illustration) {
+        const dock = illustration.station(false)
+        dock.scale.setScalar(modelScale)
+        dock.rotation.y = -((angle || 0) * Math.PI) / 180
+        dock.position.set(x, 0, z)
+        scene.add(dock)
+      } else if (metric) {
         // Millimetres in the robot's map frame, independent of home size or zoom.
         const dock = new T.Group()
         scene.add(dock)
@@ -391,27 +399,17 @@ const atlas = (() => {
     }
     bot = new T.Group()
     scene.add(bot)
-    if (metric) {
-      const scale = 350 / (34 * 1.02 * frame.mm)
-      bot.scale.set(scale, 103.8 / (16 * frame.mm), scale)
-    } else bot.scale.setScalar(Math.max(175 / frame.mm / 17, u * (frame.sample ? 1.18 : 0.82)))
-    cylinder(0, 0, 16.7, 5, '#dbe6f5', 1, bot)
-    cylinder(0, 0, 17, 2.5, '#253041', 4.5, bot)
-    cub(0, -16, 11, 2, 3, '#151927', 4, 0.6, bot)
-    cub(0, 5, 7, 3, 0.6, '#a2bacf', 11, 0.24, bot)
-    cylinder(0, 5, 0.85, 0.3, '#38aeff', 11.6, bot)
-    if (l50) {
-      cub(0, -16.6, 12, 1.8, 4.7, '#20232b', 4.2, 0.7, bot)
-      for (const x of [-3.6, 0, 3.6]) {
-        const eye = cylinder(x, -17.5, 0.95, 0.18, '#57728c', 6.5, bot)
-        eye.rotation.x = Math.PI / 2
-      }
-      for (const x of [-6.6, 6.6]) cylinder(x, 8, 6.3, 1.1, '#858b91', 0, bot)
-    }
-    for (const dir of metric ? [1] : [-1, 1]) {
-      const arm = cub(dir * 15, -8, 12, 1.3, 1, '#253041', 0, 0.4, bot)
-      arm.rotation.y = dir * 0.7
-    }
+    const lidar = new T.Vector3(0, 12.5, -6)
+    if (illustration) {
+      const model = illustration.robot(false)
+      // Камера и эффекты карты используют диаметр 34 и направление вперёд по −Z.
+      model.scale.setScalar(34 / illustration.diameter)
+      model.rotation.y = Math.PI
+      bot.add(model)
+      bot.scale.setScalar(modelScale / model.scale.x)
+      model.updateMatrix()
+      lidar.fromArray(illustration.lidar).applyMatrix4(model.matrix)
+    } else standardRobot(metric, l50, u)
     beam = new T.Mesh(
       new T.RingGeometry(26, 27.5, 80),
       new T.MeshBasicMaterial({
@@ -436,8 +434,38 @@ const atlas = (() => {
       }),
     )
     sweep.rotation.x = -Math.PI / 2
-    sweep.position.set(0, 12.5, -6)
+    sweep.position.copy(lidar)
     bot.add(sweep)
+    if (metric) return
+    const ring = mesh(new T.RingGeometry(21, 23, 64), '#087fff', 0, 1.2, 0, bot)
+    ring.rotation.x = -Math.PI / 2
+    const halo = mesh(new T.RingGeometry(17, 34, 64), '#298cff', 0, 0.9, 0, bot)
+    halo.rotation.x = -Math.PI / 2
+    halo.material.transparent = true
+    halo.material.opacity = 0.27
+  }
+  function standardRobot(metric, l50, u) {
+    if (metric) {
+      const scale = 350 / (34 * 1.02 * frame.mm)
+      bot.scale.set(scale, 103.8 / (16 * frame.mm), scale)
+    } else bot.scale.setScalar(Math.max(175 / frame.mm / 17, u * (frame.sample ? 1.18 : 0.82)))
+    cylinder(0, 0, 16.7, 5, '#dbe6f5', 1, bot)
+    cylinder(0, 0, 17, 2.5, '#253041', 4.5, bot)
+    cub(0, -16, 11, 2, 3, '#151927', 4, 0.6, bot)
+    cub(0, 5, 7, 3, 0.6, '#a2bacf', 11, 0.24, bot)
+    cylinder(0, 5, 0.85, 0.3, '#38aeff', 11.6, bot)
+    if (l50) {
+      cub(0, -16.6, 12, 1.8, 4.7, '#20232b', 4.2, 0.7, bot)
+      for (const x of [-3.6, 0, 3.6]) {
+        const eye = cylinder(x, -17.5, 0.95, 0.18, '#57728c', 6.5, bot)
+        eye.rotation.x = Math.PI / 2
+      }
+      for (const x of [-6.6, 6.6]) cylinder(x, 8, 6.3, 1.1, '#858b91', 0, bot)
+    }
+    for (const dir of metric ? [1] : [-1, 1]) {
+      const arm = cub(dir * 15, -8, 12, 1.3, 1, '#253041', 0, 0.4, bot)
+      arm.rotation.y = dir * 0.7
+    }
     cylinder(0, 0, 17, 4, '#ffffff', 7, bot)
     const lidarZ = metric ? 4.5 : -6
     cylinder(0, lidarZ, 5, 3, metric ? '#272a31' : '#ff4328', 11, bot)
@@ -448,13 +476,6 @@ const atlas = (() => {
       for (const x of [-1.4, 1.4]) cylinder(x, -10, 0.65, 0.3, '#f3f6fa', 11.5, bot)
     }
     cylinder(0, lidarZ, 5, 2, '#f3f5ff', 14, bot)
-    if (metric) return
-    const ring = mesh(new T.RingGeometry(21, 23, 64), '#087fff', 0, 1.2, 0, bot)
-    ring.rotation.x = -Math.PI / 2
-    const halo = mesh(new T.RingGeometry(17, 34, 64), '#298cff', 0, 0.9, 0, bot)
-    halo.rotation.x = -Math.PI / 2
-    halo.material.transparent = true
-    halo.material.opacity = 0.27
   }
   function polygon(pts, color) {
     const sh = new T.Shape()

@@ -2,28 +2,9 @@
 const showroom = (() => {
   const T = THREE
   const views = new WeakMap()
-  function show(el, model) {
-    if (views.get(el)?.model === model) return
-    clear(el)
-    let renderer
-    try {
-      renderer = new T.WebGLRenderer({ alpha: true, antialias: true })
-    } catch {
-      const icon = document.createElement('img')
-      icon.src = 'robot.svg'
-      icon.alt = tr('Робот-пылесос')
-      el.append(icon)
-      return
-    }
-    const scene = new T.Scene(),
-      group = new T.Group(),
-      camera = new T.OrthographicCamera(-3, 3, 2, -2, 0.1, 80)
-    scene.add(group)
+  function standard(group, model, tower, l50, proUltra) {
     const p = models[model],
-      tower = !!p.actions.dust,
       brand = model.split('.')[0],
-      l50 = p.kind === 'dreamehome' && tower,
-      proUltra = p.name.startsWith('Dreame L50s Pro Ultra'),
       graphite = !l50 && ['dreame', 'roborock', 'roidmi'].includes(brand),
       body = graphite ? 0x32353c : 0xe0e4ea,
       top = graphite ? 0x424650 : 0xf3f5f7,
@@ -154,6 +135,31 @@ const showroom = (() => {
       cyl(0.119, 0.022, top, 1, x, 1.16)
       cyl(0.033, 0.007, x > 0 ? 0x448edf : 0x8992a1, 1.014, x, 1.16)
     }
+  }
+  function show(el, model) {
+    if (views.get(el)?.model === model) return
+    clear(el)
+    let renderer
+    try {
+      renderer = new T.WebGLRenderer({ alpha: true, antialias: true })
+    } catch {
+      const icon = document.createElement('img')
+      icon.src = 'robot.svg'
+      icon.alt = tr('Робот-пылесос')
+      el.append(icon)
+      return
+    }
+    const scene = new T.Scene(),
+      group = new T.Group(),
+      camera = new T.OrthographicCamera(-3, 3, 2, -2, 0.1, 80)
+    scene.add(group)
+    const p = models[model],
+      tower = !!p.actions.dust,
+      l50 = p.kind === 'dreamehome' && tower,
+      proUltra = p.name.startsWith('Dreame L50s Pro Ultra')
+    const view = p.illustration
+    if (view) view.display(group, scene)
+    else standard(group, model, tower, l50, proUltra)
     scene.add(new T.HemisphereLight(0xffffff, 0x71819b, 1.37))
     for (const [x, y, z, power, color] of [
       [-5, 8, 3, 1.49, 0xfffcf6],
@@ -168,23 +174,24 @@ const showroom = (() => {
     el.append(canvas)
     renderer.setPixelRatio(Math.min(2, devicePixelRatio))
     canvas.setAttribute('aria-label', tr('Условная 3D-модель. Тяните для поворота.'))
-    let angle = l50 ? -0.39 : tower ? -0.49 : -0.67,
+    let angle = view?.angle ?? (l50 ? -0.39 : tower ? -0.49 : -0.67),
       start = null
+    const center = view?.center ?? (tower ? 1.04 : 0)
     const draw = () => {
       const w = el.clientWidth,
         h = el.clientHeight
       if (!w || !h) return
       const height = Math.max(
-          proUltra ? 9.18 : l50 ? 8.68 : tower ? 7.2 : 3.55,
+          view?.height ?? (proUltra ? 9.18 : l50 ? 8.68 : tower ? 7.2 : 3.55),
           ((tower ? 7.95 : 5.15) * h) / w,
         ),
         width = (height * w) / h
       Object.assign(camera, { left: -width / 2, right: width / 2, top: height / 2, bottom: -height / 2 })
       camera.position.set(0, tower ? 6 : 8, 12)
-      camera.lookAt(0, proUltra ? 3.24 : l50 ? 2.89 : tower ? 1.38 : 0.57, 0)
+      camera.lookAt(0, view?.target ?? (proUltra ? 3.24 : l50 ? 2.89 : tower ? 1.38 : 0.57), 0)
       camera.updateProjectionMatrix()
       group.rotation.y = angle
-      group.position.set(tower ? Math.sin(angle) * 1.04 : 0, 0, tower ? Math.cos(angle) * 1.04 : 0)
+      group.position.set(Math.sin(angle) * center, 0, Math.cos(angle) * center)
       renderer.setSize(w, h, false)
       renderer.render(scene, camera)
     }
