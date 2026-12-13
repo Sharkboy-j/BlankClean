@@ -38,6 +38,9 @@ function tr(text) {
 }
 function localizedError(value) {
   const message = String(value)
+  if (message.startsWith('partner.') && window.partnerUI) return window.partnerUI.message(message.slice(8))
+  if (bcLanguage === 'en' && message.includes('TROUVER'))
+    return tr(message.replace('TROUVER', 'Dreamehome')).replace('Dreamehome', 'TROUVER')
   if (bcLanguage === 'en') {
     for (const [re, key, slot] of [
       [

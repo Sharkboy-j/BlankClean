@@ -47,6 +47,69 @@ fn begin(
     Ok(())
 }
 
+#[tauri::command]
+pub fn trouver_begin(
+    state: tauri::State<State>,
+    account: String,
+    password: String,
+    region: String,
+) -> Result<()> {
+    begin(&state, TR, account, password, region)
+}
+
+const TR: &str = "trouver";
+const EC: &str = "ecovacs";
+const EU: &str = "eufy";
+const TY: &str = "tuya";
+const PARTNER_UNSUPPORTED: &str = "Команда недоступна для этого робота.";
+fn partner(p: &str) -> bool {
+    matches!(p, EC | EU | TY)
+}
+
+#[tauri::command]
+pub fn partner_begin(
+    state: tauri::State<State>,
+    service: String,
+    account: String,
+    password: String,
+    region: String,
+) -> Result<()> {
+    let service = match service.as_str() {
+        EC => EC,
+        EU => EU,
+        TY if password.is_empty() => TY,
+        _ => return Err(EXPIRED.into()),
+    };
+    if account.is_empty() || account.len() > 320 || password.len() > 1024 || region.len() > 8 {
+        return Err(EXPIRED.into());
+    }
+    begin(&state, service, account, password, region)
+}
+
+#[tauri::command]
+pub fn partner_verify(state: tauri::State<State>, service: String, code: String) -> Result<()> {
+    let mut pending = lock(&state.auth)?;
+    let login = pending.as_mut().ok_or(EXPIRED)?;
+    if login.provider != service
+        || !matches!(login.provider, EC | TY)
+        || !login.found.as_ref().is_some_and(|v| v["challenge"] == true)
+        || if service == EC {
+            !(4..=10).contains(&code.len()) || !code.bytes().all(|n| n.is_ascii_digit())
+        } else {
+            !code.is_empty()
+        }
+    {
+        return Err(EXPIRED.into());
+    }
+    login.found = None;
+    writeln!(
+        login.input.as_mut().ok_or(EXPIRED)?,
+        "{}",
+        json!({"op":"verify","code":code})
+    )
+    .map_err(|_| EXPIRED.into())
+}
+
 const RR: &str = "roborock";
 const MV: &str = "movahome";
 const DH: &str = "dreamehome";
@@ -54,7 +117,15 @@ const RR_OFFLINE: &str = "Нет ответа от Roborock. Проверьте 
 const RR_UNSUPPORTED: &str = "Эта функция Roborock недоступна для выбранного робота.";
 
 fn provider(unit: &str) -> &'static str {
-    if unit.starts_with("rr") {
+    if unit.starts_with("tr") {
+        TR
+    } else if unit.starts_with("ec") {
+        EC
+    } else if unit.starts_with("eu") {
+        EU
+    } else if unit.starts_with("ty") {
+        TY
+    } else if unit.starts_with("rr") {
         RR
     } else if unit.starts_with("mv") {
         MV
@@ -66,6 +137,10 @@ fn provider(unit: &str) -> &'static str {
 fn operation(service: &str) -> &'static str {
     match service {
         RR => RR,
+        TR => TR,
+        EC => EC,
+        EU => EU,
+        TY => TY,
         MV => "mova",
         _ => "dreame",
     }
@@ -74,6 +149,10 @@ fn operation(service: &str) -> &'static str {
 fn offline_message(service: &str) -> &'static str {
     match service {
         RR => RR_OFFLINE,
+        TR => "Нет ответа от TROUVER.",
+        EC => "Нет ответа от ECOVACS HOME.",
+        EU => "Нет ответа от Eufy Clean.",
+        TY => "Нет ответа от Smart Life / Tuya.",
         MV => "Нет ответа от MOVAhome. Проверьте подключение.",
         _ => OFFLINE,
     }
@@ -82,6 +161,8 @@ fn offline_message(service: &str) -> &'static str {
 fn unsupported(service: &str) -> &'static str {
     match service {
         RR => RR_UNSUPPORTED,
+        TR => "Это устройство TROUVER пока не поддерживается.",
+        EC | EU | TY => PARTNER_UNSUPPORTED,
         MV => "Это устройство MOVAhome пока не поддерживается.",
         _ => UNSUPPORTED,
     }
@@ -152,6 +233,19 @@ fn session(
 }
 
 pub fn choices(login: &mut Login, reply: Value) -> Result<Value> {
+    if partner(login.provider) {
+        if reply["provider"] != login.provider {
+            return Err(EXPIRED.into());
+        }
+        if (login.provider == TY && reply["qr"].as_str().is_some_and(|s| s.len() <= 150000))
+            || (login.provider == EC && reply["codeSent"] == true)
+        {
+            login.found = Some(json!({"challenge":true}));
+            return Ok(
+                json!({"provider":login.provider,"qr":reply["qr"],"codeSent":reply["codeSent"]}),
+            );
+        }
+    }
     if login.provider == RR {
         if reply["provider"] != RR {
             return Err(EXPIRED.into());
@@ -187,7 +281,9 @@ fn exchange(login: &mut Login, req: Value) -> Result<Value> {
 }
 
 pub fn valid_unit(unit: &str) -> bool {
-    (unit.starts_with("dh") || unit.starts_with("mv") || unit.starts_with("rr"))
+    (["dh", "mv", "rr", "tr", "ec", "eu", "ty"]
+        .iter()
+        .any(|prefix| unit.starts_with(prefix)))
         && unit.len() == 18
         && unit[2..].bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -199,7 +295,15 @@ fn store(token: &Value, unit: &str, model: &Value) -> bool {
     if !valid_unit(unit) || !model.is_string() {
         return false;
     }
-    let record = if provider(unit) == RR {
+    let record = if partner(provider(unit)) {
+        if token["provider"] != provider(unit)
+            || !token["auth"].is_object()
+            || token["auth"].get("password").is_some()
+        {
+            return false;
+        }
+        json!({"provider":provider(unit),"auth":token["auth"],"model":model})
+    } else if provider(unit) == RR {
         if !token["account"].is_string()
             || !token["session"]["rriot"].is_object()
             || !token["session"]["token"].is_string()
@@ -343,6 +447,9 @@ pub fn map_access(state: &State, unit: &str, enabled: bool) -> Result<()> {
         .filter(|l| l.found.as_ref().is_some_and(|v| v["unit"] == unit))
         .ok_or(EXPIRED)?;
     if enabled {
+        if partner(login.provider) {
+            return Err(PARTNER_UNSUPPORTED.into());
+        }
         if login.found.as_ref().is_some_and(|v| v["protocol"] == "B01") {
             return Err(RR_UNSUPPORTED.into());
         }
@@ -413,7 +520,10 @@ pub fn zone(state: &State, unit: &str, stamp: u32, area: [i32; 4]) -> Result<()>
     let login = active
         .as_mut()
         .filter(|l| {
-            l.maps && l.provider != RR && l.found.as_ref().is_some_and(|v| v["unit"] == unit)
+            l.maps
+                && !partner(l.provider)
+                && l.provider != RR
+                && l.found.as_ref().is_some_and(|v| v["unit"] == unit)
         })
         .ok_or(EXPIRED)?;
     if area[2].saturating_sub(area[0]) < 500 || area[3].saturating_sub(area[1]) < 500 {
@@ -439,6 +549,15 @@ pub fn device(state: &State, unit: &str, op: &str, value: u8, rooms: &[u32]) -> 
     if op == "disconnect" {
         *active = None;
         return Ok(Value::Null);
+    }
+    if partner(login.provider)
+        && (!matches!(
+            op,
+            "poll" | "refresh" | "start" | "resume" | "pause" | "home" | "stop"
+        ) || value != 0
+            || !rooms.is_empty())
+    {
+        return Err(PARTNER_UNSUPPORTED.into());
     }
     let rr = login.provider == RR;
     let max_room = if rr { 31 } else { 61 };

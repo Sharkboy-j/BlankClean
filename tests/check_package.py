@@ -42,3 +42,19 @@ assert json.loads(result.stdout) == {"error": "Проверьте почту а�
 assert b"BC_REQUEST" not in result.stderr
 assert (root / "licenses" / "roborock-dependencies.txt").is_file()
 print("PASS · Roborock SDK and notices included, invalid email rejected offline")
+
+for service, error in {
+    "trouver": "Проверьте аккаунт и регион TROUVER.",
+    "eufy": "partner.login",
+    "ecovacs": "partner.login",
+    "tuya": "partner.userCode",
+}.items():
+    result = subprocess.run(
+        [str(exe)], input=(json.dumps({"op": service, "region": "test-invalid"}) + "\n").encode(),
+        capture_output=True, timeout=30, check=True,
+    )
+    assert json.loads(result.stdout) == {"error": error}, (service, result.stdout)
+    assert b"BC_REQUEST" not in result.stderr
+    print(f"PASS · {service} loaded offline")
+for filename in ("eufy.txt", "cloud-adapters.txt", "cloud-sources.txt"):
+    assert (root / "licenses" / filename).is_file()

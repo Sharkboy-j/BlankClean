@@ -79,16 +79,19 @@ def splice(obj, top=True):
 
 
 class Cloud:
-    def __init__(self, http, region, account, *, mova=False):
+    def __init__(self, http, region, account, *, mova=False, trouver=False):
         self.mova = mova
+        self.trouver = trouver
+        if trouver and (mova or region not in {"ru", "eu", "sg", "us"}):
+            raise Failure(LOGIN)
         if region not in (MOVA_REGIONS if mova else REGIONS) or not account or len(account) > 320:
             raise Failure(LOGIN)
         self.http = http
         self.http.trust_env = False
         self.region = region
         # Per-session parameters. Never switch services on an authentication failure.
-        self.base = f"https://{region}{S[50] if mova else S[0]}:{S[1]}"
-        self.client_key = S[56] if mova else S[55]
+        self.base = f"https://{region}{S[52] if trouver else S[50] if mova else S[0]}:{S[1]}"
+        self.client_key = S[57] if trouver else S[56] if mova else S[55]
         self.session = secrets.token_hex(16)
         self.tag = S[71] + digest(account + "c")[:8] + S[72] + digest(account + "w")[:8]
         self.auth = {}
@@ -107,6 +110,11 @@ class Cloud:
             S[43]: "Basic " + S[70] if self.mova else S[4],
             S[45]: content_type,
         }
+        if self.trouver:
+            headers[S[42].lower()] = S[80]
+            headers[S[58]] = S[59] + S[67]
+            headers[S[44]] = self.auth.get(S[17]) or S[5][:5] + "5"
+            headers[S[43]] = "Basic " + S[78]
         if self.mova:
             headers[S[61]] = S[62]
         fields = [self.auth.get(k) for k in ("region", "lang", "country")]
@@ -155,16 +163,18 @@ class Cloud:
         token = self.auth.get(S[14])
         if isinstance(token, str) and 0 < len(token) <= 8192:
             record = {"region": self.region, "tag": self.tag, "refresh": token}
+            if self.trouver:
+                record["provider"] = "trouver"
             if self.mova:
                 record["provider"] = "movahome"
             return record
 
     @classmethod
-    def resume(cls, http, record, *, mova=False):
+    def resume(cls, http, record, *, mova=False, trouver=False):
         # Older Dreamehome records have no provider marker.
-        if record.get("provider", "dreamehome") != ("movahome" if mova else "dreamehome"):
+        if record.get("provider", "dreamehome") != ("trouver" if trouver else "movahome" if mova else "dreamehome"):
             raise Failure(EXPIRED)
-        api = cls(http, record.get("region"), "resume", mova=mova)
+        api = cls(http, record.get("region"), "resume", mova=mova, trouver=trouver)
         tag, token = record.get("tag", ""), record.get("refresh", "")
         if (not re.fullmatch(re.escape(S[71]) + "[a-fA-F0-9]{8}" + re.escape(S[72]) + "[a-fA-F0-9]{8}", tag)
                 or not isinstance(token, str) or not 0 < len(token) <= 8192):
@@ -200,7 +210,7 @@ class Cloud:
         self.owner = str(info.get(S[7]) or "")
         # Broker information can only come from the authenticated device detail.
         host, _, port = (info.get(S[8]) or "").lower().partition(":")
-        domain = ".mova-tech.com" if self.mova else ".dreame.tech"
+        domain = ".trouver-tech.com" if self.trouver else ".mova-tech.com" if self.mova else ".dreame.tech"
         if host and not (host.endswith(domain) and re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+", host)):
             raise Failure(OFFLINE)
         self.host = host

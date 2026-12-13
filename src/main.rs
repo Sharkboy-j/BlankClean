@@ -159,7 +159,15 @@ fn account(slot: Option<&str>) -> Result<String> {
         None | Some("legacy") => Ok(ACCOUNT.into()),
         Some(s) if vendor::valid_unit(s) => Ok(format!(
             "BlankClean {} {s}",
-            if s.starts_with("rr") {
+            if s.starts_with("tr") {
+                "TROUVER"
+            } else if s.starts_with("ec") {
+                "ECOVACS HOME"
+            } else if s.starts_with("eu") {
+                "Eufy Clean"
+            } else if s.starts_with("ty") {
+                "Smart Life"
+            } else if s.starts_with("rr") {
                 "Roborock"
             } else if s.starts_with("mv") {
                 "MOVAhome"
@@ -326,7 +334,10 @@ fn pair_inner(
     if current.as_ref().is_some_and(|r| r.remote) {
         return Err("Сначала выйдите из пульта.".into());
     }
-    if matches!(method.as_str(), "dreame" | "mova" | "roborock") {
+    if matches!(
+        method.as_str(),
+        "dreame" | "mova" | "trouver" | "roborock" | "ecovacs" | "eufy" | "tuya"
+    ) {
         return vendor::select(state, &mut current, index, save, &method);
     }
     if method == "saved"
@@ -731,6 +742,9 @@ fn main() {
             map_access,
             vendor::dreame_begin,
             vendor::mova_begin,
+            vendor::trouver_begin,
+            vendor::partner_begin,
+            vendor::partner_verify,
             vendor::roborock_begin,
             vendor::roborock_verify,
             roborock_tool,

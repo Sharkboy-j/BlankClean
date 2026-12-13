@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>BlankClean v1.4.3</title>
+    <title>BlankClean v1.5.0</title>
     <script defer src="english.js"></script>
     <script defer src="edition.js"></script>
     <script defer src="insights.en.js"></script>
@@ -48,6 +48,8 @@
     <script defer src="updates.js"></script>
     <link rel="stylesheet" href="updates.css" />
     <link rel="stylesheet" href="smart.css" />
+    <link rel="stylesheet" href="accounts.css" />
+    <script defer src="accounts.js"></script>
   </head>
   <body>
     <header data-tauri-drag-region>
@@ -730,7 +732,7 @@
           <span>Только локальная сеть</span><input type="checkbox" id="localOnly" role="switch" disabled />
         </label>
         <p class="note">
-          Завершает сеансы Dreamehome, MOVAhome и Roborock. Блокирует вход в облако и загрузку карт для всех роботов.
+          Завершает все облачные сеансы. Блокирует вход в облако и загрузку карт для всех роботов.
         </p>
         <div class="privacyRows">
           <div><i>wifi</i><span>Управление</span><b id="privacyLink"></b></div>
@@ -744,7 +746,7 @@
           <b id="requestCount">—</b>
         </div>
         <p class="note">
-          HTTPS-запросы к Xiaomi Home, Dreamehome, MOVAhome и Roborock с запуска приложения, включая неудачные. Сообщения MQTT не учитываются.
+          HTTPS-запросы к облачным сервисам с запуска приложения, включая неудачные. Сообщения MQTT не учитываются.
         </p>
       </section>
       <p id="macMsg" role="status"></p>
@@ -902,6 +904,10 @@
           <button type="button" data-tab="dreame"><span class="dhMark">D</span><strong>Dreamehome</strong><small>Beta</small></button>
           <button type="button" data-tab="roborock"><span class="rrMark">R</span><strong>Roborock</strong><small>Beta</small></button>
           <button type="button" data-tab="mova"><span class="mvMark">M</span><strong>MOVAhome</strong><small>Beta</small></button>
+          <button type="button" data-tab="trouver"><span class="trMark">T</span><strong>TROUVER</strong><small>Beta</small></button>
+          <button type="button" data-tab="ecovacs"><span class="ecMark">E</span><strong>ECOVACS HOME</strong><small>Beta</small></button>
+          <button type="button" data-tab="eufy"><span class="euMark">eufy</span><strong>Eufy Clean</strong><small>Beta</small></button>
+          <button type="button" data-tab="tuya"><span class="tyMark"><i>home</i></span><strong>Smart Life / Tuya</strong><small>Beta</small></button>
           <button type="button" id="manual" data-tab="local"><i>key-round</i><span></span><i>chevron-right</i></button>
         </div>
         <p class="note" id="blockedHint" hidden>
@@ -930,6 +936,19 @@
             подключения.
           </p>
         </div>
+        <section id="partner" hidden>
+          <form id="partnerForm" autocomplete="off">
+            <label id="countryLine"><span></span><select id="ecCountry"></select></label>
+            <label id="pxUserLine"><span></span><input id="pxUser" required maxlength="254" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+            <label id="pxPassLine"><span></span><input id="pxPass" type="password" maxlength="1024" autocomplete="off"></label>
+            <label id="pxCodeLine" hidden><span></span><input id="pxCode" inputmode="numeric" pattern="[0-9]{4,10}" maxlength="10" autocomplete="off"></label>
+            <div id="pxQR" hidden></div>
+            <button type="submit" class="primary" id="pxSubmit"></button>
+          </form>
+          <div id="pxList"></div>
+          <button type="button" id="pxAgain" hidden>Начать заново</button>
+          <p class="note" id="pxNote"></p>
+        </section>
         <section id="roborock" hidden>
           <div class="dhIntro">
             <div class="radioIcon"><i>cloud</i></div>

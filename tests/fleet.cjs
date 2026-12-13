@@ -75,9 +75,19 @@ const { pathToFileURL } = require('node:url')
     const cmds = async () => p.evaluate(() => calls.filter((c) => c.op === 'device' && c.command !== 'poll'))
     await click('#myBots')
     await click('#catalogTab')
-    assert.equal(await p.locator('#modelList button').count(), 335)
+    assert.equal(await p.locator('#modelList button').count(), 1004)
+    for (const [brand, expected] of [
+      ['TROUVER', 27],
+      ['Dreamehome', 560],
+      ['Q Revo', 1],
+      ['Narwal', 30],
+      ['Viomi', 33],
+    ]) {
+      await p.fill('#modelSearch', brand)
+      assert.equal(await p.locator('#modelList button').count(), expected, brand)
+    }
     await p.fill('#modelSearch', 'MOVAhome')
-    assert.equal(await p.locator('#modelList button').count(), 119)
+    assert.equal(await p.locator('#modelList button').count(), 149)
     await p.fill('#modelSearch', 'D9 Max')
     assert.equal(await p.locator('#modelList button').count(), 7)
     assert.deepEqual(

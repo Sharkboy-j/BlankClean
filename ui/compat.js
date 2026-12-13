@@ -155,6 +155,14 @@ window.compatUI = (() => {
             'Ответы последнего опроса. Отсутствие значения не доказывает, что в роботе нет такого датчика.',
             'Latest poll results. A missing value does not mean the sensor is absent.',
           )
+    } else if (isPartner(p.kind) || (isHomeCloud(p.kind) && !p.map)) {
+      row(t('Управление', 'Control'), vendorName(p.kind), blocked ? 'pending' : 'available')
+      row(t('Показания', 'Readings'), data.mqtt ? 'MQTT / HTTPS' : 'HTTPS')
+      row(tr('Карта'), t('Пока недоступна', 'Not available yet'), 'pending')
+      $('#capNote').textContent = t(
+        'Базовое управление через облако. Набор команд зависит от робота.',
+        'Basic cloud controls. Available commands depend on the robot.',
+      )
     } else if (p.kind === 'roborock') {
       row(
         t('Управление и показания', 'Controls and readings'),

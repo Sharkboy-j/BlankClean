@@ -172,22 +172,31 @@ const lanUI = (() => {
         : phrase('Сеанс действует до закрытия приложения.', 'Signed in until you quit the app.')
       $('#mapSwitch').hidden = !!window.privacyUI?.blocked || !data.hasCloud
       $('#mapAccess').checked = !!data.cloud
-      $('#cloudInfo').textContent = data.cloud
-        ? phrase(
-            'Выбирайте комнаты на карте. Для управления нужен интернет.',
-            'Choose rooms on the map. Controls require an internet connection.',
-          )
-        : data.protocol === 'B01'
+      $('#cloudInfo').textContent =
+        isPartner(data.provider) || (isHomeCloud(data.provider) && !profile().map)
           ? phrase(
-              'Подключение B01. Карты для этой модели пока недоступны.',
-              'B01 connection. Maps are not available for this model yet.',
+              'Для управления нужен интернет. Карты пока недоступны.',
+              'Controls require an internet connection. Maps are not available yet.',
             )
-          : data.provider === 'roborock'
-            ? phrase('Карты отключены. Сеанс Roborock активен.', 'Maps are off. Roborock is still connected.')
-            : phrase(
-                'Карты отключены. Команды идут через Dreamehome.',
-                'Maps are off. Commands use Dreamehome.',
-              ).replace('Dreamehome', vendor)
+          : data.cloud
+            ? phrase(
+                'Выбирайте комнаты на карте. Для управления нужен интернет.',
+                'Choose rooms on the map. Controls require an internet connection.',
+              )
+            : data.protocol === 'B01'
+              ? phrase(
+                  'Подключение B01. Карты для этой модели пока недоступны.',
+                  'B01 connection. Maps are not available for this model yet.',
+                )
+              : data.provider === 'roborock'
+                ? phrase(
+                    'Карты отключены. Сеанс Roborock активен.',
+                    'Maps are off. Roborock is still connected.',
+                  )
+                : phrase(
+                    'Карты отключены. Команды идут через Dreamehome.',
+                    'Maps are off. Commands use Dreamehome.',
+                  ).replace('Dreamehome', vendor)
       return
     }
     $('#connectionState').textContent = online

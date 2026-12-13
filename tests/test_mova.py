@@ -76,13 +76,13 @@ class Mova(unittest.TestCase):
         self.http.get.assert_not_called()
 
     def test_catalog_and_dreamehome_link(self):
-        self.assertEqual(len(dreame.MOVA_MODELS), 119)
+        self.assertEqual(len(dreame.MOVA_MODELS), 149)
         self.assertFalse(dreame.MODELS.keys() & dreame.MOVA_MODELS.keys())
         for model, p in dreame.MOVA_MODELS.items():
-            self.assertEqual(p["layout"], "gen5")
+            self.assertIn(p["layout"], ("gen5", "basic", "d9", "d9plain"))
             self.assertTrue(p["name"].startswith("MOVA "))
             self.api.model = model
-            self.assertEqual(dreame.Robot(self.api).has_detergent, p.get("detergent", True))
+            self.assertEqual(dreame.Robot(self.api).has_detergent, p["layout"] == "gen5" and p.get("detergent", True))
         cloud = Cloud(Mock(), "eu", "fake")
         cloud.devices = Mock(return_value=[dict(INFO, model="dreame.vacuum.r9406")])
         self.assertTrue(dreame.Robot(cloud).discover()["devices"][0]["supported"])

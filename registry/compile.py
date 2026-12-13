@@ -24,8 +24,15 @@ values = dict(status=statuses,charging={1:"charging",2:"notcharging",3:"notcharg
     times={1:"onetime once",2:"twotime twotimes twice",3:"threetime threetimes"},
     route={1:"quick",2:"daily",3:"careful"},avoid={0:"lesscollisions",1:"highcoverage"},
     carpet={0:"selfadaption",1:"avoid",2:"ignore",3:"span"})
-brands=dict(xiaomi="Xiaomi",mijia="Mijia",roborock="Roborock",ijai="IJAI",viomi="Viomi",roidmi="Roidmi",dreame="Dreame")
+brands=dict(xiaomi="Xiaomi",mijia="Mijia",roborock="Roborock",ijai="IJAI",viomi="Viomi",roidmi="Roidmi",dreame="Dreame",
+            narwa="Narwal",eco="ECOVACS",yeedi="Yeedi",xtl="XTL",zhimi="Smartmi",deerma="Deerma",
+            jdyw="JDYW",lambot="Lambot",ilife="ILIFE",zigma="Zigma",**{"360sdj":"360"})
 
+# Marketing names for known miIO model codes from python-roborock.
+roborock_names = dict(a11='T7',a14='T7S',a19='S4 Max',a23='T7S Plus',a26='G10S Pro',
+    a27='S7 MaxV',a29='G10',a34='Q5',a38='Q7 Max',a40='Q7',a46='G10S',a51='S8',
+    a62='S7 Pro Ultra',a65='S7 MaxV Ultra',a70='S8 Pro Ultra',a72='Q5 Pro',
+    a73='Q8 Max',a75='Q Revo / P10')
 def kind(p):
     return p['type'].split(':')[3]
 
@@ -44,6 +51,8 @@ def profile(model, spec):
     read,actions,enum,writes,boolean={},{},{},{},[]
     result=dict(name=brands[brand]+' '+(names.get(code,code.upper()) if brand=='xiaomi' else code.upper()),
                 read=read,actions=actions,enums=enum,writes=writes,bools=boolean,kind='miot')
+    if brand=='roborock' and code in roborock_names:
+        result['name']='Roborock '+roborock_names[code]
     if model=='dreame.vacuum.p2259':result['name']='Dreame D9 Max'
     props={}
     acts={}
@@ -113,8 +122,8 @@ def profile(model, spec):
                 return
     action('start','vacuum.start-sweep')
     action('stop','vacuum.stop-sweeping')
-    action('home','vacuum.stop-and-gocharge battery.start-charge')
-    action('pause','vacuum.pause-sweeping')
+    action('home','vacuum.stop-and-gocharge battery.start-charge vacuum.start-charge')
+    action('pause','vacuum.pause-sweeping vacuum.pause')
     action('resume','vacuum.continue-sweep vacuum-extend.continue-sweep')
     action('locate','identify.identify vacuum-extend.find-vacuum audio.position')
     if 'vacuum-extend.stop-clean' in acts and (brand=='dreame' or code=='c102gl'):

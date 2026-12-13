@@ -5,11 +5,13 @@ fn main() {
         std::fs::write("ui/models.js", models).expect("write profiles");
     }
     println!("cargo:rerun-if-changed=bridge/dreame_models.json");
+    println!("cargo:rerun-if-changed=bridge/trouver_models.json");
     println!("cargo:rerun-if-changed=bridge/mova_models.json");
     let profiles = format!(
-        "const dreameModels = {}\nconst movaModels = {}\n",
+        "const dreameModels = {}\nconst movaModels = {}\nconst trouverModels = {}\n",
         include_str!("bridge/dreame_models.json"),
-        include_str!("bridge/mova_models.json")
+        include_str!("bridge/mova_models.json"),
+        include_str!("bridge/trouver_models.json")
     );
     let file = std::path::Path::new("ui/dreame-models.js");
     if std::fs::read_to_string(file).ok().as_ref() != Some(&profiles) {

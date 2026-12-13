@@ -12,7 +12,7 @@ models={}
 for spec in index['instances']:
     id=spec['model']
     if spec['status']!='released' or ':device:vacuum:' not in spec['type'] or '.vacuum.' not in id:continue
-    if id.split('.')[0] not in ('xiaomi','mijia','dreame','roborock','ijai','viomi','roidmi'):continue
+    if id.split('.')[0] not in ('xiaomi','mijia','dreame','roborock','ijai','viomi','roidmi','narwa','eco','yeedi','xtl','zhimi','deerma','jdyw','lambot','ilife','360sdj','zigma'):continue
     if id not in models or spec['version']>models[id]['version']:models[id]=spec
 def one(item):
     model,entry=item

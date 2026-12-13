@@ -43,15 +43,15 @@ Object.assign(english, {
   'Проверяем движение по карте, без неё — прирост площади за 3 минуты. О контейнере напоминаем по числу уборок, которые видело приложение. Датчик заполнения не используется.':
     'Checks position on the live map or three minutes of area progress offline. Dustbin reminders count observed runs without measuring fill level.',
   'Только локальная сеть': 'Local only',
-  'Завершает сеансы Dreamehome, MOVAhome и Roborock. Блокирует вход в облако и загрузку карт для всех роботов.':
-    'Disconnects Dreamehome, MOVAhome and Roborock. Blocks cloud sign-in and map requests for all robots.',
+  'Завершает все облачные сеансы. Блокирует вход в облако и загрузку карт для всех роботов.':
+    'Ends all cloud sessions. Blocks cloud sign-in and map requests for all robots.',
   Управление: 'Control',
   'Локальный план': 'Saved floor plan',
   'Запись маршрутов': 'Record routes',
   'Сохранённый вход': 'Saved sign-in',
   'Облачные запросы': 'Cloud requests',
-  'HTTPS-запросы к Xiaomi Home, Dreamehome, MOVAhome и Roborock с запуска приложения, включая неудачные. Сообщения MQTT не учитываются.':
-    'HTTPS requests to Xiaomi Home, Dreamehome, MOVAhome and Roborock since launch, including failed attempts. MQTT messages are excluded.',
+  'HTTPS-запросы к облачным сервисам с запуска приложения, включая неудачные. Сообщения MQTT не учитываются.':
+    'HTTPS requests to cloud services since launch, including failed attempts. MQTT messages are excluded.',
   'Разбор карты': 'Map insights',
   Проходы: 'Passes',
   Пробелы: 'Gaps',

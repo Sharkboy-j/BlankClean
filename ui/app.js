@@ -810,6 +810,7 @@ function cancelQR() {
   authVersion++
   window.dreameUI?.reset()
   window.roborockUI?.reset()
+  window.partnerUI?.reset()
   clearTimeout(authTimer)
   $('#qrPic').hidden = true
   $('#qrPic').replaceChildren()
@@ -820,7 +821,7 @@ function cancelQR() {
 }
 function changeTab(next) {
   if (authBusy) return
-  if (['qr', 'dreame', 'mova', 'roborock'].includes(next) && window.privacyUI?.blocked) next = 'local'
+  if ((next === 'qr' || accountTab(next)) && window.privacyUI?.blocked) next = 'local'
   cancelQR()
   response('')
   tab = next
@@ -830,9 +831,10 @@ function changeTab(next) {
   $('#nearby').hidden = tab !== 'nearby'
   $('#local').hidden = tab !== 'local'
   $('#qr').hidden = tab !== 'qr'
-  $('#dreame').hidden = !['dreame', 'mova'].includes(tab)
+  $('#dreame').hidden = !isHomeCloud(homeProvider(tab))
   if (!$('#dreame').hidden) dreameUI.configure(tab)
   $('#roborock').hidden = tab !== 'roborock'
+  partnerUI.configure(tab)
   if (tab === 'nearby' && panel.open && !$('#pairing').hidden) lanUI.search()
 }
 function openPanel(add = false) {
@@ -877,16 +879,21 @@ async function readQR(epoch) {
   try {
     const info = await invoke('qr_read')
     if (epoch !== authVersion) return
+    if (isPartner(info?.provider)) {
+      if (info.provider !== tab) throw tr('Сеанс подключения завершён.')
+      partnerUI.show(info)
+      return
+    }
     if (info?.provider === 'roborock') {
       if (tab === 'roborock') roborockUI.show(info)
       return
     }
     if (isHomeCloud(info?.provider)) {
-      if (info.provider !== tab + 'home') throw tr('Сеанс подключения завершён.')
+      if (info.provider !== homeProvider(tab)) throw tr('Сеанс подключения завершён.')
       dreameUI.show(info.devices)
       return
     }
-    if (['dreame', 'mova', 'roborock'].includes(tab) && info) throw tr('Сеанс подключения завершён.')
+    if (accountTab(tab) && info) throw tr('Сеанс подключения завершён.')
     if (info?.qr) {
       let img = new Image()
       img.src = 'data:image/png;base64,' + info.qr
@@ -1034,8 +1041,7 @@ async function pair(method, index = 0, ip = '', automatic = false, slot = null) 
     clearTimeout(loadTimer)
     selected = []
     some = false
-    if (method !== 'switch')
-      setAuto(savedLogin && (!['dreame', 'mova', 'roborock'].includes(method) || $('#save').checked))
+    if (method !== 'switch') setAuto(savedLogin && (!accountTab(method) || $('#save').checked))
     window.brain?.sample(result)
     online = true
     const keepEngine = current === 'engineering' && !isAccount(profile().kind)
@@ -1064,11 +1070,9 @@ async function pair(method, index = 0, ip = '', automatic = false, slot = null) 
   } catch (err) {
     if ($('#fleetPanel').open) $('#fleetMsg').textContent = localizedError(err)
     else if (!automatic) {
-      if (['dreame', 'mova', 'roborock'].includes(method)) cancelQR()
+      if (accountTab(method)) cancelQR()
       response(err)
-      const hint =
-        ease.advice(err, method) ||
-        (!['dreame', 'mova', 'roborock'].includes(method) && window.privacyUI?.hint(err))
+      const hint = ease.advice(err, method) || (!accountTab(method) && window.privacyUI?.hint(err))
       if (hint) $('#response').textContent += ' ' + hint
       if (demo && autoEnabled() && fleet.preferred()) retryLater()
     } else if (!String(err).startsWith('Нет сохранённого')) {

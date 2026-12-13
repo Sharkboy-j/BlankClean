@@ -13,6 +13,8 @@ python -m pip install -r bridge/requirements.txt
 PYTHONPATH=bridge python tests/test_cloud.py
 PYTHONPATH=bridge python tests/test_dreame.py
 PYTHONPATH=bridge python tests/test_mova.py
+PYTHONPATH=bridge python tests/test_trouver.py
+PYTHONPATH=bridge python -m unittest discover -s tests -p test_partners.py
 PYTHONPATH=bridge python tests/test_roborock.py
 bash bridge/build.sh
 cargo test --release --locked
@@ -43,7 +45,7 @@ Installers appear under target/release/bundle. Each platform config includes the
 ```sh
 npm install --no-save --no-package-lock playwright@1.62.1
 npx playwright install chromium
-for name in interface diagnostics restart pro fleet network offline languages local11 activity dreame roborock smart updates
+for name in interface diagnostics restart pro fleet network offline languages local11 activity dreame roborock accounts smart updates
 do
   node "tests/$name.cjs" || exit 1
 done

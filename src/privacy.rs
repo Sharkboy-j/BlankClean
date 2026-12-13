@@ -19,6 +19,10 @@ pub struct Gate {
     login: Arc<AtomicU64>,
     maps: Arc<AtomicU64>,
     dreame: Arc<AtomicU64>,
+    trouver: Arc<AtomicU64>,
+    ecovacs: Arc<AtomicU64>,
+    eufy: Arc<AtomicU64>,
+    tuya: Arc<AtomicU64>,
     mova: Arc<AtomicU64>,
     roborock: Arc<AtomicU64>,
 }
@@ -37,6 +41,10 @@ impl Gate {
     pub fn register(&mut self, mut child: Child, operation: &str) -> Result<Worker> {
         let stream = child.stderr.take().ok_or(FAILED)?;
         let count = match operation {
+            "trouver" => self.trouver.clone(),
+            "ecovacs" => self.ecovacs.clone(),
+            "eufy" => self.eufy.clone(),
+            "tuya" => self.tuya.clone(),
             "mova" => self.mova.clone(),
             "dreame" => self.dreame.clone(),
             "roborock" => self.roborock.clone(),
@@ -78,7 +86,7 @@ impl Gate {
         Ok(())
     }
     fn summary(&self) -> Value {
-        json!({"blocked":self.blocked,"login":self.login.load(Ordering::Relaxed),"maps":self.maps.load(Ordering::Relaxed),"roborock":self.roborock.load(Ordering::Relaxed),"mova":self.mova.load(Ordering::Relaxed),"dreame":self.dreame.load(Ordering::Relaxed)})
+        json!({"blocked":self.blocked,"login":self.login.load(Ordering::Relaxed),"maps":self.maps.load(Ordering::Relaxed),"roborock":self.roborock.load(Ordering::Relaxed),"trouver":self.trouver.load(Ordering::Relaxed),"ecovacs":self.ecovacs.load(Ordering::Relaxed),"eufy":self.eufy.load(Ordering::Relaxed),"tuya":self.tuya.load(Ordering::Relaxed),"mova":self.mova.load(Ordering::Relaxed),"dreame":self.dreame.load(Ordering::Relaxed)})
     }
 }
 #[tauri::command]
@@ -122,7 +130,7 @@ fn persists_and_denies_both_helpers() {
     assert!(other.allow().is_ok());
     assert_eq!(
         other.summary(),
-        json!({"blocked":false,"dreame":0,"mova":0,"roborock":0,"maps":0,"login":0})
+        json!({"blocked":false,"dreame":0,"mova":0,"trouver":0,"ecovacs":0,"eufy":0,"tuya":0,"roborock":0,"maps":0,"login":0})
     );
 }
 
@@ -152,7 +160,7 @@ fn count_markers_terminate_active_worker_and_block_relaunch() {
     }
     assert_eq!(
         gate.summary(),
-        json!({"blocked":false,"dreame":0,"mova":0,"roborock":0,"maps":2,"login":0})
+        json!({"blocked":false,"dreame":0,"mova":0,"trouver":0,"ecovacs":0,"eufy":0,"tuya":0,"roborock":0,"maps":2,"login":0})
     );
     gate.set(true).unwrap();
     assert!(worker.lock().unwrap().try_wait().unwrap().is_some());

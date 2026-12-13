@@ -38,13 +38,13 @@ def fetch_object(api, name):
         url = url.get("url")
     parsed = urlsplit(url)
     hosts = (
-        ".mova-tech.com" if getattr(api, "mova", False) is True else ".dreame.tech",
+        ".trouver-tech.com" if getattr(api, "trouver", False) is True else ".mova-tech.com" if getattr(api, "mova", False) is True else ".dreame.tech",
         ".amazonaws.com",
         ".amazonaws.com.cn",
         ".aliyuncs.com",
         ".cloudfront.net",
         ".myqcloud.com",
-        *(() if getattr(api, "mova", False) is True else (".dreamehome.com",)),
+        *(() if getattr(api, "mova", False) is True or getattr(api, "trouver", False) is True else (".dreamehome.com",)),
     )
     if (
         parsed.scheme != "https"

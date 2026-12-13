@@ -12,7 +12,13 @@ const ease = (() => {
     if (!id) pic.classList.add('unknown')
     else if (id.startsWith('roborock.')) pic.classList.add('graphite')
     else if (id.startsWith('dreame.')) pic.classList.add('pearl')
-    if (models[id]?.actions?.dust || dreameModels[id] || movaModels[id]) pic.classList.add('tower')
+    if (
+      models[id]?.actions?.dust ||
+      dreameModels[id] ||
+      movaModels[id] ||
+      trouverModels[id]?.layout === 'gen5'
+    )
+      pic.classList.add('tower')
     return pic
   }
   function tab(next) {
@@ -26,6 +32,8 @@ const ease = (() => {
         qr: 'Xiaomi Home',
         dreame: 'Dreamehome',
         mova: 'MOVAhome',
+        trouver: 'TROUVER',
+        ...partnerNames,
         roborock: 'Roborock',
       }[next]
     $('#saveline').hidden = next === 'nearby'
@@ -112,7 +120,7 @@ const ease = (() => {
         'Выберите регион, в котором зарегистрирован аккаунт, и проверьте вход в приложении производителя.',
         'Use your account’s region and check that you can sign in to the vendor app.',
       )
-    if (['dreame', 'mova', 'roborock'].includes(method) || isAccount(method))
+    if (accountTab(method))
       return t(
         'Проверьте интернет и статус робота в приложении производителя.',
         'Check your internet connection and the robot in its mobile app.',

@@ -117,7 +117,7 @@ class Protocol(unittest.TestCase):
         self.assertEqual(self.http.post.call_count, 5)
 
     def test_profiles_and_invalid_session(self):
-        self.assertEqual(len(dreame.MODELS), 43)
+        self.assertEqual(len(dreame.MODELS), 560)
         self.assertNotIn("dreame.vacuum.r5039x", dreame.MODELS)
         self.robot.robots = [(DID, "dreame.vacuum.r5039x")]
         for index in (0, -1, True, 4):

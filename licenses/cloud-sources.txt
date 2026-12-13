@@ -1,0 +1,176 @@
+BlankClean 1.5.0 CloudBridge sources
+
+Source code for the adapter, build scripts and pinned requirements
+https://github.com/tbhworld/BlankClean/tree/v1.5.0/bridge
+https://github.com/tbhworld/BlankClean/blob/v1.5.0/docs/build.md
+https://github.com/tbhworld/BlankClean/blob/v1.5.0/.github/workflows/desktop.yml
+
+The desktop and the separately launched CloudBridge communicate through
+private pipes. BlankClean's own code is available under the MIT license.
+The packaged CloudBridge includes the unmodified deebot-client library
+under GPL-3.0-or-later. The combined helper is distributed under GPLv3.
+See cloud-adapters.txt for the license text and eufy.txt for the MQTT credit.
+There is no warranty, to the extent permitted by applicable law.
+
+Source archives for the Python dependencies used to build the helper follow.
+Python 3.14 sources are available at https://www.python.org/downloads/source/
+
+altgraph 0.17.5
+https://files.pythonhosted.org/packages/7e/f8/97fdf103f38fed6792a1601dbc16cc8aac56e7459a9fff08c812d8ae177a/altgraph-0.17.5.tar.gz
+SHA256 c87b395dd12fabde9c99573a9749d67da8d29ef9de0125c7f536699b4a9bc9e7
+
+certifi 2026.11.20
+https://files.pythonhosted.org/packages/51/33/4cd27639502f010084bcef7a2036391dd637439901341ce1a530f36f6e51/certifi-2026.11.20.tar.gz
+SHA256 af1cb240a8133f105aa52684a3a3258339d7f2fd0bd4e2812698ff5cf5588c4e
+
+cffi 2.1.1
+https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz
+SHA256 dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be
+
+charset-normalizer 3.5.3
+https://files.pythonhosted.org/packages/c2/c3/cae6d3bdefd96a941ffc247c714ac4babc488a69012e11c058f6c17c6c47/charset_normalizer-3.5.3.tar.gz
+SHA256 a250888753faa289e2997962fbb17c4960cbdb58575533ca6fceee68c224bdff
+
+cryptography 51.0.1
+https://files.pythonhosted.org/packages/e5/a7/3c9b78fd33e9c264b88fb9233dba784eb3516c892386b404f93e4cb5c68b/cryptography-51.0.1.tar.gz
+SHA256 1f763c5bcb70bd3edcf94ba085ea576de3e1f8ca77703b7c06838a67762d7483
+
+idna 3.22
+https://files.pythonhosted.org/packages/f4/93/83426e4c44739bb1a111a50d9bbb4a6153da9626b0a662a5abf646d95a02/idna-3.22.tar.gz
+SHA256 136575f565152762663bf6bd8c7f11b78fc2e31c9b7bc2305c5a7bc61b7788ed
+
+macholib 1.16.4
+https://files.pythonhosted.org/packages/10/2f/97589876ea967487978071c9042518d28b958d87b17dceb7cdc1d881f963/macholib-1.16.4.tar.gz
+SHA256 f408c93ab2e995cd2c46e34fe328b130404be143469e41bc366c807448979362
+
+packaging 26.4
+https://files.pythonhosted.org/packages/c3/75/ffb1dc0ed12352139fb4ca0e3fde4325a23e3d0f3f40efe89717bc4f557b/packaging-26.4.tar.gz
+SHA256 c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a
+
+paho-mqtt 2.1.0
+https://files.pythonhosted.org/packages/39/15/0a6214e76d4d32e7f663b109cf71fb22561c2be0f701d67f93950cd40542/paho_mqtt-2.1.0.tar.gz
+SHA256 12d6e7511d4137555a3f6ea167ae846af2c7357b10bc6fa4f7c3968fc1723834
+
+pillow 13.0.0
+https://files.pythonhosted.org/packages/ce/a4/9cc30690a394a8305e8be4c9036aa16d0dfddadd09079860b582f562496d/pillow-13.0.0.tar.gz
+SHA256 cdcd1ba258178f7356d74170c9a81ba4eab6a5d55748bc402a5a2a6fe6be3510
+
+pycparser 3.12
+https://files.pythonhosted.org/packages/cb/27/eeb9f307bf07060f3d9f9aa0fb8c15b01bdfded0a941e4b2719c7f94cacd/pycparser-3.12.tar.gz
+SHA256 f03387877eab82ce01bbdfd0ba7252ee55a90b1c708d5129e2ce915475cf1db6
+
+pyinstaller 6.22.3
+https://files.pythonhosted.org/packages/63/41/f90302845945abd4ed647933ff5ee7c6ac93983187be67f897b6cb613331/pyinstaller-6.22.3.tar.gz
+SHA256 05eb2f5615503e72939a7224d68b4aff572c6b0438ee4a17d0a4b481f399362d
+
+pyinstaller-hooks-contrib 2026.11
+https://files.pythonhosted.org/packages/3f/e8/6b548b5b5a43e830406ba8bbcaffaa15e1488d4ea5f5abd774db96976d0b/pyinstaller_hooks_contrib-2026.11.tar.gz
+SHA256 f7e95f6fccc8a7120464fb3cd2bcaad8e89009665290cedb1e72231fc0314de8
+
+requests 2.34.2
+https://files.pythonhosted.org/packages/ac/c3/e2a2b89f2d3e2179abd6d00ebd70bff6273f37fb3e0cc209f48b39d00cbf/requests-2.34.2.tar.gz
+SHA256 f288924cae4e29463698d6d60bc6a4da69c89185ad1e0bcc4104f584e960b9ed
+
+setuptools 84.2.1
+https://files.pythonhosted.org/packages/70/b3/c19426f783614d625699a4b247faf628ea9ab1db228674491767b417f9e1/setuptools-84.2.1.tar.gz
+SHA256 3ff8b3b5492a0aa66960f4419365a86b84e013070d4313e4d4a6894f5d64d6bc
+
+urllib3 2.8.0
+https://files.pythonhosted.org/packages/e3/05/b17359e1cefb4f909b5e40b1b90a496d987258916dbbf88e842c729f510e/urllib3-2.8.0.tar.gz
+SHA256 63bf2ead4c879426ebf22ef2a781eeb4aa3b4ae798a0435506f8687fd5bb9b63
+
+aiohappyeyeballs 2.7.1
+https://files.pythonhosted.org/packages/ce/f4/eec0465c2f67b2664688d0240b3212d5196fd89e741df67ddb81f8d35658/aiohappyeyeballs-2.7.1.tar.gz
+SHA256 065665c041c42a5938ed220bdcd7230f22527fbec085e1853d2402c8a3615d9d
+
+aiohttp 3.14.5
+https://files.pythonhosted.org/packages/6c/4c/bdccd81e9ee225b69c60e7766c9a5b05364f118f4d383713b89a682d772d/aiohttp-3.14.5.tar.gz
+SHA256 5558a7f5a05af9ecf744af91e5baefc436f93c9333e656c27ec253f9a6bbe178
+
+aiomqtt 2.5.1
+https://files.pythonhosted.org/packages/70/44/cfc58272783a11729462dc6df5adbfeabd084f840f609054ac772ae98c19/aiomqtt-2.5.1.tar.gz
+SHA256 25a0a47d157e8f158d2da1110ea4786c0615518751e94f7b04976c977a8ff20d
+
+aiosignal 1.4.0
+https://files.pythonhosted.org/packages/61/62/06741b579156360248d1ec624842ad0edf697050bbaf7c3e46394e106ad1/aiosignal-1.4.0.tar.gz
+SHA256 f47eecd9468083c2029cc99945502cb7708b082c232f9aca65da147157b251c7
+
+attrs 26.1.0
+https://files.pythonhosted.org/packages/9a/8e/82a0fe20a541c03148528be8cac2408564a6c9a0cc7e9171802bc1d26985/attrs-26.1.0.tar.gz
+SHA256 d03ceb89cb322a8fd706d4fb91940737b6642aa36998fe130a9bc96c985eff32
+
+construct 2.10.70
+https://files.pythonhosted.org/packages/02/77/8c84b98eca70d245a2a956452f21d57930d22ab88cbeed9290ca630cf03f/construct-2.10.70.tar.gz
+SHA256 4d2472f9684731e58cc9c56c463be63baa1447d674e0d66aeb5627b22f512c29
+
+frozenlist 1.8.0
+https://files.pythonhosted.org/packages/2d/f5/c831fac6cc817d26fd54c7eaccd04ef7e0288806943f7cc5bbf69f3ac1f0/frozenlist-1.8.0.tar.gz
+SHA256 3ede829ed8d842f6cd48fc7081d7a41001a56f1f38603f9d49bf3020d59a31ad
+
+multidict 7.2.1
+https://files.pythonhosted.org/packages/7b/6b/29ef8e752f5854dcc267ded0652c475bec99b86f255957a0d4fcad657b18/multidict-7.2.1.tar.gz
+SHA256 e8af3e6f1bdbc31fd762b094133b478b89988eaebc63cbe82b1d9e3bbd15cede
+
+propcache 0.5.4
+https://files.pythonhosted.org/packages/b3/9a/9fbf4e4ec0c2d7f1c32519fff782ef467859b8faa9fbc5331a96f6395d43/propcache-0.5.4.tar.gz
+SHA256 ff6b113f50bc066a698db5d944d2c6dc7507168dd3341e255a8892fd0715a558
+
+protobuf 7.37.0
+https://files.pythonhosted.org/packages/27/0a/5c3fb7b817c1ff3be1813a36ffc22cfdd92777109d6e630b7eead6a26eb8/protobuf-7.37.0.tar.gz
+SHA256 0d80590cc4d9a7b0ef96537fe9e4dcb5abc9219eea11c8f1db59156940a8ea68
+
+pycryptodome 4.7.0
+https://files.pythonhosted.org/packages/70/b4/824650b6e99ea44e9f5c10f72e39f50f7d5c146cc0cc6378865d132e9666/pycryptodome-4.7.0.tar.gz
+SHA256 64bca4827d2cd3aa068645da98195797283b0ff5a1a4171576539bb537ccda55
+
+pycryptodomex 3.24.2
+https://files.pythonhosted.org/packages/f3/c2/f5855412372e47d635599a97c00cfcf9fc40accac9436a11bf9ded19f859/pycryptodomex-3.24.2.tar.gz
+SHA256 e4dbc29e2575365d15e272f769329106277649aea081e2119cf43d66950f8f8f
+
+pyrate-limiter 4.6.0
+https://files.pythonhosted.org/packages/c0/6b/e7b8b1068c86bd9bc4397b80a0e89a0890706a8441c76df118afac17972e/pyrate_limiter-4.6.0.tar.gz
+SHA256 9530258e021193e776ff348a95106c88569e033fa43248e5fc484959ae9d4b40
+
+python-roborock 7.40.1
+https://files.pythonhosted.org/packages/55/4a/83275b52cca8b93a2d07f718305657b88e8693151588c99ed9c8019d540e/python_roborock-7.40.1.tar.gz
+SHA256 7a8d5aabda2d0cde9cf2c2b16e5168ece247bf0cfd9495410d964bb20959f04f
+
+vacuum-map-parser-base 0.1.5
+https://files.pythonhosted.org/packages/8f/f8/5633c2d294ce0102bdfc008684a937d50cf59bab48286de962997e108db3/vacuum_map_parser_base-0.1.5.tar.gz
+SHA256 efbf889ae7a7a8fe6478354a1711e857ee781c2d7f3a09e5b30e714b60036c4a
+
+vacuum-map-parser-roborock 0.1.5
+https://files.pythonhosted.org/packages/e1/7c/2145c808234bb5da7cac5218bfd219715a2f995cca8a36015380cf3f490f/vacuum_map_parser_roborock-0.1.5.tar.gz
+SHA256 906109447d350f493ba8b59496c1d3075f4527173d7b02842d63a897da11ea1e
+
+yarl 1.25.1
+https://files.pythonhosted.org/packages/75/16/e8be8e2fb175bbf41a0680381a319f1199fae256588241a2ac8677eafb49/yarl-1.25.1.tar.gz
+SHA256 03dd38de09bc213e9a8b29761eec33ee1d5318dac0e49d8af36e4d27830e23a7
+
+cachetools 8.0.5
+https://files.pythonhosted.org/packages/70/8f/a366660659cbbb76e9667021694495a74d4078074320cd6d757aeaa79fa2/cachetools-8.0.5.tar.gz
+SHA256 cc2dbc2ee6c37e275b479eb2d3600582ac084a2018c19d2365be32f039264300
+
+deebot-client 18.9.0
+https://files.pythonhosted.org/packages/9d/98/63ff1a0dd2255c9810890f64ce65af9de5ab83d7dc6024348a998f614c75/deebot_client-18.9.0.tar.gz
+SHA256 eaa84623ebab564221c7c311edfa49ef92a1bf9d409d8d7b877d895814408696
+
+defusedxml 0.7.1
+https://files.pythonhosted.org/packages/0f/d5/c66da9b79e5bdb124974bfe172b4daf3c984ebd9c2a06e2b8a4dc7331c72/defusedxml-0.7.1.tar.gz
+SHA256 1bb3032db185915b62d7c6209c5a8792be6a32ab2fedacc84e01b52c51aa3e69
+
+meteorjson 3.13.0
+https://files.pythonhosted.org/packages/6b/5f/a1672c32245cba237bbd77c2fafbb07ca50fd5330c1268c694259ddbc947/meteorjson-3.13.0.tar.gz
+SHA256 0e88f4df859e88580cda521e9c84a22260f35cddd94fe9be91b2938e6ba35cdd
+
+qrcode 8.2
+https://files.pythonhosted.org/packages/8f/b2/7fc2931bfae0af02d5f53b174e9cf701adbb35f39d69c2af63d4a39f81a9/qrcode-8.2.tar.gz
+SHA256 35c3f2a4172b33136ab9f6b3ef1c00260dd2f66f858f24d88418a015f446506c
+
+tuya-device-sharing-sdk 0.2.15
+https://files.pythonhosted.org/packages/4f/ed/1b29b857830d31ade134d3cb733c2a1555a5a919c897b5c32aa5737fc014/tuya_device_sharing_sdk-0.2.15.tar.gz
+SHA256 360e29e95b63019ba179b8b9b43530fd4f02647ec41deaedd735b753d7877041
+
+tuya-device-handlers 2026.12.2
+https://files.pythonhosted.org/packages/fe/d2/52567b77cc217f742c3b279f3ed32a83a4a34436f4be15ff05722fdfe399/tuya_device_handlers-2026.12.2.tar.gz
+SHA256 c747b341db04ec798dbbe272a4d14ac4b1009bc6186c8309f78440f8da84c4bc

@@ -1,4 +1,4 @@
-"""One private pipe, one Dreamehome or MOVAhome session. Never send credentials to the WebView."""
+"""One private pipe, one Dreamehome, TROUVER or MOVAhome session. Never send credentials to the WebView."""
 
 import hashlib
 import json
@@ -13,6 +13,7 @@ from dreame_api import OFFLINE, Cloud, Failure
 from xiaomi_vacuum_sdk.map.coordinate_system import CoordinateSystem
 
 MODELS = json.loads(Path(__file__).with_name("dreame_models.json").read_text(encoding="utf-8"))
+TROUVER_MODELS = json.loads(Path(__file__).with_name("trouver_models.json").read_text(encoding="utf-8"))
 MOVA_MODELS = json.loads(Path(__file__).with_name("mova_models.json").read_text(encoding="utf-8"))
 # Some MOVA vacuums are linked to Dreamehome. Never infer the account from the model prefix.
 DREAME_CATALOG = {**MODELS, **MOVA_MODELS}
@@ -49,6 +50,9 @@ HOURS = {
 EXTRA = {k: FIELDS[k] for k in ((18, 1), (20, 1))}
 PERIODIC = {**HOURS, **EXTRA}
 STATUS = {k: v for k, v in FIELDS.items() if k not in EXTRA}
+# Recognised models without a verified map/settings layout. Probe the common
+# read-only properties first and only expose whole-house lifecycle actions.
+BASIC = {(2, 1), (2, 2), (3, 1), (4, 2), (4, 3)}
 D9 = ("d9plain", "d9")
 D9_WATER = (4, 5)
 D9_STATUS = {
@@ -117,6 +121,8 @@ def readings(rows, layout="gen5"):
         value = row.get("value")
         if not all(type(v) is int for v in key) or key not in READS or type(value) is not int:
             continue
+        if layout == "basic" and key not in BASIC:
+            continue
         if layout in D9 and key not in D9_STATUS and key not in D9_COUNTERS:
             continue
         if key == D9_WATER and layout not in D9:
@@ -157,15 +163,16 @@ def readings(rows, layout="gen5"):
     return out
 
 
-def unit_id(region, did, mova=False):
-    return ("mv" if mova else "dh") + hashlib.sha256(f"{region}:{did}".encode()).hexdigest()[:16]
+def unit_id(region, did, mova=False, trouver=False):
+    return ("tr" if trouver else "mv" if mova else "dh") + hashlib.sha256(f"{region}:{did}".encode()).hexdigest()[:16]
 
 
 class Robot:
     def __init__(self, api):
         self.api = api
         self.mova = getattr(api, "mova", False) is True
-        self.catalog = MOVA_MODELS if self.mova else DREAME_CATALOG
+        self.trouver = getattr(api, "trouver", False) is True
+        self.catalog = TROUVER_MODELS if self.trouver else MOVA_MODELS if self.mova else DREAME_CATALOG
         self.robots = []
         self.unit = None
         self.lock = Lock()
@@ -195,7 +202,7 @@ class Robot:
             model, did = d.get("model"), str(d.get("did") or "")
             if not isinstance(model, str):
                 continue
-            if not model.startswith(("dreame.vacuum.", "mova.vacuum.")) or not re.fullmatch("[a-zA-Z0-9_-]{1,80}", did):
+            if not model.startswith(("dreame.vacuum.", "mova.vacuum.", "trouver.vacuum.")) or not re.fullmatch("[a-zA-Z0-9_-]{1,80}", did):
                 continue
             self.robots.append((did, model))
             choices.append(
@@ -217,7 +224,7 @@ class Robot:
 
     @property
     def has_detergent(self):
-        return self.layout not in (*D9, "l10") and self.catalog[self.api.model].get("detergent", True)
+        return self.layout not in (*D9, "l10", "basic") and self.catalog[self.api.model].get("detergent", True)
 
     def read(self, fields):
         layout = self.layout
@@ -228,7 +235,7 @@ class Robot:
         params = [
             {"did": ref, "siid": s, "piid": p}
             for (s, p), (_, ref) in fields.items()
-            if not ((layout != "gen5" and s == 28) or (not self.has_detergent and s == 20))
+            if (layout != "basic" or (s,p) in BASIC) and not ((layout != "gen5" and s == 28) or (not self.has_detergent and s == 20))
         ]
         return readings(self.api.send("get_properties", params), layout)
 
@@ -268,12 +275,12 @@ class Robot:
             "reported": list(self.values),
             "model": self.api.model,
             "unit": self.unit,
-            "provider": "movahome" if self.mova else "dreamehome",
+            "provider": "trouver" if self.trouver else "movahome" if self.mova else "dreamehome",
             "mqtt": self.api.subscribed,
             "rooms": self.rooms,
             "floor": self.floor,
             "cloud": False,
-            "hasCloud": True,
+            "hasCloud": self.layout != "basic",
         }
 
     def map(self):
@@ -465,11 +472,13 @@ class Robot:
             if model not in self.catalog:
                 raise Failure(UNSUPPORTED)
             self.api.select(did, model)
-            self.unit = unit_id(self.api.region, did, self.mova)
+            self.unit = unit_id(self.api.region, did, self.mova, self.trouver)
             self.robots.clear()
             self.api.subscribe(self.changed)
             return self.poll()
         if req.get("unit") != self.unit:
+            raise Failure(UNSUPPORTED)
+        if self.layout == "basic" and (op not in (*ACTIONS,"poll","refresh") or req.get("rooms")):
             raise Failure(UNSUPPORTED)
         if op in ("enter", "forward", "left", "right", "exit"):
             return self.remote(op)
@@ -510,22 +519,23 @@ class Robot:
 
 def serve(req, http, stream, output):
     mova = req.get("op") == "mova"
+    trouver = req.get("op") == "trouver"
 
     def error(message):
-        output(error=message.replace("Dreamehome", "MOVAhome") if mova else message)
+        output(error=message.replace("Dreamehome", "TROUVER" if trouver else "MOVAhome") if mova or trouver else message)
 
     api = None
     try:
         saved = req.pop("resume", None)
         if saved is not None:
-            api = Cloud.resume(http, saved, mova=mova)
+            api = Cloud.resume(http, saved, mova=mova, **({"trouver": True} if trouver else {}))
             # A refresh token may be single-use. Persist its replacement before
             # device discovery, even when the robot is currently offline.
             api.renewed = lambda: output(_renew=api.session_record())
             api.login()
         else:
             account = req.pop("account", "").strip()
-            api = Cloud(http, req.get("region"), account, mova=mova)
+            api = Cloud(http, req.get("region"), account, mova=mova, **({"trouver": True} if trouver else {}))
             api.login(account, req.pop("password", ""))
             del account
         robot = Robot(api)
@@ -535,7 +545,7 @@ def serve(req, http, stream, output):
                 (
                     i
                     for i, (did, model) in enumerate(robot.robots)
-                    if unit_id(api.region, did, mova) == req["unit"] and model == saved["model"]
+                    if unit_id(api.region, did, mova, trouver) == req["unit"] and model == saved["model"]
                 ),
                 None,
             )

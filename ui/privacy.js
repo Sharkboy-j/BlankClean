@@ -20,6 +20,8 @@ window.privacyUI = (() => {
       $('[data-tab=qr]'),
       $('[data-tab=dreame]'),
       $('[data-tab=mova]'),
+      $('[data-tab=trouver]'),
+      ...Object.keys(partnerNames).map((key) => $('[data-tab=' + key + ']')),
       $('[data-tab=roborock]'),
     ])
       node.hidden = blocked
@@ -75,7 +77,10 @@ window.privacyUI = (() => {
     put(
       'requestCount',
       stats
-        ? stats.login + stats.maps + (stats.mova || 0) + (stats.dreame || 0) + (stats.roborock || 0)
+        ? ['login', 'maps', 'mova', 'dreame', 'roborock', 'trouver', ...Object.keys(partnerNames)].reduce(
+            (sum, key) => sum + (stats[key] || 0),
+            0,
+          )
         : '—',
     )
     put(
@@ -87,7 +92,11 @@ window.privacyUI = (() => {
             stats.maps +
             (stats.mova ? '  ·  MOVAhome ' + stats.mova : '') +
             (stats.dreame ? '  ·  Dreamehome ' + stats.dreame : '') +
-            (stats.roborock ? '  ·  Roborock ' + stats.roborock : '')
+            (stats.roborock ? '  ·  Roborock ' + stats.roborock : '') +
+            ['trouver', ...Object.keys(partnerNames)]
+              .filter((k) => stats[k])
+              .map((k) => '  ·  ' + vendorName(k) + ' ' + stats[k])
+              .join('')
         : phrase('Счётчик недоступен', 'Counter unavailable'),
     )
   }

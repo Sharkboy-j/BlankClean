@@ -139,7 +139,10 @@ def main():
     if req.get("op") == "roborock":
         from rr_cloud import serve
         return serve(req, sys.stdin, output)
-    if req.get("op") in ("dreame", "mova"):
+    if req.get("op") in ("ecovacs", "eufy", "tuya"):
+        from partners import serve
+        return serve(req, sys.stdin, output)
+    if req.get("op") in ("dreame", "mova", "trouver"):
         from dreame import serve
         return serve(req, metered(requests.Session()), sys.stdin, output)
     if req.get("region") not in REGIONS:
