@@ -108,6 +108,19 @@ fn dock_task(status: u64, checking: bool) -> Option<&'static str> {
     }
 }
 
+fn dock_stop(task: Option<&str>) -> Option<&'static str> {
+    match task? {
+        "dust" => Some("stopDust"),
+        "wash" => Some("stopWash"),
+        "dry" => Some("stopDry"),
+        "cut" => Some("stopCut"),
+        "selfClean" => Some("stopSelfClean"),
+        "checkWater" => Some("stopWater"),
+        "other" => Some("stopWork"),
+        _ => None,
+    }
+}
+
 pub(super) fn station_state(out: &mut Value) {
     if let Some(status) = out["status"].as_u64() {
         out["pausedJob"] = json!(matches!(status, 6 | 20 | 35 | 38));
@@ -132,7 +145,8 @@ pub(super) fn station_state(out: &mut Value) {
 pub(super) fn handles(op: &str) -> bool {
     matches!(
         op,
-        "dust"
+        "stop"
+            | "dust"
             | "wash"
             | "dry"
             | "stopDust"
@@ -452,7 +466,6 @@ impl Robot {
     }
     pub(super) fn deerma_command(&mut self, op: &str) -> Result<()> {
         let profile = self.profile()?;
-        let (s, a) = profile.action(op)?;
         let job = self.job;
         let mut link = self.link()?;
         // The robot may have finished the cycle or left the dock while waiting for confirmation.
@@ -461,14 +474,13 @@ impl Robot {
         let active = dock_task(status, water_step(&state[1]).is_some());
         let docked = matches!(status, 9 | 13) && active.is_none();
         let ready = docked || (matches!(status, 0 | 1 | 14) && active.is_none());
+        // Общий «Стоп» выбирает действие по свежему статусу, а отдельная кнопка
+        // станции не должна отменять другую операцию при смене режима.
+        let cancel = dock_stop(active);
+        let op = if op == "stop" { cancel.unwrap_or(op) } else { op };
         let allowed = match op {
-            "stopDust" => active == Some("dust"),
-            "stopWash" => active == Some("wash"),
-            "stopDry" => active == Some("dry"),
-            "stopCut" => active == Some("cut"),
-            "stopSelfClean" => active == Some("selfClean"),
-            "stopWater" => active == Some("checkWater"),
-            "stopWork" => active == Some("other"),
+            "stop" => active.is_none(),
+            key if key.starts_with("stop") => cancel == Some(key),
             "checkWater" => docked && (state[2] == true || state[3] == true),
             "wash" | "dry" | "dust" | "cut" | "selfClean" => docked,
             "resume" => {
@@ -483,6 +495,7 @@ impl Robot {
         if allowed == false {
             return Err(CHANGED.into());
         }
+        let (s, a) = profile.action(op)?;
         let input = match op {
             // The plugin sends the boolean as a string.
             "wash" | "dry" | "dust" | "stopWash" | "stopDry" | "stopDust" => {
@@ -967,6 +980,25 @@ fn schedule(profile: &Profile, args: &Value, existing: &[Value]) -> Result<Value
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn station_stop_uses_current_task() {
+        for (modes, cancel) in [
+            (&[12, 16, 31][..], "stopWash"),
+            (&[17, 32], "stopDry"),
+            (&[18, 23, 30], "stopDust"),
+            (&[22, 24, 33], "stopCut"),
+            (&[25], "stopSelfClean"),
+            (&[26, 27, 29, 34, 36, 37], "stopWork"),
+        ] {
+            for &status in modes {
+                assert_eq!(dock_stop(dock_task(status, false)), Some(cancel));
+            }
+        }
+        assert_eq!(dock_stop(dock_task(9, true)), Some("stopWater"));
+        assert_eq!(dock_stop(dock_task(9, false)), None);
+        assert_eq!(dock_stop(dock_task(4, false)), None);
+    }
 
     #[test]
     fn station_modes_and_pause() {

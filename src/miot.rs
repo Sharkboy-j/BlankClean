@@ -1012,7 +1012,13 @@ mod tests {
                     assert!(robot.command("dry", 0, &[]).is_err());
                     assert!(robot.zone([5100, -9050, 6100, -8050]).is_err());
                     assert_eq!(robot.poll().unwrap()["dockTask"], "wash");
-                    robot.command("stopWash", 0, &[]).unwrap();
+                    robot.command("stop", 0, &[]).unwrap();
+                    robot.command("cut", 0, &[]).unwrap();
+                    // На экране ещё мойка. Её отдельная кнопка не должна отменять стрижку.
+                    assert!(robot.command("stopWash", 0, &[]).is_err());
+                    robot.command("stop", 0, &[]).unwrap();
+                    assert!(robot.command("stopCut", 0, &[]).is_err());
+                    robot.command("stop", 0, &[]).unwrap();
                     robot.rooms = vec![3, 4];
                     robot.floor = Some(1);
                     robot.floor_saved = Some(true);

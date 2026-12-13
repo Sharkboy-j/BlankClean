@@ -645,7 +645,7 @@
     refreshService: () => $('#robotService .serviceStatus')?.dispatchEvent(new Event('refresh')),
     groups, labels, jobs, tools, service, obstacleName, zoneLimit: 5, alerts: deermaAlerts,
     values: { job: { 12: jobs.carpetClean }, carpet: { 3: t('Только проход', 'Pass through only') } },
-    dock: { commands: station, tasks, readings, show: showDock, can: canDock, monitor: 'checkWater' },
+    dock: { commands: station, tasks, stop, readings, show: showDock, can: canDock, monitor: 'checkWater' },
     demo: { cleanTank: 0, drainTank: 0, dustBag: 0, washTray: 0, plumbed: false },
   }
   for (const p of Object.values(models)) {

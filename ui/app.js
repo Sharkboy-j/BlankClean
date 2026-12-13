@@ -203,7 +203,9 @@ function update() {
     (running() ? tr('Пауза') : resume ? tr('Продолжить') : tr('Начать уборку'))
   $('#go').disabled =
     !can || (!running() && !resume && ((some && !selected.length) || ![1, 2, 3, 5, 9].includes(s)))
-  $('#stop').disabled = !can || [1, 2, 9, 11].includes(s)
+  const cancel = profile().controls?.dock?.stop[data.dockTask]
+  $('#stop').disabled = !can || (cancel ? supports(cancel) === false : [1, 2, 9, 11].includes(s))
+  $('#stop').title = cancel ? dockCommands(profile())[cancel] : ''
   $('#home').disabled = !can || [2, 6, 9, 11].includes(s)
   if (!demo && isHomeCloud(data.provider) && supports('drive'))
     $('#home').disabled ||= ![1, 4, 5, 16, 17].includes(s) || !!data.faults?.length || !!data.dock
@@ -465,7 +467,10 @@ function simulate(op, v = 0, list = []) {
     data.status = [4, 4, 17, 16, 16][data.mode] || 4
   }
   if (op === 'pause') data.status = 5
-  if (op === 'stop' || op === 'exit') data.status = 1
+  if (op === 'stop' && profile().controls?.dock?.stop[data.dockTask]) {
+    data.dockTask = null
+    data.status = 9
+  } else if (op === 'stop' || op === 'exit') data.status = 1
   if (op === 'enter') data.status = 8
   if (['left', 'right', 'forward'].includes(op)) {
     if (op === 'left') angle -= 25
@@ -579,20 +584,28 @@ async function settleAction(op) {
   const cycle = commandCycle,
     epoch = version
   const home = isHomeCloud(data.provider)
+  const dock = profile().controls?.dock
+  const stopping = dock && op.startsWith('stop')
+  const starting = dock && dockCommands(profile())[op] && stopping === false
   const confirmed = () => {
+    if (stopping) return data.dockTask == null && (op !== 'stop' || [1, 2, 6, 9].includes(data.status))
+    if (starting) return data.dockTask != null
     if (op === 'pause') return data.status === 5
     if (op === 'stop') return [1, 2, 6, 9].includes(data.status)
     if (op === 'home') return [2, 6, 9].includes(data.status)
     return running()
   }
-  for (const ms of home ? [500, 950, 1750, 2800] : [700]) {
+  const delays = home ? [500, 950, 1750, 2800] : stopping || starting ? [350, 650, 1200, 1800] : [700]
+  for (const ms of delays) {
     await new Promise((resolve) => setTimeout(resolve, ms))
     if (cycle !== commandCycle || epoch !== version || !online) return
     // Re-read the status only. A successful RPC doesn't mean the state has changed yet.
     await poll(false, home)
     if (cycle !== commandCycle || epoch !== version || !online || confirmed()) return
   }
-  if (home)
+  if (stopping && data.dockTask)
+    toast(phrase('Станция ещё работает. Остановка не подтверждена.', 'The dock is still running. Stop not confirmed.'), 6000)
+  else if (home || stopping)
     toast(
       phrase(
         'Робот ещё не подтвердил смену состояния. Проверьте его перед повтором.',
