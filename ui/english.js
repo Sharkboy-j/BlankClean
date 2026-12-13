@@ -1,5 +1,6 @@
 // English UI strings keyed by the Russian source. Device and user data stay unchanged.
 const english = {
+  "Состояние изменилось. Обновите данные робота.": "State changed. Refresh robot readings.",
   "Неизвестный режим": "Unknown mode",
   "Ожидание": "Idle",
   "Заряжается": "Charging",
@@ -631,6 +632,9 @@ const english = {
   "Сеанс истёк. Подключитесь по QR-коду заново.": "Session expired. Sign in again with a QR code.",
   "Нет связи с Xiaomi. Проверьте интернет и повторите попытку.": "Could not reach Xiaomi. Check your internet connection and try again.",
   "Не удалось прочитать карту Xiaomi.": "Could not read the Xiaomi map.",
+  "Сервис": "Service",
+  "X90 Ultra не вернул имя текущей карты. Проверьте карту в Xiaomi Home.": "X90 Ultra did not return a map reference. Check the current map in Xiaomi Home.",
+  "Не удалось разобрать карту X90 Ultra. Обновите карту в Xiaomi Home.": "Could not decode the X90 Ultra map. Refresh the map in Xiaomi Home.",
   "Ошибка входа в Xiaomi Home. Проверьте регион или используйте локальный доступ.": "Xiaomi Home sign-in failed. Check your region or use a local connection.",
   "Состояние робота": "Robot status",
   "Заряд батареи": "Battery level",

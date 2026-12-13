@@ -133,6 +133,12 @@ window.privacyUI = (() => {
         if (isAccount(data.provider)) await disconnectRobot(true)
         if (!demo) {
           data.cloud = false
+          if (roomsFromMap(profile())) {
+            data.rooms = []
+            delete data.mapStamp
+            selected = []
+            some = false
+          }
           atlas.leave()
           atlas.reset()
           offline.reset()

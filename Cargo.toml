@@ -18,6 +18,7 @@ aes = "0.8"
 base64 = "0.22.1"
 cbc = { version = "0.1", features = ["alloc"] }
 md-5 = "0.10"
+flate2 = "1"
 hex = "0.4"
 rand = "0.8"
 tauri-plugin-updater = "2.12"

@@ -119,14 +119,18 @@ function transform() {
   const plane = $('#plane')
   const w = plane.clientWidth,
     h = plane.clientHeight
-  const rad = (flatAngle * Math.PI) / 180
-  const c = Math.abs(Math.cos(rad)),
-    s = Math.abs(Math.sin(rad))
-  const fit = flatAngle && w && h ? Math.min(w / (w * c + h * s), h / (w * s + h * c)) : 1
+  const { fit } = flatProjection(w, h)
   plane.style.transform =
     'translate(' + dx + 'px,' + dy + 'px) rotate(' + flatAngle + 'deg) scale(' + zoom * fit + ')'
   $('#scale').textContent = Math.round(zoom * 100) + '%'
   atlas.sync()
+}
+function flatProjection(w, h) {
+  const rad = (flatAngle * Math.PI) / 180
+  const c = Math.abs(Math.cos(rad)),
+    s = Math.abs(Math.sin(rad))
+  const fit = flatAngle && w && h ? Math.min(w / (w * c + h * s), h / (w * s + h * c)) : 1
+  return { rad, fit }
 }
 function mapView() {
   const plane = $('#plane')
@@ -170,6 +174,10 @@ function mapView() {
 const running = () => [4, 16, 17].includes(data.status)
 function primaryAction() {
   if (running()) return 'pause'
+  if (some === false) {
+    if (data.returnPaused && supports('home')) return 'home'
+    if (data.pausedJob && supports('resume')) return 'resume'
+  }
   if (data.status === 5 && (!some || isHomeCloud(data.provider))) return 'resume'
   return 'start'
 }
@@ -177,9 +185,10 @@ function update() {
   $('main').classList.toggle('diagnostic', current === 'engineering')
   document.body.dataset.screen = current
   const s = data.status,
-    resume = primaryAction() === 'resume',
+    resume = ['resume', 'home'].includes(primaryAction()),
     can = online && !busy && !armed && !awaiting && !authBusy
-  $('#status').textContent = online ? states[s] || tr('Состояние ') + s : tr('Нет связи')
+  const dockTask = profile().controls?.dock?.tasks[data.dockTask]
+  $('#status').textContent = online ? dockTask || states[s] || tr('Состояние ') + s : tr('Нет связи')
   studio.update(data, online, running(), some, selected)
   for (let k of ['mode', 'fan', 'water', 'times']) {
     $$('#' + k + ' button').forEach((e) => {
@@ -239,7 +248,11 @@ function update() {
 const invoke = (name, args = {}) =>
   window.__TAURI__?.core?.invoke(name, args) ?? Promise.reject(tr('Откройте приложение BlankClean на Mac.'))
 const command = (op, value = 0, rooms = []) =>
-  invoke('device', { op, value, rooms, ...(data.unit ? { unit: data.unit } : {}) })
+  invoke('device', {
+    op, value, rooms,
+    ...(op === 'start' && rooms.length && roomsFromMap(profile()) ? { stamp: data.mapStamp } : {}),
+    ...(data.unit ? { unit: data.unit } : {}),
+  })
 let toastTimer,
   authTimer,
   loadTimer,
@@ -487,14 +500,20 @@ async function poll(manual = false, force = false) {
       await command((manual || force) && isAccount(data.provider) ? 'refresh' : 'poll'),
     )
     if (demo || cycle !== commandCycle || epoch !== version || busy || armed || authBusy) return
+    if (roomsFromMap(profile()) && fresh.cloud && fresh.relocated !== true) {
+      fresh.floor = data.floor
+      fresh.floorSaved = data.floorSaved
+      fresh.rooms = data.rooms
+      fresh.mapStamp = data.mapStamp
+    }
     if (isAccount(fresh.provider) && fresh.floor !== data.floor) {
       selected = []
       if (fresh.provider === 'roborock') window.rrPanelUI?.clearFloor()
     }
     const changed = JSON.stringify(fresh.rooms) !== JSON.stringify(data.rooms)
-    const startedCleaning = !running() && [4, 16, 17].includes(fresh.status)
+    const wasRunning = running()
     data = registerRobot(fresh)
-    if (startedCleaning && isHomeCloud(data.provider) && data.cloud && !mapBusy) scheduleMap(1400)
+    if (!wasRunning && running() && isHomeCloud(data.provider) && data.cloud && !mapBusy) scheduleMap(1400)
     window.brain?.sample(fresh)
     ease.record(true, performance.now() - started, manual, fresh.relocated)
     const back = !online || fresh.relocated
@@ -514,6 +533,9 @@ async function poll(manual = false, force = false) {
       if (panel.open) response(message)
       else toast(message)
       if (fresh.cloud) refreshMap()
+    } else if (profile().mapIntervalMs && fresh.cloud && running() !== wasRunning && mapBusy === false) {
+      // Fetch both the initial position and the completed route after a state change.
+      scheduleMap(500)
     }
     if (fresh.saveFailed)
       toast(
@@ -642,7 +664,10 @@ async function run(op, val = 0, ids = []) {
         if (armed) run('exit')
       }, 25000)
     }
-    if (!demo && dockNames[op]) toast(tr('Команда станции принята'))
+    if (!demo && dockCommands(profile())[op]) {
+      if (profile().controls?.dock) awaiting = true
+      toast(tr('Команда станции принята'))
+    }
     if (!demo && op === 'locate') toast(tr('Команда поиска принята'))
     if (!demo && ['mode', 'water', 'fan', 'times'].includes(op)) data[op] = val
     if (!demo && ['start', 'stop', 'home', 'pause', 'resume'].includes(op)) {
@@ -717,7 +742,8 @@ function mapMessage(msg) {
   $('#loadMap').disabled = mapBusy
 }
 function normalizeRooms(d) {
-  if (isAccount(d.provider)) for (const r of d.rooms || []) if (!r.name) r.name = tr('Комната') + ' ' + r.id
+  if (isAccount(d.provider) || roomsFromMap(models[d.model]))
+    for (const r of d.rooms || []) if (!r.name) r.name = tr('Комната') + ' ' + (r.number ?? r.id)
   return d
 }
 function mapLabel(text) {
@@ -769,14 +795,16 @@ setInterval(() => {
 }, 500)
 async function refreshMap(manual = false) {
   if (window.privacyUI?.blocked || demo || !profile().map || !data.cloud || mapBusy) return
+  const interval = profile().mapIntervalMs
   if (
     !manual &&
-    isHomeCloud(data.provider) &&
+    (isHomeCloud(data.provider) || interval) &&
     (armed || busy || awaiting || atlas.deferZoneRefresh || poseBusy)
   ) {
     scheduleMap(2200)
     return
   }
+  const started = performance.now()
   mapBusy = true
   atlas.zoneState()
   const epoch = version
@@ -784,9 +812,13 @@ async function refreshMap(manual = false) {
   mapMessage(mapLabel('Загружаю карту из Xiaomi Home…'))
   let msg = ''
   try {
-    const { png, scene, rooms, floor, revision } = await invoke('fetch_map', { unit: data.unit })
+    const { png, scene, rooms, floor, revision, saved } = await invoke('fetch_map', { unit: data.unit })
     if (demo || version !== epoch) return
-    if (isAccount(data.provider) && Array.isArray(rooms)) {
+    if (Array.isArray(rooms)) {
+      if (roomsFromMap(profile())) {
+        data.mapStamp = scene.stamp
+        data.floorSaved = saved
+      }
       if (floor !== data.floor) selected = []
       if (data.provider === 'roborock') window.rrPanelUI?.map(scene, floor, revision)
       data.floor = floor
@@ -818,11 +850,14 @@ async function refreshMap(manual = false) {
   } finally {
     if (version === epoch) {
       mapBusy = false
+      if (roomsFromMap(profile())) update()
       atlas.zoneState()
       mapMessage(msg)
       window.worldUI?.checkRoom()
       window.rrPanelUI?.paint()
-      scheduleMap(running() && mapSrc ? 18000 : 65000)
+      // When the map supplies the robot position, count download time toward the polling interval.
+      if (running() && interval && !msg) scheduleMap(Math.max(1000, interval - (performance.now() - started)))
+      else scheduleMap(running() && mapSrc ? 18000 : 65000)
     }
   }
 }

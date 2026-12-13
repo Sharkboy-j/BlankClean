@@ -288,6 +288,7 @@ dependencies = [
  "aes",
  "base64 0.22.1",
  "cbc",
+ "flate2",
  "hex",
  "if-addrs",
  "keyring",

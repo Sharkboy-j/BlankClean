@@ -169,7 +169,7 @@ window.brain = (() => {
         stops: 0,
       }
       latestGeo = null
-      if (!demo && d.cloud)
+      if (!demo && d.cloud && profile().mapIntervalMs == null)
         setTimeout(() => {
           if (!demo && running()) refreshMap()
         }, 400)

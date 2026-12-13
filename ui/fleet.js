@@ -169,6 +169,7 @@ const profile = () => {
     : entry
 }
 const supports = (key) => !!profile()?.actions[key]
+const roomsFromMap = (p) => p?.layout === 'deerma' && !!p.actions.rooms
 const wasRead = (key) => (Array.isArray(data.reported) ? data.reported.includes(key) : data[key] != null)
 const writable = (key, v) =>
   wasRead(key) &&
@@ -184,6 +185,9 @@ const dockNames = {
   resumeWash: tr('Продолжить промывку'),
   stopDry: tr('Остановить сушку'),
 }
+const dockCommands = (p) => p.controls?.dock ? { ...dockNames, ...p.controls.dock.commands } : dockNames
+const hasService = (p) => demo === false && p.controls?.service && Object.keys(p.controls.tools).some(supports)
+const hasJobs = (p) => ['zone', 'skip', 'spot', ...Object.keys(p.controls?.jobs ?? {})].some(supports)
 const fleet = (() => {
   const byId = (id) => document.getElementById(id)
   const panel = byId('fleetPanel'),
@@ -375,8 +379,8 @@ const fleet = (() => {
       p.actions.rooms && tr('Комнаты'),
       p.actions.zone && tr('Зоны'),
       p.actions.drive && tr('Пульт'),
-      Object.keys(dockNames).some((k) => p.actions[k]) && tr('Станция'),
-      p.read.brush && tr('Ресурс'),
+      Object.keys(dockCommands(p)).some((k) => p.actions[k]) && tr('Станция'),
+      (p.read.brush || p.actions.resetPart) && tr('Ресурс'),
       p.actions.locate && tr('Поиск'),
     ].filter(Boolean)
   }
@@ -469,6 +473,11 @@ const fleet = (() => {
         delete data[key]
     }
     if (!supports('rooms')) data.rooms = []
+    if (profile().controls?.demo) {
+      for (const [key, options] of Object.entries(profile().writes))
+        data[key] ??= profile().bools.includes(key) ? false : options[0]
+      Object.assign(data, profile().controls.demo)
+    }
     for (const [key, allowed] of Object.entries(profile().writes))
       if (key !== 'volume' && typeof data[key] === 'number' && !allowed.includes(data[key]))
         data[key] = allowed[0]
@@ -516,12 +525,13 @@ const fleet = (() => {
     byId('scope').hidden = !supports('rooms') || (!data.rooms?.length && !some)
     byId('zone').hidden = !supports('zone')
     byId('locate').hidden = !supports('locate')
-    byId('station').hidden = !data.dockSettings && !Object.keys(dockNames).some(supports)
+    byId('station').hidden = !data.dockSettings && !Object.keys(dockCommands(p)).some(supports)
     byId('station').disabled = busy || !online || authBusy || armed || awaiting
     for (const key of ['stop', 'home']) byId(key).disabled ||= !supports(key)
     const action = primaryAction()
     byId('go').disabled ||=
       !supports(action) ||
+      (roomsFromMap(p) && action === 'start' && (data.dockTask != null || (some && (mapBusy || data.mapStamp == null || !data.floorSaved)))) ||
       (action === 'start' &&
         some &&
         (!supports('rooms') || !selected.every((id) => data.rooms?.some((r) => r.id === id))))
@@ -549,15 +559,16 @@ const fleet = (() => {
     byId('profileInfo').hidden = visible > 1
     $('#profileInfo p').textContent = describe(p).join(' · ')
     byId('advanced').hidden =
-      !Object.keys(p.writes).some((k) => writable(k)) && !['zone', 'spot', 'skip'].some(supports)
+      !Object.keys(p.writes).some((k) => writable(k)) && !hasJobs(p) && !hasService(p)
     if (byId('stationPanel').open) station()
   }
   function station() {
     const panel = byId('stationPanel')
     if (!panel.open) panel.showModal()
     const dreame = isHomeCloud(profile().kind)
-    const stateLabel =
-      dreame &&
+    const dock = profile().controls?.dock
+    byId('dockReadings').replaceChildren(...(dock?.readings() ?? []))
+    const stateLabel = dock?.tasks[data.dockTask] || dreame &&
       {
         1: phrase('Промывка', 'Washing'),
         2: phrase('Сушка', 'Drying'),
@@ -569,10 +580,11 @@ const fleet = (() => {
       (online ? stateLabel || states[data.status] || tr('Неизвестный режим') : tr('Нет связи')) +
       tr(' · Для запуска робот должен быть на базе.')
     byId('dockControls').replaceChildren(
-      ...Object.entries(dockNames)
+      ...Object.entries(dockCommands(profile()))
         .filter(
           ([key]) =>
             supports(key) &&
+            (dock?.show(key) ?? true) &&
             (!dreame ||
               (key === 'stopDry'
                 ? data.dock === 2
@@ -591,7 +603,7 @@ const fleet = (() => {
             !busy &&
             !awaiting &&
             !authBusy &&
-            (dreame
+            (dock ? dock.can(key) : dreame
               ? ['stopDry', 'pauseWash', 'resumeWash'].includes(key) ||
                 (!data.dock && data.dustState !== 1 && [2, 9].includes(data.status))
               : profile().kind === 'roborock'
@@ -614,6 +626,7 @@ const fleet = (() => {
             if (epoch !== version || !valid()) return
             panel.close()
             if (demo) {
+              if (dock) data.dockTask = key.startsWith('stop') ? null : key
               data.status = key.startsWith('stop') ? 9 : 14
               update()
               toast(tr('Демо · ') + title)
@@ -633,6 +646,7 @@ const fleet = (() => {
   byId('modelSearch').oninput = filter
   byId('tryModel').onclick = tryModel
   byId('station').onclick = station
+  byId('stationPanel').addEventListener('close', () => byId('dockReadings').replaceChildren())
   panel.oncancel = (e) => {
     if (authBusy) e.preventDefault()
   }

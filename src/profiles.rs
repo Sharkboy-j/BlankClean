@@ -6,8 +6,18 @@ use std::sync::LazyLock;
 
 pub const UNAVAILABLE: &str = "Команда недоступна для этого робота.";
 
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Layout {
+    #[default]
+    Standard,
+    Deerma,
+}
+
 #[derive(Deserialize)]
 pub struct Profile {
+    #[serde(default)]
+    pub layout: Layout,
     pub kind: String,
     pub read: BTreeMap<String, (u8, u8)>,
     pub actions: BTreeMap<String, Value>,
@@ -35,6 +45,10 @@ pub fn find(model: &str) -> Result<&'static Profile> {
     })
 }
 impl Profile {
+    pub fn rooms_from_map(&self) -> bool {
+        self.layout == Layout::Deerma && self.actions.contains_key("rooms")
+    }
+
     pub fn action(&self, op: &str) -> Result<(u8, u8)> {
         serde_json::from_value(self.actions.get(op).ok_or(UNAVAILABLE)?.clone())
             .map_err(|_| UNAVAILABLE.to_string())

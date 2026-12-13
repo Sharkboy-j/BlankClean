@@ -279,8 +279,9 @@ const lanUI = (() => {
       mapBusy = false
       if (enabled) refreshMap(true)
       else {
-        if (isAccount(data.provider)) {
+        if (isAccount(data.provider) || roomsFromMap(profile())) {
           data.rooms = []
+          delete data.mapStamp
           selected = []
           some = false
         }

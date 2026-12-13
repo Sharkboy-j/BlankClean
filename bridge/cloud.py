@@ -65,7 +65,7 @@ def render(data, did):
     return render_full(data, did).png
 
 
-def geometry(result, model=MODEL):
+def geometry(result, model=MODEL, *, room_offset=7):
     from xiaomi_vacuum_sdk.map.map_point import MapPoint
     from xiaomi_vacuum_sdk.map.coordinate_system import CoordinateSystem
     m = result.map_data
@@ -77,6 +77,8 @@ def geometry(result, model=MODEL):
     def polys(group):
         return [[xy(q) for q in zone.corners()] for zone in group]
     lines = []
+    if model == "xiaomi.vacuum.c102gl":
+        room_offset = -2
     # Combine adjacent runs vertically. Keep the device origin for inverse projection.
     prev = {}
     for y in range(m.height):
@@ -89,7 +91,7 @@ def geometry(result, model=MODEL):
             while stop < m.width and row[stop] == value:
                 stop += 1
             if value:
-                room = (-1 if value > 63 else (value+(-2 if model=="xiaomi.vacuum.c102gl" else 7) if value>=3 else 0))
+                room = -1 if value > 63 else (value + room_offset if value >= 3 else 0)
                 key = (x, stop, room)
                 if key in prev:
                     block = prev[key]
@@ -128,16 +130,52 @@ def pair(c, region):
            ssecurity=c.ssecurity,device_id=c.device_id),region=region)
 
 
+def current_map_object(c, req):
+    if (req.get("model") != "deerma.vacuum.a2505" or req.get("map") != "deerma"
+            or req.get("currentMap") != [4, 1]):
+        return None
+    response = c.call_action(req["region"], req["did"], 4, 1, [])
+    if not response or response.get("code") != 0:
+        return None
+    result = response.get("result") or {}
+    if (result.get("code") != 0 or str(result.get("did")) != req["did"]
+            or result.get("siid") != 4 or result.get("aiid") != 1):
+        return None
+    for item in result.get("out") or []:
+        if isinstance(item, dict):
+            if item.get("piid") != 8:
+                continue
+            item = item.get("value")
+        if isinstance(item, str) and 0 < len(item) <= 2048:
+            return item
+    return None
+
+
 def fetch(c, req):
     c.restore_session(**req["session"])
-    url = c.get_map_url(req["region"],req["object"])
+    model = req.get("model", MODEL)
+    name = current_map_object(c, req) if "currentMap" in req else req["object"]
+    if not name:
+        return output(error="X90 Ultra не вернул имя текущей карты. Проверьте карту в Xiaomi Home.")
+    url = c.get_map_url(req["region"], name)
     if not url or urlparse(url).scheme != "https":
         return output(error="Нет ссылки на карту. Проверьте, что карта сохранена в Xiaomi Home.")
     with metered(requests.Session()) as download, download.get(url,timeout=12,stream=True,allow_redirects=False) as response:
         if response.status_code != 200:
             return output(error="Карта пока недоступна в Xiaomi Home.")
         data = response.raw.read(16 * 1024 * 1024, decode_content=True)
-    model = req.get("model", MODEL)
+    if req.get("map") == "deerma":
+        from deerma_map import decode
+        try:
+            floor_map, floor, settings, saved, obstacles = decode(data)
+        except (ValueError, KeyError, TypeError, RuntimeError, OverflowError):
+            return output(error="Не удалось разобрать карту X90 Ultra. Обновите карту в Xiaomi Home.")
+        result = render_data(floor_map)
+        rooms = [dict(id=room.id, number=room.id - 2, name=room.name, **settings[room.id]) for room in floor_map.segments]
+        scene = geometry(result, model, room_offset=0)
+        scene["obstacles"] = obstacles
+        scene["pngPadding"] = result.coordinates.offset / result.coordinates.scale
+        return output(png=image(result.png), scene=scene, rooms=rooms, floor=floor, saved=saved)
     result = render_full(data, req["did"], model)
     output(png=image(result.png),scene=geometry(result, model))
 

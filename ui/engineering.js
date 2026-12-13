@@ -107,6 +107,8 @@ const engineering = (() => {
     if (key === 'charging' && v === 5) return tr('Едет на зарядку')
     if (key === 'charging' && v === 4) return tr('Заряжен')
     if (key === 'status') return states[v] || tr('Код ') + v
+    const label = profile().controls?.values?.[key]?.[v]
+    if (label) return label
     if (unit === 'bool')
       return v === 1 || v === true ? tr('Да') : v === 0 || v === false ? tr('Нет') : tr('Код ') + v
     if (unit === 'area') return (v / 100).toLocaleString(bcLocale) + tr(' м²')
@@ -369,11 +371,18 @@ const engineering = (() => {
           p.kind === 'miio' ? ['status', 'battery', 'time', 'area', 'faults'].includes(f[3]) : f[3] in p.read,
         )
         .map((f) => [p.read[f[3]]?.join('.') || f[3], ...f.slice(1)])
+      for (const [key, title] of Object.entries(p.controls?.labels ?? {})) {
+        const id = p.read[key]
+        if (Array.isArray(id) && fields.some((f) => f[3] === key) === false)
+          fields.push([id.join('.'), title, p.name, key, p.bools.includes(key) ? 'bool' : ''])
+      }
+      const names = { ...dockCommands(p), ...p.controls?.jobs, ...p.controls?.labels, ...p.controls?.tools }
       actions = Object.entries(p.actions).map(([key, id]) => {
+        if (key === 'currentMap') return [id.join('.'), tr('Обновить карту'), key, tr('Карта')]
         const item = catalog.actions.find((a) => a[2] === key)
         return [
           Array.isArray(id) ? id.join('.') : id,
-          item?.[1] || dockNames[key] || key,
+          item?.[1] || names[key] || key,
           key,
           item?.[3] || tr('Станция'),
         ]
