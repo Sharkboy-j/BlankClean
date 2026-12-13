@@ -1,0 +1,44 @@
+<svg viewBox="0 0 1100 820" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<defs>
+ <pattern id="tiles" width="48" height="48" patternUnits="userSpaceOnUse">
+  <path d="M48 0H0V48" fill="none" stroke="#78b8ff" stroke-width="1.1" opacity=".37"/>
+  <circle r="2" fill="#b5ecff" opacity=".8"/>
+ </pattern>
+ <pattern id="sweep" width="9" height="9" patternUnits="userSpaceOnUse">
+  <path d="M0 0V9" stroke="#56a8ff" stroke-width="2.5" opacity=".6"/>
+ </pattern>
+ <linearGradient id="glass" x2=".6" y2="1">
+  <stop stop-color="#4781e6" stop-opacity=".02"/><stop offset="1" stop-color="#4384ce" stop-opacity=".32"/>
+ </linearGradient>
+ <path id="walls" d="M-585 -455H-370V-505H220V-370H520V165H431V465H-200V366H-585Z M-370 -455V-245H-492 M-585 -47H-350V-147 M-350 -47H-245M-145 -47H-54V-505M-54 -242H92 M183 -242H220V-370 M520 -80H263V-242H220 M263 -80V70M263 155V258H431 M263 258H-90V465 M-90 258V199M-90 114V-47H-54 M-200 366V114H-585M-490 114V57"/>
+ <path id="path" d="M610 40H452Q426 40 426 14V-125Q426 -151 400 -151H349Q325 -151 325 -127V140Q325 167 299 167H164Q132 167 132 135V-38Q132 -68 99 -68H-493Q-534 -68 -534 -109V-293Q-534 -327 -500 -327H-393"/>
+ <g id="furniture" stroke="#7ab7ff" stroke-linejoin="round" fill="url(#glass)" stroke-width="2.7">
+  <rect x="-312" y="-475" width="200" height="182" rx="8"/>
+  <path d="M-311 -417H-112M-310 -405H-112"/>
+  <rect x="-296" y="-463" width="75" height="37" rx="9"/><rect x="-204" y="-463" width="75" height="37" rx="9"/>
+  <rect x="-292" y="-222" width="115" height="63" rx="25"/>
+  <path d="M-585 151H-238V334H-583Z" stroke-width="3"/><rect x="-469" y="188" width="164" height="98" rx="38"/>
+  <rect x="295" y="-322" width="176" height="190" rx="12"/><path d="M295 -271H471 M295 -264H471"/>
+  <rect x="305" y="-311" width="70" height="32" rx="8"/><rect x="387" y="-311" width="70" height="32" rx="8"/>
+  <rect x="-55" y="311" width="328" height="116" rx="15"/><rect x="-38" y="322" width="94" height="76" rx="8"/><rect x="58" y="322" width="94" height="76" rx="8"/><rect x="154" y="322" width="98" height="76" rx="8"/>
+  <circle cx="358" cy="370" r="44"/><circle cx="358" cy="370" r="33"/>
+ </g>
+ <filter id="light" filterUnits="userSpaceOnUse" x="-830" y="-800" width="1800" height="1600"><feGaussianBlur stdDeviation="7"/></filter>
+</defs>
+<g transform="translate(556 432) matrix(.94 .422 -.85 .492 0 0)" fill="none">
+ <rect x="-1200" y="-1200" width="2400" height="2400" fill="url(#tiles)" opacity=".68"/>
+ <path d="M-585 -455H-370V-505H220V-370H520V165H431V465H-200V366H-585Z" fill="url(#glass)" opacity=".55"/>
+ <path d="M-80 -43H254V249H-80Z M269 -70H485V155H269Z" fill="url(#sweep)" opacity=".6"/>
+ <g stroke="#75adfc" stroke-linejoin="round">
+ <use xlink:href="#walls" stroke-width="15" opacity=".16"/>
+ <use xlink:href="#walls" stroke-width="5" opacity=".41"/>
+ <use xlink:href="#walls" transform="translate(-8 -9)" stroke-width="4" opacity=".66"/>
+ </g>
+ <use xlink:href="#furniture" opacity=".65" />
+ <use xlink:href="#path" stroke="#048eff" stroke-width="17" filter="url(#light)"/>
+ <use xlink:href="#path" stroke="#57cfff" stroke-dasharray="14 12" stroke-linecap="round" stroke-width="4"/>
+ <g stroke="#bce9ff" fill="#0aa7ff" stroke-width="3">
+  <circle cx="426" cy="14" r="9"/><circle cx="-393" cy="-327" r="8"/><circle cx="132" cy="135" r="9"/>
+ </g>
+</g>
+</svg>

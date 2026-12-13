@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="@lang@">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BlankClean — [[Robot vacuum control for Mac, Windows and Linux|Управление роботом-пылесосом с компьютера]]</title>
+  <meta name="description" content="[[Control Xiaomi, Dreame and Roborock robot vacuums from your desktop. Explore maps, check compatibility and download BlankClean for free.|Карты, управление уборкой и аналитика для Xiaomi, Dreame и Roborock. Проверьте свою модель и скачайте BlankClean для macOS, Windows или Linux бесплатно.]]">
+  <meta name="theme-color" content="#090e18">
+  <meta property="og:title" content="BlankClean — [[Your robot vacuum on desktop|Ваш робот-пылесос на большом экране]]">
+  <meta property="og:image" content="https://tbhworld.github.io/BlankClean/hero-dark-@lang@.png">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://tbhworld.github.io/BlankClean/@route@">
+  <link rel="canonical" href="https://tbhworld.github.io/BlankClean/@route@">
+  <link rel="alternate" hreflang="en" href="https://tbhworld.github.io/BlankClean/">
+  <link rel="alternate" hreflang="ru" href="https://tbhworld.github.io/BlankClean/ru/">
+  <link rel="icon" href="@root@mark.png">
+  <link rel="apple-touch-icon" href="@root@icon.png">
+  <link rel="stylesheet" href="@root@style.css">
+  <script defer src="@root@site.js"></script>
+</head>
+<body>
+<a href="#main" class="skip">[[Skip to content|Перейти к содержанию]]</a>
+<main>
+<div class="opening" id="top">
+<header class="wrap">
+  <a href="#top" class="brand"><img src="@root@mark.png" alt="" width="42" height="42">BlankClean</a>
+  <nav id="nav" aria-label="[[Main navigation|Основная навигация]]">
+    <a href="#features">[[Features|Возможности]]</a>
+    <a href="#models">[[Compatibility|Совместимость]]</a>
+    <a href="#downloads">[[Downloads|Скачать]]</a>
+    <a href="#help">[[FAQ|Вопросы]]</a>
+  </nav>
+  <div class="tools">
+    <a class="lang" href="[[./ru/|../]]" hreflang="[[ru|en]]" aria-label="[[Русский|English]]" title="[[Русский|English]]">@icon:globe@ [[RU|EN]]</a>
+    <a class="github" href="@repo@" aria-label="GitHub">@icon:github@ <span>GitHub</span> @icon:arrow-up-right@</a>
+    <button id="hamburger" aria-controls="nav" aria-expanded="false" aria-label="[[Menu|Меню]]">@icon:menu@@icon:x@</button>
+  </div>
+</header>
+
+<section id="main" class="hero wrap">
+ <div class="intro">
+  <a class="release" href="@release@"><b>@version@</b> [[Now with Roborock|Теперь с Roborock]] @icon:arrow-up-right@</a>
+  <h1>[[Cleaning|Уборка под]]<br><em>[[under control.|контролем.]]</em></h1>
+  <p>[[Control your Xiaomi, Dreame or Roborock vacuum from your desktop. Pick rooms, track cleaning and check your robot’s health.|Управляйте роботами Xiaomi, Dreame и Roborock с компьютера. Выбирайте комнаты, следите за уборкой и состоянием робота.]]</p>
+  <div class="actions">
+   <a class="cta" id="primary" href="#downloads">@icon:download@<span>[[Download BlankClean|Скачать BlankClean]]</span></a>
+   <a id="secondary" class="textlink" href="#downloads">[[All platforms|Все платформы]] @icon:arrow-down@</a>
+  </div>
+  <div class="meta" id="platform">macOS · Windows · Linux</div>
+ </div>
+ <div class="stage" role="img" aria-label="[[Demo of a robot vacuum cleaning a living room|Демонстрация уборки гостиной роботом]]">
+  <div class="plan"></div>
+  <svg class="scan" viewBox="0 0 760 620" fill="none" aria-hidden="true">
+   <defs>
+    <linearGradient id="beam"><stop stop-color="#2977ff"/><stop offset=".25" stop-color="#9bf1ff"/><stop offset=".62" stop-color="#38caff"/><stop offset="1" stop-color="#416afa"/></linearGradient>
+    <filter id="shine" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="5"/></filter>
+   </defs>
+   <g transform="translate(403 382) scale(1 .443)">
+    <circle r="331" stroke="#77baff" stroke-width="1" opacity=".42"/>
+    <circle r="299" stroke="#bce9ff" stroke-width="7" stroke-dasharray="1.5 11" opacity=".6"/>
+    <circle r="299" stroke="#a9d8ff" stroke-width="14" stroke-dasharray="2.3 60.3" opacity=".7"/>
+    <circle r="278" stroke="#088cff" stroke-width="16" filter="url(#shine)"/>
+    <circle r="278" stroke="url(#beam)" stroke-width="4.3"/>
+    <circle r="254" stroke="#3ed7ff" opacity=".5" stroke-width="2"/>
+    <g class="orbit"><circle cx="278" r="15" fill="#58edff" filter="url(#shine)"/><circle cx="278" r="6.5" fill="#e1fcff"/></g>
+   </g>
+  </svg>
+  <img class="bot" src="@root@vacuum.svg" alt="" fetchpriority="high" width="1000" height="1000">
+  <div class="battery hud"><span></span>82%</div>
+  <div class="room hud"><i>@icon:scan-line@</i><div><strong>[[Living room|Гостиная]]</strong><small>24 [[m²|м²]] <b>·</b> 16 [[min|мин]]</small></div></div>
+ </div>
+</section>
+</div>
+<section class="section tour" id="features">
+ <div class="wrap center">
+  <h2>[[Inside BlankClean|Внутри BlankClean]]</h2>
+  <div class="tabs" role="group" aria-label="[[Application views|Экраны приложения]]">
+   <button data-screen="map" aria-pressed="true" data-desc="[[Choose rooms and see the route your robot took.|Выбирайте комнаты и смотрите, где уже проехал робот.]]">@icon:map@ [[Map|Карта]]</button>
+   <button data-screen="overview" aria-pressed="false" data-desc="[[Adjust suction and water flow before you start.|Настройте мощность и подачу воды перед уборкой.]]">@icon:layout-dashboard@ [[Controls|Обзор]]</button>
+   <button data-screen="activity" aria-pressed="false" data-desc="[[Set weekly goals and track cleaning time and area.|Задайте цели на неделю и следите за временем и площадью уборок.]]">@icon:chart-no-axes-combined@ [[Activity|Активность]]</button>
+   <button data-screen="health" aria-pressed="false" data-desc="[[See how much life is left in your brushes and filters.|Узнайте, когда пора заменить щётки и фильтры.]]">@icon:heart-pulse@ [[Health|Здоровье]]</button>
+  </div>
+  <p id="description" aria-live="polite">[[Choose rooms and see the route your robot took.|Выбирайте комнаты и смотрите, где уже проехал робот.]]</p>
+  <a class="preview" id="preview" href="@root@map@suffix@.png" target="_blank" rel="noopener" title="[[View full size|Открыть в полном размере]]">
+   <img id="screen" src="@root@map@suffix@.png" alt="[[BlankClean cleaning map|Карта уборки в BlankClean]]" width="1800" height="1163">
+   <span>@icon:expand@</span>
+  </a>
+  <small>[[Demo data · Available controls vary by model and firmware.|Демоданные · Доступные функции зависят от модели и прошивки.]]</small>
+ </div>
+</section>
+<section class="section models" id="models">
+ <div class="wrap columns">
+  <div>
+   <h2>[[Will it work with <br>my vacuum?|Подойдёт ли <br>мой робот?]]</h2>
+   <p>[[Search by name or model ID to see connection options. A single model may have several regional profiles.|Введите название или код модели, чтобы узнать способ подключения. У одной модели бывает несколько региональных версий.]]</p>
+   <a class="inline" href="@repo@/blob/@tag@/docs/roborock.md@guide@">[[Check Roborock compatibility|Как проверить Roborock]] @icon:arrow-up-right@</a>
+  </div>
+  <div class="lookup">
+    <label class="field">@icon:search@<input type="search" id="search" placeholder="[[Name or model ID|Название или код модели]]" aria-label="[[Find your robot|Найти своего робота]]" maxlength="80" autocomplete="off" spellcheck="false"></label>
+    <div class="examples"><button>Xiaomi S40 Pro</button><button>Dreame L10 Ultra</button><button>Roborock Q7</button></div>
+    <div id="results" aria-live="polite">
+      <p>[[Local profiles|Локальные профили]] · Xiaomi Home / miIO</p>
+      <p>Dreamehome · [[Beta|Бета]]</p>
+      <p>Roborock · [[Beta|Бета]]</p>
+    </div>
+  </div>
+ </div>
+</section>
+<section class="section downloads" id="downloads">
+ <div class="wrap">
+  <h2>[[Get BlankClean|Скачать BlankClean]]</h2>
+  <p>[[Free and open source|Бесплатно, с открытым кодом]] · <a href="@release@">[[What’s new in|Что нового в]] @version@ @icon:arrow-up-right@</a></p>
+  <div class="systems">
+   <article id="mac">
+    @icon:apple@
+    <h3>macOS</h3><p>macOS 14+ · Apple silicon</p>
+    <a class="get" href="@mac@">@icon:download@ [[Download ZIP|Скачать ZIP]]</a>
+    <small>[[Locally signed, without Apple notarization.|Локальная подпись без нотариализации Apple.]]</small>
+   </article>
+   <article id="win">
+    @icon:windows@
+    <h3>Windows</h3><p>x64 · WebView2</p>
+    <a class="get" href="@win@">@icon:download@ [[Download EXE|Скачать EXE]]</a>
+    <small><a href="@msi@">[[MSI installer|Установщик MSI]]</a> · [[Unsigned packages|Без подписи издателя]]</small>
+   </article>
+   <article id="linux">
+    @icon:linux@
+    <h3>Linux</h3><p>x86-64 · AppImage</p>
+    <a class="get" href="@linux@">@icon:download@ [[Download AppImage|Скачать AppImage]]</a>
+    <small><a href="@deb@">DEB</a> · <a href="@rpm@">RPM</a></small>
+   </article>
+  </div>
+  <div class="utilities"><a href="@sums@">@icon:shield-check@ [[Verify downloads|Проверить файлы]] · SHA-256</a><a href="@repo@/releases">[[All releases|Все версии]] @icon:arrow-up-right@</a></div>
+ </div>
+</section>
+<section class="section faq wrap columns" id="help">
+ <div><h2>[[Getting started|Как начать]]</h2><a class="inline" href="@repo@/issues">[[Discuss an issue on GitHub|Задать вопрос на GitHub]] @icon:arrow-up-right@</a></div>
+ <div>
+  <details open><summary>[[Can I use BlankClean without the cloud?|Можно ли обойтись без облака?]] @icon:plus@</summary>
+   <p>[[For a compatible miIO robot, connect over your home Wi-Fi using its IP address and 32-character token. Nearby discovery finds the address. Live maps require a supported account. You can view saved maps offline.|Совместимым роботам miIO достаточно домашней сети, IP-адреса и токена из 32 символов. Адрес можно найти на вкладке «Рядом». Для загрузки свежей карты нужен вход в аккаунт. Сохранённые планы доступны без интернета.]]</p></details>
+  <details><summary>[[How do I connect a vacuum?|Как подключить пылесос?]] @icon:plus@</summary>
+   <p>[[Set up your robot in its mobile app first. In BlankClean, open Connect. Use Xiaomi Home for QR sign-in, Dreamehome for your region and account, or Roborock for an email code. Select the vacuum you want to use.|Сначала настройте пылесос в мобильном приложении. В BlankClean нажмите «Подключить». Для Xiaomi Home войдите по QR-коду, для Dreamehome укажите регион и аккаунт, для Roborock введите код из письма. Затем выберите робота.]]</p>
+   <p class="guides"><a href="@repo@/blob/@tag@/docs/dreamehome.md@guide@">Dreamehome ↗</a> <a href="@repo@/blob/@tag@/docs/roborock.md@guide@">Roborock ↗</a></p></details>
+  <details><summary>[[What does beta mean?|Что означает «Бета»?]] @icon:plus@</summary>
+   <p>[[Roborock and the new Dreamehome profiles were tested on simulated devices. Actual support can vary with region and firmware. Roborock maps require V1. Selected Q7 and Q10 models with B01 support controls and history.|Roborock и новые профили Dreamehome проверены на симуляторе. Возможности зависят от региона и прошивки. Для карт Roborock нужен протокол V1. На совместимых вариантах Q7 и Q10 с B01 доступны управление и история.]]</p></details>
+  <details><summary>[[Where does my data go?|Где хранятся мои данные?]] @icon:plus@</summary>
+   <p>[[Cleaning history stays on your computer. When you save a connection, BlankClean uses the operating system’s credential store. Account sign-in and live maps contact the manufacturer’s cloud. You can disable cloud connections in Settings → Privacy.|История уборок остаётся на компьютере. Сохранённые данные для входа хранятся в системном хранилище. Для авторизации и загрузки карт программа обращается к облаку производителя. Облачные подключения можно отключить в разделе «Настройки → Конфиденциальность».]]</p></details>
+  <details><summary>[[Can I try the app without a robot?|Как попробовать без пылесоса?]] @icon:plus@</summary>
+   <p>[[Download BlankClean and open Demo. Explore the controls, map and activity history without signing in or sending any commands to a real robot.|Скачайте BlankClean и откройте режим «Демо». В нём можно изучить управление, карту и аналитику без входа в аккаунт и отправки команд настоящему пылесосу.]]</p></details>
+ </div>
+</section>
+</main>
+<footer class="wrap">
+ <a href="#top" class="brand"><img src="@root@mark.png" width="32" height="32" alt="">BlankClean</a>
+ <div><a href="@repo@">GitHub</a><a href="@repo@/blob/@tag@/LICENSE">MIT</a><a href="@repo@/security/policy">[[Security|Безопасность]]</a></div>
+ <small>[[An independent project, unaffiliated with Xiaomi, Dreame or Roborock.|Независимый проект, не связанный с Xiaomi, Dreame или Roborock.]]</small>
+</footer>
+<script type="application/json" id="catalog">@models@</script>
+</body></html>

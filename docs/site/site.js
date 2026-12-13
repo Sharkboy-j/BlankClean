@@ -1,0 +1,180 @@
+'use strict'
+
+const one = (selector) => document.querySelector(selector)
+const all = (selector) => [...document.querySelectorAll(selector)]
+const ru = document.documentElement.lang === 'ru'
+const t = (en, russian) => (ru ? russian : en)
+const langLink = one('.lang')
+const anchors = ['#main', '#features', '#models', '#downloads', '#help']
+function matchSection() {
+  langLink.hash = anchors.includes(location.hash) ? location.hash : ''
+}
+matchSection()
+window.addEventListener('hashchange', matchSection)
+try {
+  const preferred = localStorage.getItem('blankclean-language') || navigator.language
+  if (!ru && preferred.startsWith('ru')) location.replace(langLink.href)
+  langLink.addEventListener('click', () => {
+    localStorage.setItem('blankclean-language', ru ? 'en' : 'ru')
+  })
+} catch {
+  /* The language links also work without storage. */
+}
+
+const menu = one('#hamburger')
+function toggleMenu(open) {
+  one('header').classList.toggle('open', open)
+  menu.setAttribute('aria-expanded', String(open))
+}
+menu.addEventListener('click', () => toggleMenu(menu.getAttribute('aria-expanded') !== 'true'))
+document.addEventListener('click', (e) => {
+  if (!menu.contains(e.target)) toggleMenu(false)
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+    toggleMenu(false)
+    menu.focus()
+  }
+})
+one('header').addEventListener('focusout', (e) => {
+  if (!e.currentTarget.contains(e.relatedTarget)) toggleMenu(false)
+})
+
+function platform() {
+  const ua = navigator.userAgent
+  if (
+    /android|mobile|iphone|ipad|ipod|CrOS/i.test(ua) ||
+    (/Mac/i.test(ua) && navigator.maxTouchPoints > 1)
+  )
+    return null
+  if (/Macintosh|Mac OS X/.test(ua)) return 'mac'
+  if (/Windows/.test(ua)) return 'win'
+  if (/Linux/.test(ua)) return 'linux'
+  return null
+}
+const os = platform()
+if (os) {
+  const system = document.getElementById(os)
+  system.classList.add('detected')
+  one('#primary').href = system.querySelector('.get').href
+  one('#primary span').textContent =
+    t('Download for ', 'Скачать для ') + system.querySelector('h3').textContent
+  one('#platform').textContent = system.querySelector('p').textContent + t(' · Free', ' · Бесплатно')
+} else {
+  one('#secondary').href = '#features'
+  one('#secondary').firstChild.textContent = t('Explore ', 'Возможности ')
+}
+
+const tabs = all('[data-screen]')
+for (const tab of tabs) {
+  tab.addEventListener('click', () => {
+    for (const other of tabs) other.setAttribute('aria-pressed', String(other === tab))
+    const path = t('./', '../') + tab.dataset.screen + t('.png', '-ru.png')
+    one('#description').textContent = tab.dataset.desc
+    one('#preview').href = path
+    one('#screen').alt = 'BlankClean · ' + tab.textContent.trim()
+    one('#screen').src = path
+  })
+}
+
+const input = one('#search')
+const results = one('#results')
+const normalize = (s) =>
+  s
+    .toLowerCase()
+    .replace(/роборок/g, 'roborock')
+    .replace(/сяоми|ксяоми|ксиаоми/g, 'xiaomi')
+    .replace(/дрими|дрим/g, 'dreame')
+    .replace(/robot vacuum|робот-пылесос/g, '')
+    .replace(/[^a-z0-9+а-яё]/g, '')
+const entries = JSON.parse(one('#catalog').textContent).map(([name, id, type]) => ({
+  name,
+  id,
+  type,
+  label: normalize(name),
+  key: normalize(id),
+}))
+const examples = all('.examples button')
+const local = t('Local Wi-Fi · IP and miIO token', 'Локальная сеть · IP и токен miIO')
+const beta = t('Beta', 'Бета')
+const accountGuide = one('#models .inline').href
+const homeGuide = one('.guides a').href
+
+function element(tag, value) {
+  const el = document.createElement(tag)
+  el.textContent = value
+  return el
+}
+function row(name, details, link, url) {
+  const line = element('div', '')
+  line.className = 'result'
+  const a = element('a', link + ' ↗')
+  a.href = url
+  line.append(element('strong', name), element('span', details), a)
+  results.append(line)
+}
+function renderResults() {
+  const q = normalize(input.value)
+  results.replaceChildren()
+  results.scrollTop = 0
+  examples.forEach((b) => b.classList.toggle('active', !!q && q === normalize(b.textContent)))
+  if (!q) {
+    const n = entries.filter((e) => e.type === 'local').length
+    results.append(
+      element('p', t('Local profiles', 'Локальные профили') + ' · ' + n),
+      element('p', 'Dreamehome · ' + (entries.length - n) + t(' profiles', ' профилей') + ' · ' + beta),
+      element(
+        'p',
+        t(
+          'Roborock checks compatibility after sign-in.',
+          'Совместимость с Roborock проверяется после входа.',
+        ),
+      ),
+    )
+    return
+  }
+  const exact = entries.filter((e) => e.label === q || e.key === q)
+  const found = exact.length ? exact : entries.filter((e) => e.label.includes(q) || e.key.includes(q))
+  if (
+    q.startsWith('roborock') ||
+    /^q(7|10)/.test(q) ||
+    found.some((e) => e.key.startsWith('roborock') && e.label.includes(q))
+  ) {
+    row(
+      'Roborock · ' + beta,
+      t(
+        'Check your robot after email sign-in. V1 and selected Q7/Q10 variants with B01 can connect. Maps require V1.',
+        'Проверьте модель после входа по почте. Поддерживаются V1 и отдельные варианты Q7 и Q10 с B01. Для карт нужен V1.',
+      ),
+      t('Roborock setup', 'Подключение Roborock'),
+      accountGuide,
+    )
+  }
+  const groups = new Map()
+  for (const e of found) {
+    const key = e.type + '/' + e.name
+    if (!groups.has(key)) groups.set(key, { ...e, ids: [] })
+    groups.get(key).ids.push(e.id)
+  }
+  for (const e of groups.values()) {
+    const cloud = e.type === 'dreame'
+    row(e.name, e.ids.join(' · '), cloud ? 'Dreamehome · ' + beta : local, cloud ? homeGuide : '#help')
+  }
+  if (!results.childElementCount)
+    results.append(
+      element(
+        'p',
+        t(
+          'No profile found. Try the model ID from your vacuum’s mobile app. Roborock accounts are checked separately after sign-in.',
+          'Профиль не найден. Попробуйте код модели из мобильного приложения. Роботы из аккаунта Roborock проверяются отдельно после входа.',
+        ),
+      ),
+    )
+}
+input.addEventListener('input', renderResults)
+for (const example of examples)
+  example.addEventListener('click', () => {
+    input.value = example.textContent
+    renderResults()
+  })
+renderResults()
