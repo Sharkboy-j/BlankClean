@@ -95,6 +95,7 @@ window.compatUI = (() => {
       group(t('Другие команды', 'Other controls'), {
         locate: t('Поиск', 'Locate'),
         drive: t('Пульт', 'Remote'),
+        zone: t('Уборка зоны', 'Zone cleaning'),
         spot: t('Точечно', 'Spot clean'),
         skip: t('Пропуск комнаты', 'Skip room'),
       })
@@ -170,19 +171,25 @@ window.compatUI = (() => {
         'Для входа и карт нужен интернет. Набор команд зависит от робота и станции.',
         'Sign-in and maps require internet. Commands depend on your robot and dock.',
       )
-    } else if (p.kind === 'dreamehome') {
-      row(t('Управление', 'Control'), 'Dreamehome · HTTPS', blocked ? 'pending' : 'available')
+    } else if (isHomeCloud(p.kind)) {
+      row(t('Управление', 'Control'), vendorName(p.kind) + ' · HTTPS', blocked ? 'pending' : 'available')
       row(t('Показания', 'Readings'), demo ? 'MQTT / HTTPS' : data.mqtt ? 'MQTT' : 'HTTPS')
       row(
         tr('Карта'),
-        data.cloud ? 'Dreamehome' : t('Отключена', 'Disabled'),
+        data.cloud ? vendorName(p.kind) : t('Отключена', 'Disabled'),
         data.cloud ? 'available' : 'pending',
       )
       row(tr('Комнаты'), String(data.rooms?.length || 0), data.rooms?.length ? 'available' : 'pending')
+      if (supports('zone'))
+        row(
+          tr('Зоны'),
+          data.cloud ? t('На карте', 'On the map') : t('Нужна карта', 'Map required'),
+          data.cloud ? 'available' : 'pending',
+        )
       $('#capNote').textContent = t(
         'Нужны аккаунт Dreamehome и интернет. Поддержка модели экспериментальная.',
         'Requires a Dreamehome account and internet. Experimental model support.',
-      )
+      ).replace('Dreamehome', vendorName(p.kind))
     } else {
       row(t('Управление и показания', 'Controls and readings'), local, 'available')
       row(

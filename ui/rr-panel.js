@@ -29,6 +29,8 @@ window.rrPanelUI = (() => {
     kind = 'zone',
     points = [],
     dragging = false,
+    wallIndex = -1,
+    grab,
     scale = 1,
     ox = 0,
     oy = 0,
@@ -306,15 +308,45 @@ window.rrPanelUI = (() => {
         ? changed
         : !idle()
           ? t('Дождитесь окончания уборки.', 'Wait for the robot to finish.')
-          : points.length === 2
+          : wallIndex >= 0
             ? t(
-                'Жёлтым показано новое ограничение. Не перекрывайте путь к базе.',
-                'New restriction in yellow. Keep the path to the dock clear.',
+                'Жёлтым показано новое положение стены. Проверьте путь к базе.',
+                'Yellow shows the new wall position. Keep the dock accessible.',
               )
-            : kind === 'zone'
-              ? t('Укажите два противоположных угла зоны.', 'Choose two opposite corners of the zone.')
-              : t('Укажите начало и конец стены.', 'Choose the start and end of the wall.')
+            : points.length === 2
+              ? t(
+                  'Жёлтым показано новое ограничение. Не перекрывайте путь к базе.',
+                  'New restriction in yellow. Keep the path to the dock clear.',
+                )
+              : kind === 'zone'
+                ? t('Укажите два противоположных угла зоны.', 'Choose two opposite corners of the zone.')
+                : t(
+                    'Перетащите красную стену или укажите две точки для новой.',
+                    'Drag a red wall or select two points for a new one.',
+                  )
     paint()
+  }
+  function resetDrawing() {
+    points = []
+    dragging = false
+    grab = null
+    wallIndex = -1
+  }
+  function nearbyWall([x, y]) {
+    const tolerance = (10 * canvas.width) / canvas.getBoundingClientRect().width / scale
+    let best = tolerance,
+      index = -1
+    snapshot.scene.walls.forEach(([[a, b], [c, d]], i) => {
+      const dx = c - a,
+        dy = d - b
+      const u = Math.max(0, Math.min(1, ((x - a) * dx + (y - b) * dy) / (dx * dx + dy * dy || 1)))
+      const distance = Math.hypot(x - a - u * dx, y - b - u * dy)
+      if (distance < best) {
+        best = distance
+        index = i
+      }
+    })
+    return index
   }
   function point(e) {
     const r = canvas.getBoundingClientRect()
@@ -330,6 +362,8 @@ window.rrPanelUI = (() => {
       points.push(p)
       dragging = false
     } else {
+      resetDrawing()
+      if (kind === 'wall') grab = { start: p, index: nearbyWall(p) }
       points = [p]
       dragging = true
       canvas.setPointerCapture(e.pointerId)
@@ -339,25 +373,42 @@ window.rrPanelUI = (() => {
   canvas.onpointermove = (e) => {
     if (!dragging || !snapshot || !e.buttons) return
     const p = point(e)
+    if (p && grab?.index >= 0) {
+      const dx = p[0] - grab.start[0],
+        dy = p[1] - grab.start[1]
+      if (wallIndex < 0 && Math.hypot(dx, dy) < 2) return
+      const g = snapshot.scene
+      const next = g.walls[grab.index].map(([x, y]) => [x + dx, y + dy])
+      if (next.some(([x, y]) => x < 0 || y < 0 || x >= g.width || y >= g.height)) return
+      wallIndex = grab.index
+      points = next
+      render()
+      return
+    }
     if (p && Math.hypot(p[0] - points[0][0], p[1] - points[0][1]) >= 2) {
       points[1] = p
       render()
     }
   }
-  canvas.onpointerup = canvas.onpointercancel = () => {
+  canvas.onpointerup = () => {
     dragging = false
+    grab = null
+  }
+  canvas.onpointercancel = () => {
+    resetDrawing()
+    render()
   }
   for (const [key, text] of Object.entries(labels)) {
     const b = button(text, () => {
       kind = key
-      points = []
+      resetDrawing()
       render()
     })
     b.dataset.kind = key
     $('#rrKinds').append(b)
   }
   undo.onclick = () => {
-    points = []
+    resetDrawing()
     render()
   }
   save.onclick = async () => {
@@ -365,6 +416,7 @@ window.rrPanelUI = (() => {
       unit = owner
     if (!before?.revision || !idle() || points.length !== 2) return
     const args = { floor: before.floor, revision: before.revision, kind, coords: points.flat() }
+    if (wallIndex >= 0) args.wallIndex = wallIndex
     const [x, y, x2, y2] = args.coords
     if (kind === 'zone' ? Math.min(Math.abs(x2 - x), Math.abs(y2 - y)) < 4 : Math.hypot(x2 - x, y2 - y) < 4) {
       note.textContent = t('Минимальный размер 20 см.', 'Minimum size is 20 cm.')
@@ -373,10 +425,15 @@ window.rrPanelUI = (() => {
     if (
       !(await window.confirmAction(
         labels[kind],
-        t(
-          'Добавить ограничение на текущую карту робота? Удалить его можно в Roborock.',
-          'Add this restriction to the current robot map? Remove it in Roborock.',
-        ),
+        wallIndex >= 0
+          ? t(
+              'Переместить выбранную стену на карте робота? Старое положение будет заменено.',
+              'Move this wall on the robot map? Its old position will be replaced.',
+            )
+          : t(
+              'Добавить ограничение на текущую карту робота? Удалить его можно в Roborock.',
+              'Add this restriction to the current robot map? Remove it in Roborock.',
+            ),
       ))
     )
       return
@@ -397,7 +454,7 @@ window.rrPanelUI = (() => {
   panel.addEventListener('close', () => {
     snapshot = null
     dragging = false
-    points = []
+    resetDrawing()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     $('#rrFloors').replaceChildren()
@@ -407,7 +464,7 @@ window.rrPanelUI = (() => {
     snapshot = frame
     const before = snapshot
     kind = 'zone'
-    points = []
+    resetDrawing()
     panel.showModal()
     const list = $('#rrFloors')
     list.textContent = t('Проверяю этажи…', 'Checking floors…')

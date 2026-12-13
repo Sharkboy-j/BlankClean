@@ -18,21 +18,73 @@ pub fn dreame_begin(
     password: String,
     region: String,
 ) -> Result<()> {
+    begin(&state, DH, account, password, region)
+}
+
+#[tauri::command]
+pub fn mova_begin(
+    state: tauri::State<State>,
+    account: String,
+    password: String,
+    region: String,
+) -> Result<()> {
+    begin(&state, MV, account, password, region)
+}
+
+fn begin(
+    state: &State,
+    service: &'static str,
+    account: String,
+    password: String,
+    region: String,
+) -> Result<()> {
     let mut pending = lock(&state.auth)?;
     *pending = None;
-    let req = json!({"op":"dreame","account":account,"password":password,"region":region});
-    let (child, input) = open_pipe(&state, &req)?;
-    *pending = Some(session(child, input, DH)?);
+    let req =
+        json!({"op":operation(service),"account":account,"password":password,"region":region});
+    let (child, input) = open_pipe(state, &req)?;
+    *pending = Some(session(child, input, service)?);
     Ok(())
 }
 
 const RR: &str = "roborock";
+const MV: &str = "movahome";
 const DH: &str = "dreamehome";
 const RR_OFFLINE: &str = "Нет ответа от Roborock. Проверьте подключение.";
 const RR_UNSUPPORTED: &str = "Эта функция Roborock недоступна для выбранного робота.";
 
 fn provider(unit: &str) -> &'static str {
-    if unit.starts_with("rr") { RR } else { DH }
+    if unit.starts_with("rr") {
+        RR
+    } else if unit.starts_with("mv") {
+        MV
+    } else {
+        DH
+    }
+}
+
+fn operation(service: &str) -> &'static str {
+    match service {
+        RR => RR,
+        MV => "mova",
+        _ => "dreame",
+    }
+}
+
+fn offline_message(service: &str) -> &'static str {
+    match service {
+        RR => RR_OFFLINE,
+        MV => "Нет ответа от MOVAhome. Проверьте подключение.",
+        _ => OFFLINE,
+    }
+}
+
+fn unsupported(service: &str) -> &'static str {
+    match service {
+        RR => RR_UNSUPPORTED,
+        MV => "Это устройство MOVAhome пока не поддерживается.",
+        _ => UNSUPPORTED,
+    }
 }
 
 #[tauri::command]
@@ -75,12 +127,13 @@ fn session(
     input: std::process::ChildStdin,
     provider: &'static str,
 ) -> Result<Login> {
-    let output = lock(&child)?.stdout.take().ok_or(OFFLINE)?;
+    let offline = offline_message(provider);
+    let output = lock(&child)?.stdout.take().ok_or(offline)?;
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         for line in BufReader::new(output).lines() {
             if tx
-                .send(line.map_err(|_| OFFLINE.to_owned()).and_then(|s| parse(&s)))
+                .send(line.map_err(|_| offline.to_owned()).and_then(|s| parse(&s)))
                 .is_err()
             {
                 break;
@@ -129,18 +182,12 @@ pub fn choices(login: &mut Login, reply: Value) -> Result<Value> {
 
 fn exchange(login: &mut Login, req: Value) -> Result<Value> {
     let input = login.input.as_mut().ok_or(EXPIRED)?;
-    writeln!(input, "{req}").map_err(|_| {
-        if login.provider == RR {
-            RR_OFFLINE
-        } else {
-            OFFLINE
-        }
-    })?;
+    writeln!(input, "{req}").map_err(|_| offline_message(login.provider))?;
     receive(login)
 }
 
 pub fn valid_unit(unit: &str) -> bool {
-    (unit.starts_with("dh") || unit.starts_with("rr"))
+    (unit.starts_with("dh") || unit.starts_with("mv") || unit.starts_with("rr"))
         && unit.len() == 18
         && unit[2..].bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -161,10 +208,12 @@ fn store(token: &Value, unit: &str, model: &Value) -> bool {
         }
         json!({"account":token["account"],"session":token["session"],"model":model})
     } else {
-        if !token["refresh"].is_string() {
+        if !token["refresh"].is_string()
+            || token["provider"].as_str().unwrap_or(DH) != provider(unit)
+        {
             return false;
         }
-        json!({"region":token["region"],"tag":token["tag"],"refresh":token["refresh"],"model":model})
+        json!({"provider":provider(unit),"region":token["region"],"tag":token["tag"],"refresh":token["refresh"],"model":model})
     };
     serde_json::to_vec(&record)
         .is_ok_and(|bytes| keychain::set_generic_password(SERVICE, &slot, &bytes).is_ok())
@@ -173,11 +222,7 @@ fn store(token: &Value, unit: &str, model: &Value) -> bool {
 fn receive(login: &mut Login) -> Result<Value> {
     // Renewal events have their own private envelope. Never forward a token to the UI.
     let mut failed = false;
-    let offline = if login.provider == RR {
-        RR_OFFLINE
-    } else {
-        OFFLINE
-    };
+    let offline = offline_message(login.provider);
     loop {
         let mut reply = match login.rx.recv_timeout(Duration::from_secs(60)) {
             Ok(reply) => reply?,
@@ -218,7 +263,11 @@ pub fn restore(state: &State, current: &mut Option<Robot>, unit: &str) -> Result
         keychain::get_generic_password(SERVICE, &account(Some(unit))?).map_err(|_| EXPIRED)?;
     let saved: Value = serde_json::from_slice(&bytes).map_err(|_| EXPIRED)?;
     let model = saved["model"].clone();
-    let op = if provider(unit) == RR { RR } else { "dreame" };
+    let service = provider(unit);
+    if service != RR && saved["provider"].as_str().unwrap_or(DH) != service {
+        return Err(EXPIRED.into());
+    }
+    let op = operation(service);
     let (child, input) = open_pipe(state, &json!({"op":op,"resume":saved,"unit":unit}))?;
     let mut login = session(child, input, provider(unit))?;
     login.found = Some(json!({"unit":unit,"model":model}));
@@ -239,17 +288,12 @@ pub fn select(
 ) -> Result<Value> {
     lock(&state.gate)?.allow()?;
     let mut login = lock(&state.auth)?.take().ok_or(EXPIRED)?;
-    if login.provider != (if method == RR { RR } else { DH }) {
+    if operation(login.provider) != method {
         return Err(EXPIRED.into());
     }
     let item = &login.found.as_ref().ok_or(EXPIRED)?["devices"][index];
     if login.input.is_none() || item["supported"] != true {
-        return Err(if login.provider == RR {
-            RR_UNSUPPORTED
-        } else {
-            UNSUPPORTED
-        }
-        .into());
+        return Err(unsupported(login.provider).into());
     }
     let model = item["model"].clone();
     login.persist = save;
@@ -273,12 +317,7 @@ fn activate(
             .as_str()
             .is_some_and(|unit| valid_unit(unit) && provider(unit) == login.provider)
     {
-        return Err(if login.provider == RR {
-            RR_OFFLINE
-        } else {
-            OFFLINE
-        }
-        .into());
+        return Err(offline_message(login.provider).into());
     }
     let mut others = lock(&state.others)?;
     let mut cloud = lock(&state.cloud)?;
@@ -335,8 +374,12 @@ pub fn roborock_tool(state: &State, unit: &str, op: &str, args: Value) -> Result
         "rrFloors" => maps && size == 0,
         "rrFloor" => maps && size == 2 && byte(&args["from"]) && byte(&args["id"]),
         "rrBarrier" => {
-            maps && size == 4
-                && byte(&args["floor"])
+            maps && match args.get("wallIndex") {
+                None => size == 4,
+                Some(index) => {
+                    size == 5 && args["kind"] == "wall" && index.as_u64().is_some_and(|i| i < 10)
+                }
+            } && byte(&args["floor"])
                 && matches!(args["kind"].as_str(), Some("wall" | "zone"))
                 && args["revision"]
                     .as_str()
@@ -365,6 +408,28 @@ pub fn roborock_tool(state: &State, unit: &str, op: &str, args: Value) -> Result
     }
 }
 
+pub fn zone(state: &State, unit: &str, stamp: u32, area: [i32; 4]) -> Result<()> {
+    let mut active = lock(&state.vendor)?;
+    let login = active
+        .as_mut()
+        .filter(|l| {
+            l.maps && l.provider != RR && l.found.as_ref().is_some_and(|v| v["unit"] == unit)
+        })
+        .ok_or(EXPIRED)?;
+    if area[2].saturating_sub(area[0]) < 500 || area[3].saturating_sub(area[1]) < 500 {
+        return Err(unsupported(login.provider).into());
+    }
+    lock(&state.gate)?.allow()?;
+    let result = exchange(
+        login,
+        json!({"op":"zone","unit":unit,"stamp":stamp,"area":area}),
+    )?;
+    if result["ok"] != true {
+        return Err(offline_message(login.provider).into());
+    }
+    Ok(())
+}
+
 pub fn device(state: &State, unit: &str, op: &str, value: u8, rooms: &[u32]) -> Result<Value> {
     let mut active = lock(&state.vendor)?;
     let login = active.as_mut().ok_or(EXPIRED)?;
@@ -378,6 +443,8 @@ pub fn device(state: &State, unit: &str, op: &str, value: u8, rooms: &[u32]) -> 
     let rr = login.provider == RR;
     let max_room = if rr { 31 } else { 61 };
     let valid = match op {
+        "enter" | "forward" | "left" | "right" | "exit" if !rr => value == 0 && rooms.is_empty(),
+        "pose" if !rr => login.maps && value == 0 && rooms.is_empty(),
         "locate" | "stopWash" if rr => value == 0 && rooms.is_empty(),
         "mode" | "pauseWash" | "resumeWash" if rr => false,
         "poll" | "refresh" | "resume" | "pause" | "home" | "stop" | "dust" | "wash" | "dry"
@@ -395,7 +462,7 @@ pub fn device(state: &State, unit: &str, op: &str, value: u8, rooms: &[u32]) -> 
         _ => false,
     };
     if !valid {
-        return Err(if rr { RR_UNSUPPORTED } else { UNSUPPORTED }.into());
+        return Err(unsupported(login.provider).into());
     }
     lock(&state.gate)?.allow()?;
     let mut result = exchange(
@@ -403,6 +470,14 @@ pub fn device(state: &State, unit: &str, op: &str, value: u8, rooms: &[u32]) -> 
         json!({"op":op,"unit":unit,"value":value,"rooms":rooms}),
     )?;
     match op {
+        "pose"
+            if result["stamp"].as_u64().is_some()
+                && result["bot"]
+                    .as_array()
+                    .is_some_and(|p| p.len() == 3 && p.iter().all(Value::is_number)) =>
+        {
+            Ok(json!({"stamp":result["stamp"],"bot":result["bot"]}))
+        }
         "map" if result["png"].is_string() && result["rooms"].is_array() => Ok(result),
         "poll" | "refresh" if result["unit"] == unit && result["provider"] == login.provider => {
             result["cloud"] = json!(login.maps);
@@ -411,9 +486,9 @@ pub fn device(state: &State, unit: &str, op: &str, value: u8, rooms: &[u32]) -> 
             }
             Ok(result)
         }
-        "poll" | "refresh" => Err(if rr { RR_OFFLINE } else { OFFLINE }.into()),
+        "poll" | "refresh" => Err(offline_message(login.provider).into()),
         _ if result["ok"] == true => Ok(Value::Null),
-        _ => Err(if rr { RR_OFFLINE } else { OFFLINE }.into()),
+        _ => Err(offline_message(login.provider).into()),
     }
 }
 
@@ -649,4 +724,62 @@ fn roborock_scoped_session() {
     assert_eq!(saved["session"]["token"], "private");
     assert_eq!(saved["model"], model);
     assert!(saved.get("code").is_none());
+}
+
+#[test]
+#[cfg(unix)]
+fn mova_session_separates_slots_and_checks_live_map_access() {
+    use std::process::{Command, Stdio};
+    let unit = "mv0123456789abcdef";
+    assert!(valid_unit(unit));
+    assert_ne!(
+        account(Some(unit)).unwrap(),
+        account(Some("dh0123456789abcdef")).unwrap()
+    );
+    assert_eq!(operation(provider(unit)), "mova");
+    assert!(!valid_unit("mv00"));
+    let state = State::default();
+    let mut child = Command::new("sh")
+        .args(["-c", r#"
+          echo '{"devices":[{"model":"mova.vacuum.r2475a","name":"Hall","supported":true,"did":"private"}]}'
+          while IFS= read -r line; do
+            case "$line" in
+              *'"op":"select"'*) echo '{"provider":"movahome","unit":"mv0123456789abcdef","model":"mova.vacuum.r2475a","_renew":{"refresh":"private"}}' ;;
+              *'"op":"pose"'*) echo '{"stamp":7,"bot":[1,2,3],"secret":"private"}' ;;
+              *'"op":"zone"'*) echo '{"ok":true}' ;;
+              *) exit 1 ;;
+            esac
+          done
+        "#])
+        .stdin(Stdio::piped()).stderr(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let input = child.stdin.take().unwrap();
+    let worker = lock(&state.gate).unwrap().register(child, "mova").unwrap();
+    let mut login = session(worker, input, MV).unwrap();
+    let reply = login
+        .rx
+        .recv_timeout(Duration::from_secs(3))
+        .unwrap()
+        .unwrap();
+    let menu = choices(&mut login, reply).unwrap();
+    assert_eq!(menu["provider"], MV);
+    assert!(!menu.to_string().contains("private"));
+    *lock(&state.auth).unwrap() = Some(login);
+    let response = select(&state, &mut None, 0, false, "mova").unwrap();
+    assert_eq!(response["provider"], MV);
+    assert!(!response.to_string().contains("private"));
+    let area = [0, 0, 500, 500];
+    assert!(zone(&state, unit, 7, area).is_err());
+    assert!(device(&state, unit, "pose", 0, &[]).is_err());
+    map_access(&state, unit, true).unwrap();
+    assert!(zone(&state, "dh0123456789abcdef", 7, area).is_err());
+    assert!(zone(&state, unit, 7, [0, 0, 499, 500]).is_err());
+    assert_eq!(
+        device(&state, unit, "pose", 0, &[]).unwrap(),
+        json!({"stamp":7,"bot":[1,2,3]})
+    );
+    zone(&state, unit, 7, area).unwrap();
+    lock(&state.gate).unwrap().blocked = true;
+    assert!(zone(&state, unit, 7, area).is_err());
+    assert!(device(&state, unit, "pose", 0, &[]).is_err());
+    device(&state, unit, "disconnect", 0, &[]).unwrap();
 }

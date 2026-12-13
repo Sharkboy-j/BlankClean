@@ -2,6 +2,8 @@ export {
   WebGLRenderer,
   Scene,
   OrthographicCamera,
+  PerspectiveCamera,
+  DoubleSide,
   Mesh,
   Group,
   Vector3,

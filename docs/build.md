@@ -12,6 +12,7 @@ source .venv/bin/activate
 python -m pip install -r bridge/requirements.txt
 PYTHONPATH=bridge python tests/test_cloud.py
 PYTHONPATH=bridge python tests/test_dreame.py
+PYTHONPATH=bridge python tests/test_mova.py
 PYTHONPATH=bridge python tests/test_roborock.py
 bash bridge/build.sh
 cargo test --release --locked
@@ -42,7 +43,7 @@ Installers appear under target/release/bundle. Each platform config includes the
 ```sh
 npm install --no-save --no-package-lock playwright@1.62.1
 npx playwright install chromium
-for name in interface diagnostics restart pro fleet network offline languages local11 activity dreame roborock
+for name in interface diagnostics restart pro fleet network offline languages local11 activity dreame roborock smart updates
 do
   node "tests/$name.cjs" || exit 1
 done
@@ -54,5 +55,5 @@ Set CHROME_BIN if using an existing Chromium executable. Tests inject in-memory 
 
 - Rust entry point, device and discovery logic in src. The Apple desktop integration is in Swift.
 - The local UI and English translations live in ui. The build script regenerates catalog.js and models.js from the JSON profiles in src.
-- The optional Xiaomi Home, Dreamehome and Roborock adapters live in bridge. The build also generates dreame-models.js from bridge/dreame_models.json. The app does not expose a local HTTP server.
+- The optional Xiaomi Home, Dreamehome, MOVAhome and Roborock adapters live in bridge. The build also generates dreame-models.js from bridge/dreame_models.json and bridge/mova_models.json. The app does not expose a local HTTP server.
 - Third-party notices are in licenses. Use the existing registry snapshot for ordinary builds. To refresh it deliberately, run `python registry/sync.py build/specs` and `python registry/compile.py build/specs`, review the diff, then rebuild and retest.

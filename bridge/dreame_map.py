@@ -21,9 +21,9 @@ NO_MAP = "Нет актуальной карты Dreamehome. Сохраните 
 CHANGED = "Карта или комнаты изменились. Обновите карту и выберите комнаты заново."
 LIMIT = 8 * 1024 * 1024
 HEADER = struct.Struct("<hhBhhhhhhhhhhh")
-# DEVICE_INFO entries 4 and 5. Original L10s Ultra frames use plain zlib.
+# DEVICE_INFO entries 0, 4 and 5. Original D9 Max and L10s Ultra frames use plain zlib.
 IV = b"NRwnBj5FsNPgBNbT"
-MAP_IV = {"gen5": IV, "l10": b"FmnfaI2pbem0k75t", "l10s": None}
+MAP_IV = {"d9": b'3F0ji4ufBMaH1ThM', "d9plain": None, "gen5": IV, "l10": b"FmnfaI2pbem0k75t", "l10s": None}
 
 
 def fetch_object(api, name):
@@ -38,13 +38,13 @@ def fetch_object(api, name):
         url = url.get("url")
     parsed = urlsplit(url)
     hosts = (
-        ".dreame.tech",
+        ".mova-tech.com" if getattr(api, "mova", False) is True else ".dreame.tech",
         ".amazonaws.com",
         ".amazonaws.com.cn",
         ".aliyuncs.com",
         ".cloudfront.net",
         ".myqcloud.com",
-        ".dreamehome.com",
+        *(() if getattr(api, "mova", False) is True else (".dreamehome.com",)),
     )
     if (
         parsed.scheme != "https"

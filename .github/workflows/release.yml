@@ -6,12 +6,16 @@ on:
         description: Successful Desktop run ID from main
         type: string
         required: true
+      notes:
+        description: Release notes shown in BlankClean and on GitHub (plain text)
+        type: string
+        required: false
 permissions:
   contents: write
   actions: read
 jobs:
   draft:
-    if: github.ref == 'refs/heads/main'
+    if: github.repository == 'tbhworld/BlankClean' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -42,12 +46,28 @@ jobs:
           for platform in Windows-X64 Linux-X64 macOS-ARM64; do
             gh run download "$RUN" -n "BlankClean-$platform" -D dist
           done
+      - name: Install pinned Tauri signing CLI
+        run: npm ci --prefix .github/sign --ignore-scripts --no-audit --no-fund
+      - name: Sign versioned installers and create latest.json
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+          NOTES: ${{ inputs.notes }}
+        run: python3 .github/sign/manifest.py
+      - name: Draft release with signatures and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.build }}
+          NOTES: ${{ inputs.notes }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(jq -er .version dist/latest.json)
           cd dist
-          files=(BlankClean*setup.exe BlankClean*.msi BlankClean*.AppImage BlankClean*.rpm BlankClean*.deb BlankClean*.zip)
-          test "${#files[@]}" = 6
-          for file in "${files[@]}"; do test -s "$file"; done
+          files=(BlankClean* latest.json)
+          test "${#files[@]}" = 14
           sha256sum "${files[@]}" > SHA256SUMS
           sha256sum --check SHA256SUMS
+          printf '%s\n\nBuilt by https://github.com/%s/actions/runs/%s\n' "$NOTES" "$GITHUB_REPOSITORY" "$RUN" > ../release-notes.txt
           gh release create "v$version" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "BlankClean $version" \
-            --notes "Built from $source_sha by https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN" \
-            "${files[@]}" SHA256SUMS
+            --notes-file ../release-notes.txt "${files[@]}" SHA256SUMS

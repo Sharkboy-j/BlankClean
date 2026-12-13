@@ -1,0 +1,223 @@
+#macPanel #settingsTabs {
+  grid-template-columns: 1fr 1.65fr 1.18fr;
+}
+#settingsTabs #updatesTab,
+#mac {
+  position: relative;
+}
+#mac.hasUpdate:after,
+#updatesTab.hasUpdate:after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  border-radius: 50%;
+  width: 9px;
+  height: 9px;
+  background: #2692ff;
+  box-shadow: 0 0 0 2px var(--panel);
+}
+#updatesTab.hasUpdate:after {
+  width: 7px;
+  height: 7px;
+}
+#buildCard,
+#updateReport,
+#releaseCard > div,
+#updateAlert,
+#updateSource {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#buildCard {
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+}
+#buildCard img,
+#updateAlert img {
+  border-radius: 22%;
+  box-shadow: var(--smallShadow);
+}
+#buildCard strong {
+  display: block;
+  font-size: 19px;
+  letter-spacing: -0.7px;
+}
+#updatesPane small {
+  font-size: 12px;
+  font-weight: 450;
+  color: var(--off);
+}
+#buildCard small {
+  display: block;
+  margin-top: 3px;
+}
+#checkUpdate,
+#updateAlert button,
+#releaseActions button {
+  min-height: 34px;
+  font-size: 13px;
+  border-radius: 11px;
+  padding: 0 12px;
+}
+#checkUpdate,
+#reviewUpdate {
+  margin-left: auto;
+  background: var(--select);
+  color: var(--accent);
+}
+#checkUpdate svg {
+  width: 16px;
+}
+#checkUpdate.checking svg {
+  animation: searchUpdate 1.4s linear infinite;
+}
+@keyframes searchUpdate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+#updateReport {
+  font-size: 13px;
+  margin: 12px 3px 14px;
+  line-height: 1.35;
+  color: var(--off);
+  justify-content: space-between;
+}
+#updateReport small {
+  white-space: nowrap;
+}
+#releaseCard {
+  border-radius: 16px;
+  background: var(--surface);
+  padding: 14px;
+  margin: 0 0 12px;
+  border: 1px solid var(--border);
+}
+#releaseCard > div {
+  justify-content: space-between;
+  gap: 8px;
+}
+#macPanel #releaseNotes {
+  margin: 8px 0 13px;
+  font-size: 13px;
+  line-height: 1.48;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 120px;
+  overflow: auto;
+  user-select: text;
+}
+#downloadProgress {
+  height: 6px;
+  accent-color: var(--blue);
+  width: 100%;
+  margin-bottom: 12px;
+}
+#updateLater {
+  background: var(--block);
+}
+#releaseActions .primary {
+  flex: 1;
+}
+#macPanel #updatesPane .switch {
+  min-height: 48px;
+  padding: 10px 0 4px;
+  font-size: 14px;
+}
+#macPanel #updatesPane .note {
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 2px 0 12px;
+  max-width: 92%;
+}
+#updateSource {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  font-size: 12px;
+  color: var(--off);
+  gap: 7px;
+}
+#updateSource svg {
+  width: 16px;
+  color: var(--ok);
+}
+#updateAlert {
+  position: fixed;
+  z-index: 25;
+  top: 76px;
+  right: 20px;
+  max-width: min(90vw, 540px);
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: 0 6px 40px #10172a36;
+  font-size: 14px;
+  backdrop-filter: blur(20px);
+}
+#updateAlert p {
+  font-size: 12px;
+  color: var(--off);
+  margin: 3px 0 0;
+}
+#updateAlert button:not(#reviewUpdate) {
+  padding: 0 7px;
+  min-width: 30px;
+}
+#updateAlert svg {
+  width: 16px;
+}
+#updateAlert[hidden],
+#releaseCard[hidden],
+#updatesPane[hidden],
+#downloadProgress[hidden],
+body:has(dialog[open]) #updateAlert {
+  display: none !important;
+}
+@media (max-height: 700px) {
+  #macPanel #updatesPane .switch {
+    min-height: 36px;
+  }
+  #macPanel #releaseNotes {
+    max-height: 70px;
+  }
+  #buildCard {
+    padding: 10px;
+  }
+  #buildCard img {
+    width: 46px;
+    height: 46px;
+  }
+  #macPanel #updatesPane .note {
+    margin-bottom: 7px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #checkUpdate.checking svg {
+    animation: none;
+  }
+}
+
+#macPanel #updatesPane button {
+  width: auto;
+  margin-top: 0;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+#macPanel #updatesPane #checkUpdate {
+  margin-left: auto;
+}
+#buildCard img,
+#updateAlert img {
+  flex: none;
+}
+#macPanel #updatesPane label {
+  margin: 0;
+}
+#updateAlert #reviewUpdate {
+  white-space: nowrap;
+}

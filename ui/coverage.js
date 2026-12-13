@@ -125,9 +125,8 @@ window.coverageUI = (() => {
     }
     return { cell, w, h, rooms, mm: f.mm }
   }
-  function visits(g, path) {
-    const cells = new Set()
-    for (let j = 1; j < path.length; j++) {
+  function visits(g, path, cells = new Set(), start = 1, end = path.length) {
+    for (let j = start; j < end; j++) {
       const [a, b, t] = path[j - 1],
         [x, y, s] = path[j]
       if (t || s) continue
@@ -695,5 +694,30 @@ window.coverageUI = (() => {
     ctx.clearRect(0, 0, 1300, 920)
     atlas.invalidate()
   }
-  return { decorate, erase, visitedRooms }
+  const grids = new WeakMap()
+  return {
+    decorate,
+    erase,
+    visitedRooms,
+    covered(f, path, n) {
+      // Extend the coverage mask during replay. Start over on seek or a new route.
+      if (!grids.has(f)) grids.set(f, { grid: makeGrid(f) })
+      const state = grids.get(f)
+      if (state.path !== path || state.end > n) {
+        state.path = path
+        state.cells = new Set()
+        state.end = 1
+      }
+      visits(state.grid, path, state.cells, Math.max(1, state.end), n)
+      state.end = n
+      return state
+    },
+    async furnish() {
+      await open()
+      if (valid()) {
+        mode = 'edit'
+        render()
+      }
+    },
+  }
 })()

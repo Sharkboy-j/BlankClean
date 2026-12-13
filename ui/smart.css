@@ -1,0 +1,435 @@
+#modal #tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0 0;
+}
+#modal #tabs button {
+  margin: 0;
+  padding: 0 10px;
+  font-size: 13px;
+  border-radius: 15px;
+  line-height: 1.2;
+}
+#modal #tabs [data-tab='nearby'],
+#modal #tabs #manual,
+#localNote {
+  grid-column: 1/-1;
+}
+#modal #tabs #manual {
+  min-height: 38px;
+  justify-content: center;
+  gap: 8px;
+  background: transparent;
+  color: var(--accent);
+}
+#modal #tabs #manual .ico,
+#modal #tabs:not(.localMode) #manual .ico {
+  display: block;
+  width: 15px;
+}
+#modal #tabs [data-tab='nearby'] {
+  min-height: 30px;
+  background: transparent;
+  justify-content: flex-start;
+  padding: 0;
+  color: var(--accent);
+  width: fit-content;
+  margin-bottom: 8px;
+}
+#modal #tabs:not([data-step='nearby']) {
+  display: flex;
+  align-items: center;
+  margin: 0 0 10px;
+}
+#modal #tabs:not([data-step='nearby']) > :not([data-tab='nearby'], #easyQR),
+#modal #tabs:not([data-step='nearby'], [data-step='local']) #easyQR,
+#modal:has(#chosenRobot:not([hidden])) #tabs[data-step='local'] #easyQR,
+#modal #tabs[data-step='nearby'] [data-tab='nearby'],
+#modal #tabs:not([data-step='nearby']) #manual {
+  display: none !important;
+}
+#modal #tabs[data-step='local']:not(.localMode) #easyQR {
+  display: flex;
+  margin-left: auto;
+  min-height: 32px;
+  color: var(--accent);
+  font-size: 12px;
+}
+#modal #tabs[data-step='local'] #easyQR .miMark {
+  display: none;
+}
+#modal #tabs #localNote {
+  margin: 4px 0 1px;
+  color: var(--off);
+  font-size: 13px;
+  text-align: left;
+}
+#modal #tabs[data-step='nearby'] button:not(#manual, [data-tab='nearby']) {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 101px;
+  justify-content: center;
+  color: var(--text);
+  font-weight: 550;
+}
+#modal #tabs[data-step='nearby'] button:not(#manual, [data-tab='nearby']):hover {
+  background: var(--select);
+  border-color: var(--accent);
+}
+#tabs strong {
+  font-weight: 600;
+}
+#tabs small {
+  color: var(--off);
+  font-size: 11px;
+}
+#tabs :is(.miMark, .dhMark, .rrMark, .mvMark) {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: white;
+  font-size: 21px;
+  font-weight: 720;
+  letter-spacing: -0.06em;
+  box-shadow: inset 0 1px 1px #ffffff42;
+}
+.miMark {
+  background: linear-gradient(145deg, #ffa035, #ff5e00);
+}
+.dhMark {
+  background: linear-gradient(145deg, #4ea9ff, #0150d5);
+}
+.mvMark {
+  background: linear-gradient(145deg, #18b9ae, #006059);
+}
+.rrMark {
+  background: linear-gradient(145deg, #ff6478, #db0d38);
+}
+#modal #tabs [hidden],
+#modal #saveline[hidden],
+#nickname[hidden] {
+  display: none !important;
+}
+.devicePic {
+  display: inline-block;
+  width: 60px;
+  height: 45px;
+  position: relative;
+  flex: none;
+  vertical-align: middle;
+}
+.devicePic:after,
+.devicePic:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: center/88px no-repeat url(vacuum.svg);
+  filter: drop-shadow(0 3px 2px #101a3128);
+}
+.devicePic:before {
+  display: none;
+}
+.devicePic.unknown:after {
+  background-image: url(robot.svg);
+  background-size: 39px;
+}
+.devicePic.graphite:after {
+  filter: grayscale(0.45) brightness(0.46) contrast(1.45);
+}
+.devicePic.pearl:after {
+  filter: sepia(0.14);
+}
+.devicePic.tower:before {
+  display: block;
+  inset: 0 10px 8px 10px;
+  border-radius: 6px;
+  background: linear-gradient(160deg, #fff, #a7acb4 44%, #b1a08b 46%, #d1d4d8 50%, #888);
+  border: 1px solid #969da9;
+}
+.devicePic.tower:after {
+  background-size: 65px;
+  transform: translateY(9px);
+}
+#modal :is(#rrList, #dhList) button {
+  display: grid;
+  grid-template-columns: 62px 1fr;
+  gap: 3px 10px;
+  justify-items: start;
+  text-align: left;
+}
+#modal :is(#rrList, #dhList) .devicePic {
+  grid-row: span 2;
+}
+#devices label {
+  position: relative;
+  padding-left: 68px;
+}
+#devices .devicePic {
+  position: absolute;
+  left: 0;
+  top: 8px;
+}
+#modal #nickname {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin: 12px 0;
+}
+#modal #nickname input {
+  margin: 0;
+  font-size: 14px;
+  min-width: 0;
+  height: 40px;
+}
+#modal #nickname button {
+  flex: none;
+  width: auto;
+  height: 40px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 14px;
+  color: var(--accent);
+  background: var(--select);
+  font-size: 13px;
+}
+#quality {
+  --signal: var(--ok);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 11px 14px;
+  border-radius: 15px;
+}
+#quality > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+}
+#quality p {
+  margin: 5px 0 0;
+  line-height: 1.35;
+  font-size: 12px;
+}
+#quality small {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--off);
+}
+#quality:is([data-state='loss'], [data-state='slow']) {
+  --signal: #ffab30;
+}
+#badge.live:is([data-quality='slow'], [data-quality='loss']) {
+  color: #e89521;
+}
+#quality[data-state='initial'] {
+  --signal: var(--accent);
+}
+#quality[data-state='offline'] {
+  --signal: #fd5555;
+}
+#meter {
+  display: inline-block;
+  width: 20px;
+  height: 15px;
+  background: var(--signal);
+  clip-path: polygon(
+    0 65%,
+    16% 65%,
+    16% 100%,
+    28% 100%,
+    28% 42%,
+    44% 42%,
+    44% 100%,
+    56% 100%,
+    56% 22%,
+    72% 22%,
+    72% 100%,
+    84% 100%,
+    84% 0,
+    100% 0,
+    100% 100%,
+    0 100%
+  );
+}
+#robotName,
+.bot strong,
+#brandName,
+#modalTitle {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#brandName {
+  max-width: 15vw;
+}
+#modal:has(#paired:not([hidden])) {
+  width: min(528px, 93vw);
+}
+#modal #paired .lanStatus {
+  margin: 10px 0;
+}
+@media (max-height: 730px) {
+  #modal:has(#paired:not([hidden])) {
+    padding: 16px 21px;
+  }
+  #modal #preferences {
+    padding: 9px 13px;
+  }
+  #modal #preferences #mapSwitch {
+    margin-top: 7px;
+    padding-top: 7px;
+  }
+  #modal #nickname {
+    margin: 7px 0;
+  }
+  #modal #quality {
+    padding: 8px 13px;
+  }
+  #modal :is(#addAnother, #disconnect, #forget) {
+    margin: 6px 0 0;
+    min-height: 36px;
+    height: 36px;
+  }
+  #modal #nearbyList {
+    max-height: 145px;
+  }
+}
+#map .mapFloat {
+  position: absolute;
+  z-index: 8;
+  top: 135px;
+  left: 16px;
+  max-height: calc(100% - 198px);
+  width: 249px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 15px;
+  border-radius: 20px;
+  box-shadow:
+    0 12px 40px #08182c38,
+    var(--smallShadow);
+  background: var(--panel);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+#map .mapFloat.rightSide {
+  right: 16px;
+  left: auto;
+}
+#map .mapFloat[hidden],
+#atlasTools [hidden] {
+  display: none !important;
+}
+#map .mapFloat label,
+#map .floatHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  line-height: 1.3;
+}
+.mapFloat .floatHead strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  letter-spacing: -0.02em;
+}
+#map .mapFloat button {
+  min-height: 32px;
+  font-size: 13px;
+  background: var(--surface);
+  padding: 0 9px;
+  border-radius: 11px;
+}
+#map .mapFloat .dismiss {
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  flex: none;
+  border-radius: 50%;
+  padding: 0;
+}
+#map .mapFloat .dismiss svg {
+  width: 15px;
+}
+#map .mapFloat .primary {
+  background: var(--blue);
+  color: white;
+  min-height: 39px;
+}
+#map .mapFloat .seg {
+  width: 100%;
+  margin: 0;
+  padding: 3px;
+}
+#map .mapFloat .seg button {
+  flex: 1;
+  background: none;
+  font-size: 12px;
+}
+#map .mapFloat .seg .selected {
+  background: var(--select);
+  color: var(--accent);
+}
+#map .mapFloat select {
+  padding: 5px 7px;
+  font-size: 12px;
+  max-width: 126px;
+  min-width: 106px;
+}
+#map .mapFloat input {
+  margin: 0;
+  accent-color: var(--blue);
+}
+#map .mapFloat #wallSize {
+  width: 100%;
+  margin-top: -7px;
+  min-height: 17px;
+}
+#map .showArea input {
+  width: 16px;
+  height: 16px;
+}
+#roomChoices {
+  display: grid;
+  gap: 11px;
+}
+#roomChoices:empty {
+  display: none;
+}
+#arena.shifting {
+  cursor: move;
+}
+#arena.shifting:active {
+  cursor: grabbing;
+}
+#map #scrub #rate {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  min-width: 38px;
+  padding: 0 5px;
+}
+@media (max-height: 710px) {
+  #map .mapFloat {
+    gap: 8px;
+    top: 126px;
+    padding: 12px;
+    max-height: calc(100% - 180px);
+  }
+}
+@media (max-width: 1090px) {
+  #map #atlasTools button {
+    padding: 0 9px;
+  }
+  #visual span {
+    display: none;
+  }
+}

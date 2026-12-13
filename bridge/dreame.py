@@ -1,16 +1,21 @@
-"""One private pipe, one Dreamehome session. Never send credentials to the WebView."""
+"""One private pipe, one Dreamehome or MOVAhome session. Never send credentials to the WebView."""
 
 import hashlib
 import json
 import re
+import secrets
 from pathlib import Path
 from threading import Lock
-from time import monotonic
+from time import monotonic, sleep
 
 import dreame_map
 from dreame_api import OFFLINE, Cloud, Failure
+from xiaomi_vacuum_sdk.map.coordinate_system import CoordinateSystem
 
 MODELS = json.loads(Path(__file__).with_name("dreame_models.json").read_text(encoding="utf-8"))
+MOVA_MODELS = json.loads(Path(__file__).with_name("mova_models.json").read_text(encoding="utf-8"))
+# Some MOVA vacuums are linked to Dreamehome. Never infer the account from the model prefix.
+DREAME_CATALOG = {**MODELS, **MOVA_MODELS}
 UNSUPPORTED = "Это устройство Dreamehome пока не поддерживается."
 REJECTED = "Dreamehome не подтвердил команду. Проверьте состояние робота."
 # Property and action IDs from Tasshack/dreame-vacuum, types.py (MIT).
@@ -30,6 +35,8 @@ FIELDS = {
     (11, 1): ("filter", "123"),
     (18, 1): ("mop", "145"),
     (20, 1): ("detergent", "150"),
+    (4, 1): ("activity", "5"),
+    (4, 7): ("task", "11"),
 }
 HOURS = {
     (9, 1): ("brushHours", "119"),
@@ -38,7 +45,18 @@ HOURS = {
     (18, 2): ("mopHours", "146"),
     (20, 2): ("detergentHours", "151"),
 }
-READS = {**FIELDS, **HOURS}
+# Keep regular reads within the 15-property limit. Read secondary counters with the hours.
+EXTRA = {k: FIELDS[k] for k in ((18, 1), (20, 1))}
+PERIODIC = {**HOURS, **EXTRA}
+STATUS = {k: v for k, v in FIELDS.items() if k not in EXTRA}
+D9 = ("d9plain", "d9")
+D9_WATER = (4, 5)
+D9_STATUS = {
+    k: v for k, v in STATUS.items() if k not in {(4, 23), (4, 25), (28, 1), (15, 5)}
+}
+D9_STATUS[D9_WATER] = ("water", "9")
+D9_COUNTERS = {k: v for k, v in HOURS.items() if k[0] in (9, 10, 11)}
+READS = {**FIELDS, **HOURS, D9_WATER: ("water", "9")}
 COUNTER_MAX = {
     "battery": 100,
     "dock": 7,
@@ -89,6 +107,7 @@ STATES = {
 
 def readings(rows, layout="gen5"):
     out = {}
+    task = activity = None
     if not isinstance(rows, list):
         return out
     for row in rows:
@@ -98,10 +117,18 @@ def readings(rows, layout="gen5"):
         value = row.get("value")
         if not all(type(v) is int for v in key) or key not in READS or type(value) is not int:
             continue
+        if layout in D9 and key not in D9_STATUS and key not in D9_COUNTERS:
+            continue
+        if key == D9_WATER and layout not in D9:
+            continue
         name = READS[key][0]
         if layout == "l10" and key[0] == 20:
             continue
-        if name == "status":
+        if name == "task":
+            task = value
+        elif name == "activity":
+            activity = value
+        elif name == "status":
             out[name] = STATES.get(value, 0)
         elif name == "faults" and 0 <= value <= 65535:
             out[name] = [value] if value else []
@@ -109,6 +136,8 @@ def readings(rows, layout="gen5"):
             out[name] = value * (60 if name == "time" else 100)
         elif name == "fan" and 0 <= value <= 3:
             out[name] = value + 1
+        elif key == D9_WATER and 1 <= value <= 3:
+            out[name] = value
         elif name == "water" and layout == "gen5" and 1 <= value <= 32:
             out[name] = 1 if value < 6 else 3 if value > 26 else 2
         elif name == "mode" and 0 <= value <= 0x7FFFFFFF:
@@ -118,16 +147,25 @@ def readings(rows, layout="gen5"):
                 out["water"] = value >> 16
         elif 0 <= value <= COUNTER_MAX.get(name, -1):
             out[name] = value
+    # Some firmwares report idle or the previous cleaning mode in 2.1 while a room
+    # or zone task is paused. Prefer an explicit paused task over that stale value.
+    if out.get("status") in (None, 1, 4, 5, 16, 17):
+        if task == 0 and activity in (0, 17):
+            out["status"] = 1
+        elif task in (6, 7, 8, 9, 12, 13, 14, 15) or activity == 1 and task != 0:
+            out["status"] = 5
     return out
 
 
-def unit_id(region, did):
-    return "dh" + hashlib.sha256(f"{region}:{did}".encode()).hexdigest()[:16]
+def unit_id(region, did, mova=False):
+    return ("mv" if mova else "dh") + hashlib.sha256(f"{region}:{did}".encode()).hexdigest()[:16]
 
 
 class Robot:
     def __init__(self, api):
         self.api = api
+        self.mova = getattr(api, "mova", False) is True
+        self.catalog = MOVA_MODELS if self.mova else DREAME_CATALOG
         self.robots = []
         self.unit = None
         self.lock = Lock()
@@ -135,6 +173,8 @@ class Robot:
         self.values = {}
         self.rooms = []
         self.floor = None
+        self.frame = None
+        self.armed_until = 0
         self.hours = {}
         self.next_hours = 0
         self.dirty = False
@@ -142,7 +182,7 @@ class Robot:
 
     @property
     def layout(self):
-        profile = MODELS.get(getattr(self.api, "model", None))
+        profile = self.catalog.get(getattr(self.api, "model", None))
         if profile is None:
             raise Failure(UNSUPPORTED)
         return profile["layout"]
@@ -150,38 +190,56 @@ class Robot:
     def discover(self):
         choices = []
         for d in self.api.devices():
-            model, did = d.get("model", ""), str(d.get("did") or "")
-            if not model.startswith("dreame.vacuum.") or not re.fullmatch("[a-zA-Z0-9_-]{1,80}", did):
+            if not isinstance(d, dict):
+                continue
+            model, did = d.get("model"), str(d.get("did") or "")
+            if not isinstance(model, str):
+                continue
+            if not model.startswith(("dreame.vacuum.", "mova.vacuum.")) or not re.fullmatch("[a-zA-Z0-9_-]{1,80}", did):
                 continue
             self.robots.append((did, model))
             choices.append(
                 {
-                    "name": str(d.get("customName") or MODELS.get(model, {}).get("name") or model)[:80],
+                    "name": str(d.get("customName") or self.catalog.get(model, {}).get("name") or model)[:80],
                     "model": model,
-                    "supported": model in MODELS,
+                    "supported": model in self.catalog,
                 }
             )
         return {"devices": choices}
 
     def changed(self, rows):
         with self.lock:
-            self.pending.update(readings(rows, self.layout))
+            values = readings(rows, self.layout)
+            if not self.has_detergent:
+                values.pop("detergent", None)
+                values.pop("detergentHours", None)
+            self.pending.update(values)
+
+    @property
+    def has_detergent(self):
+        return self.layout not in (*D9, "l10") and self.catalog[self.api.model].get("detergent", True)
 
     def read(self, fields):
         layout = self.layout
+        if fields is FIELDS:
+            fields = D9_STATUS if layout in D9 else STATUS
+        elif fields is HOURS:
+            fields = D9_COUNTERS if layout in D9 else PERIODIC
         params = [
             {"did": ref, "siid": s, "piid": p}
             for (s, p), (_, ref) in fields.items()
-            if not ((layout != "gen5" and s == 28) or (layout == "l10" and s == 20))
+            if not ((layout != "gen5" and s == 28) or (not self.has_detergent and s == 20))
         ]
         return readings(self.api.send("get_properties", params), layout)
 
     def poll(self, force=False):
+        active = self.values.get("status") in (4, 5, 6, 16, 17)
+        interval = (10 if active else 30) if self.api.subscribed else (6 if active else 15)
         if (
             force
             or self.dirty
             or self.last is None
-            or monotonic() - self.last >= (60 if self.api.subscribed else 15)
+            or monotonic() - self.last >= interval
         ):
             self.last = None
             with self.lock:
@@ -195,7 +253,7 @@ class Robot:
             ):
                 self.next_hours = monotonic() + 300
                 try:
-                    self.hours = {k: v for k, v in self.read(HOURS).items() if k.endswith("Hours")}
+                    self.hours = {k: v for k, v in self.read(HOURS).items() if k.endswith("Hours") or k in ("mop", "detergent")}
                 except (Failure, OSError, TypeError, ValueError, KeyError, AttributeError):
                     self.hours = {}  # optional counters must not break basic controls
             fresh.update(self.hours)
@@ -210,7 +268,7 @@ class Robot:
             "reported": list(self.values),
             "model": self.api.model,
             "unit": self.unit,
-            "provider": "dreamehome",
+            "provider": "movahome" if self.mova else "dreamehome",
             "mqtt": self.api.subscribed,
             "rooms": self.rooms,
             "floor": self.floor,
@@ -222,12 +280,109 @@ class Robot:
         data, rooms, floor = dreame_map.read(self.api, self.layout)
         result = dreame_map.render(data, rooms)
         self.rooms, self.floor = rooms, floor
+        stamp = secrets.randbits(32)
+        result["scene"].update(stamp=stamp, floor=floor)
+        self.frame = (stamp, monotonic(), self.grid(data))
         return {**result, "floor": floor}
+
+    @staticmethod
+    def grid(data):
+        return data.origin_x, data.origin_y, data.width, data.height, data.resolution
+
+    def position(self):
+        # Skip PNG generation and geometry rebuild on intermediate live frames.
+        if not self.frame:
+            raise Failure(dreame_map.NO_MAP)
+        data, _, floor = dreame_map.current(self.api, dreame_map.MAP_IV[self.layout])
+        if floor != self.floor or self.grid(data) != self.frame[2]:
+            self.frame = None
+            raise Failure(dreame_map.CHANGED)
+        point = data.vacuum
+        if not point:
+            raise Failure(dreame_map.NO_MAP)
+        x, y = CoordinateSystem.for_map(data, 1).to_image(point)
+        if not (0 <= x < data.width and 0 <= y < data.height):
+            raise Failure(dreame_map.NO_MAP)
+        return {"stamp": self.frame[0], "bot": [x, y, point.angle]}
+
+    def zone(self, stamp, area):
+        if self.layout not in ("gen5", *D9) or not self.frame or type(stamp) is not int:
+            raise Failure(dreame_map.CHANGED)
+        token, loaded, grid = self.frame
+        if stamp != token or monotonic() - loaded > 150:
+            raise Failure(dreame_map.CHANGED)
+        if not isinstance(area, list) or len(area) != 4 or any(type(n) is not int for n in area):
+            raise Failure(UNSUPPORTED)
+        x, y, right, top = area
+        left, bottom, w, h, mm = grid
+        if not (left <= x <= right - 500 and right <= left + (w - 1) * mm
+                and bottom <= y <= top - 500 and top <= bottom + (h - 1) * mm):
+            raise Failure(dreame_map.CHANGED)
+        # Re-read the live floor. Never turn a failed zone request into a whole-home start.
+        data, rooms, floor = dreame_map.current(self.api, dreame_map.MAP_IV[self.layout])
+        if floor != self.floor or self.grid(data) != grid or rooms != self.rooms:
+            raise Failure(dreame_map.CHANGED)
+        a, b = (x - left) // mm, (right - left) // mm
+        if not any(0 < pixel < 64 for row in range((y - bottom) // mm, (top - bottom) // mm + 1)
+                   for pixel in data.pixels[row*w+a:row*w+b+1]):
+            raise Failure(dreame_map.CHANGED)
+        now = self.read(FIELDS)
+        if now.get("status") not in (1, 2, 9) or "fan" not in now or "water" not in now:
+            raise Failure(REJECTED)
+        self.frame = None  # consume the selection before issuing the non-idempotent action
+        request = {"areas": [[*area, 1, now["fan"] - 1, now["water"]]]}
+        return [{"piid": 1, "value": 19}, {"piid": 10, "value": json.dumps(request, separators=(",", ":"))}]
+
+    def _motion(self, speed, turn):
+        value = json.dumps({"spdv": speed, "spdw": turn, "audio": "false",
+                            "random": secrets.randbelow(65535)}, separators=(",", ":"))
+        reply = self.api.send("set_properties", [
+            {"did": self.api.did, "siid": 4, "piid": 15, "value": value}
+        ])
+        if (not isinstance(reply, list) or len(reply) != 1 or reply[0].get("code") != 0
+                or reply[0].get("siid", 4) != 4 or reply[0].get("piid", 15) != 15):
+            raise Failure(REJECTED)
+
+    def remote(self, op):
+        if not self.catalog[self.api.model].get("drive"):
+            raise Failure(UNSUPPORTED)
+        if op == "exit":
+            if self.armed_until:
+                self.armed_until = 0
+                self.last = None
+                self._motion(0, 0)
+            return {"ok": True}
+        if op != "enter" and monotonic() >= self.armed_until:
+            raise Failure(UNSUPPORTED)
+        issued = monotonic()
+        current = self.read(FIELDS)
+        if monotonic() - issued > 2:
+            self.armed_until = 0
+            raise Failure(OFFLINE)
+        if current.get("status") not in (1, 8) or current.get("faults") or current.get("dock"):
+            self.armed_until = 0
+            raise Failure(REJECTED)
+        if op != "enter":
+            if monotonic() >= self.armed_until:
+                raise Failure(UNSUPPORTED)
+            speed, turn = {"forward": (100, 0), "left": (0, 30), "right": (0, -30)}[op]
+            # One discrete step, no auto-repeat. Always send neutral, even on a lost acknowledgement.
+            self.armed_until = 0
+            self.last = None
+            try:
+                self._motion(speed, turn)
+                sleep(0.25)
+            finally:
+                self._motion(0, 0)
+        self.armed_until = monotonic() + 30
+        return {"ok": True}
 
     def setting(self, op, value):
         if type(value) is not int or op not in self.values or not 1 <= value <= (3 if op == "water" else 4):
             raise Failure(UNSUPPORTED)
-        packed = self.layout != "gen5"
+        if self.layout in D9 and op == "mode":
+            raise Failure(UNSUPPORTED)
+        packed = self.layout in ("l10", "l10s")
         if packed and op == "mode" and value == 4:
             raise Failure(UNSUPPORTED)
         siid, piid = WRITES[op]
@@ -242,6 +397,9 @@ class Robot:
                 raw = (raw & 0xFFFF) | (value << 16)
             else:
                 raw = (raw & ~3) | (2, 1, 0, 3)[value - 1]
+        elif op == "water" and self.layout in D9:
+            siid, piid = D9_WATER
+            raw = value
         elif op == "water":
             raw = (5, 16, 27)[value - 1]
         else:
@@ -284,6 +442,8 @@ class Robot:
         return [{"piid": 1, "value": 18}, {"piid": 10, "value": json.dumps(request, separators=(",", ":"))}]
 
     def station(self, op):
+        if self.layout in D9:
+            raise Failure(UNSUPPORTED)
         status, dock = self.values.get("status"), self.values.get("dock")
         required = {"pauseWash": 1, "resumeWash": 4, "stopDry": 2}
         if op in required:
@@ -302,19 +462,25 @@ class Robot:
             if op != "select" or type(index) is not int or not 0 <= index < len(self.robots):
                 raise Failure(UNSUPPORTED)
             did, model = self.robots[index]
-            if model not in MODELS:
+            if model not in self.catalog:
                 raise Failure(UNSUPPORTED)
             self.api.select(did, model)
-            self.unit = unit_id(self.api.region, did)
+            self.unit = unit_id(self.api.region, did, self.mova)
             self.robots.clear()
             self.api.subscribe(self.changed)
             return self.poll()
         if req.get("unit") != self.unit:
             raise Failure(UNSUPPORTED)
+        if op in ("enter", "forward", "left", "right", "exit"):
+            return self.remote(op)
         if op in ("poll", "refresh"):
             return self.poll(op == "refresh")
+        if monotonic() < self.armed_until:
+            raise Failure(UNSUPPORTED)
         if op == "map":
             return self.map()
+        if op == "pose":
+            return self.position()
         if self.last is None:
             raise Failure(UNSUPPORTED)
         ids = req.get("rooms", [])
@@ -324,7 +490,9 @@ class Robot:
             return self.setting(op, req.get("value"))
         if not isinstance(ids, list):
             raise Failure(UNSUPPORTED)
-        if op == "start" and ids:
+        if op == "zone":
+            siid, aiid, payload = 4, 1, self.zone(req.get("stamp"), req.get("area"))
+        elif op == "start" and ids:
             siid, aiid, payload = 4, 1, self.segments(ids)
         elif op in DOCK or op == "dust":
             siid, aiid, payload = self.station(op)
@@ -341,18 +509,23 @@ class Robot:
 
 
 def serve(req, http, stream, output):
+    mova = req.get("op") == "mova"
+
+    def error(message):
+        output(error=message.replace("Dreamehome", "MOVAhome") if mova else message)
+
     api = None
     try:
         saved = req.pop("resume", None)
         if saved is not None:
-            api = Cloud.resume(http, saved)
+            api = Cloud.resume(http, saved, mova=mova)
             # A refresh token may be single-use. Persist its replacement before
             # device discovery, even when the robot is currently offline.
             api.renewed = lambda: output(_renew=api.session_record())
             api.login()
         else:
             account = req.pop("account", "").strip()
-            api = Cloud(http, req.get("region"), account)
+            api = Cloud(http, req.get("region"), account, mova=mova)
             api.login(account, req.pop("password", ""))
             del account
         robot = Robot(api)
@@ -362,7 +535,7 @@ def serve(req, http, stream, output):
                 (
                     i
                     for i, (did, model) in enumerate(robot.robots)
-                    if unit_id(api.region, did) == req["unit"] and model == saved["model"]
+                    if unit_id(api.region, did, mova) == req["unit"] and model == saved["model"]
                 ),
                 None,
             )
@@ -378,13 +551,13 @@ def serve(req, http, stream, output):
                     api.renewed = lambda: output(_renew=api.session_record())
                 output(**result)
             except Failure as err:
-                output(error=str(err))
+                error(str(err))
             except Exception:  # noqa: BLE001 - never expose raw provider errors to the WebView
-                output(error=OFFLINE)
+                error(OFFLINE)
     except Failure as err:
-        output(error=str(err))
+        error(str(err))
     except Exception:  # noqa: BLE001 - never expose raw provider errors to the WebView
-        output(error=OFFLINE)
+        error(OFFLINE)
     finally:
         if api:
             api.close()

@@ -293,6 +293,32 @@ const { pathToFileURL } = require('node:url')
           !mapBusy &&
           tools.some((t) => t.op === 'rrBarrier' && t.args.kind === 'wall' && t.args.floor === 1),
       )
+      assert(!(await p.evaluate(() => tools.some((t) => t.op === 'rrBarrier' && 'wallIndex' in t.args))))
+      await click('#rrPlan')
+      await p.waitForSelector('#rrFloors button')
+      await click('[data-kind=wall]')
+      const coords = await p.locator('#rrCanvas').evaluate((canvas) => {
+        const m = canvas.getContext('2d').getTransform(),
+          b = canvas.getBoundingClientRect()
+        return [
+          b.left + ((75 * m.a + m.e) * b.width) / canvas.width,
+          b.top + ((42 * m.d + m.f) * b.height) / canvas.height,
+        ]
+      })
+      await p.mouse.move(...coords)
+      await p.mouse.down()
+      await p.mouse.move(coords[0] + 22, coords[1] + 35, { steps: 4 })
+      await p.mouse.up()
+      await click('#rrSave')
+      assert.match(await p.textContent('#confirmBody'), /Переместить|Move/)
+      await click('#doAction')
+      await p.waitForFunction(
+        () =>
+          !$('#rrPanel').open &&
+          !mapBusy &&
+          tools.some((t) => t.op === 'rrBarrier' && t.args.wallIndex === 0),
+      )
+      assert.equal(await p.evaluate(() => tools.filter((t) => t.op === 'rrBarrier').length), 2)
       await click('[data-scope=some]')
       await click('#roomlist [data-room="17"]')
       await click('#go')

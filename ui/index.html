@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>BlankClean v1.3</title>
+    <title>BlankClean v1.4.3</title>
     <script defer src="english.js"></script>
     <script defer src="edition.js"></script>
     <script defer src="insights.en.js"></script>
@@ -25,6 +25,7 @@
     <link rel="stylesheet" href="fleet.css" />
     <link rel="stylesheet" href="network.css" />
     <script defer src="network.js"></script>
+    <script defer src="ease.js"></script>
     <script defer src="offline.js"></script>
     <script defer src="app.js"></script>
     <script defer src="dreame.js"></script>
@@ -43,6 +44,10 @@
     <link rel="stylesheet" href="insights.css" />
     <link rel="stylesheet" href="rr-panel.css" />
     <script defer src="rr-panel.js"></script>
+    <script defer src="world.js"></script>
+    <script defer src="updates.js"></script>
+    <link rel="stylesheet" href="updates.css" />
+    <link rel="stylesheet" href="smart.css" />
   </head>
   <body>
     <header data-tauri-drag-region>
@@ -63,6 +68,13 @@
         ><span id="badge">Демо</span><button id="connect"><i>wifi</i><span>Подключить</span></button>
       </div>
     </header>
+    <section id="updateAlert" hidden aria-live="polite">
+      <img src="mark.png" width="38" height="38" alt="" />
+      <div><strong></strong><p></p></div>
+      <button id="reviewUpdate"></button>
+      <button id="snoozeUpdate"><i>clock-3</i></button>
+      <button id="hideUpdate"><i>x</i></button>
+    </section>
     <dialog id="goalEditor">
       <form id="goalForm">
         <div class="modalTitle">
@@ -168,11 +180,29 @@
             >
               <i>rotate-cw</i>
             </button>
+            <button id="visual"><i>sliders-horizontal</i><span></span></button>
+            <button id="follow"><i>navigation</i></button>
             <button id="heat" title="Плотность проходов"><i>flame</i></button>
             <button id="replay" title="Повтор маршрута"><i>history</i></button>
             <button id="rrPlan" hidden></button>
             <button id="zone" title="Выделить зону уборки"><i>square-dashed</i>Зона</button>
           </div>
+          <section class="mapFloat" id="mapEditor" hidden>
+            <div class="floatHead"><strong></strong><button class="dismiss"><i>x</i></button></div>
+            <div id="sunset" class="seg"></div>
+            <label id="heightLabel"><span></span><output></output></label>
+            <input id="wallSize" type="range" min="0" max="170" step="10"/>
+            <label id="finishLabel"><span></span><select id="finish"></select></label>
+            <label class="showArea"><span></span><input id="areaPaint" type="checkbox"/></label>
+            <label class="showArea"><span></span><input id="laser" type="checkbox"/></label>
+            <button id="place"></button>
+            <button id="moveBarrier"></button>
+          </section>
+          <section class="mapFloat" id="roomCard" hidden>
+            <div class="floatHead"><strong></strong><button class="dismiss"><i>x</i></button></div>
+            <div id="roomChoices"></div>
+            <button class="primary" id="roomGo"></button>
+          </section>
           <div id="arena" hidden><div id="sceneLabels"></div></div>
           <div id="viewport"><div id="plane"></div></div>
           <div id="empty" hidden>
@@ -202,7 +232,7 @@
           </div>
           <div id="mapHint" hidden></div>
           <div id="scrub" class="cluster" hidden>
-            <button id="playback" title="Запуск и пауза повтора"><i>play</i></button
+            <button id="rate">1×</button><button id="playback" title="Запуск и пауза повтора"><i>play</i></button
             ><input
               id="seek"
               type="range"
@@ -603,6 +633,9 @@
         <button id="privacyTab" aria-pressed="false" aria-controls="privacyPane">
           <i>shield-check</i>Конфиденциальность
         </button>
+        <button id="updatesTab" aria-pressed="false" aria-controls="updatesPane">
+          <i>refresh-cw</i><span></span>
+        </button>
       </div>
       <section id="generalPane">
         <div id="languageBar">
@@ -663,6 +696,28 @@
           </p>
         </details>
       </section>
+      <section id="updatesPane" hidden>
+        <div id="buildCard">
+          <img width="58" height="58" src="mark.png" alt="" />
+          <div>
+            <strong>BlankClean</strong>
+            <small id="buildLabel"></small>
+          </div>
+          <button id="checkUpdate"><i>refresh-cw</i><span></span></button>
+        </div>
+        <div id="updateReport" role="status"><span></span><small></small></div>
+        <div id="releaseCard" hidden>
+          <div><strong id="nextVersion"></strong><small id="packageSize"></small></div>
+          <p id="releaseNotes" dir="auto"></p>
+          <progress id="downloadProgress" max="100" value="0" hidden></progress>
+          <div id="releaseActions"><button id="updateLater"></button><button class="primary" id="applyUpdate"></button></div>
+        </div>
+        <label class="switch"><span></span><input id="autoUpdate" type="checkbox" role="switch" /></label>
+        <p class="note" id="scheduleHint"></p>
+        <label class="switch"><span></span><input id="prefetchUpdate" type="checkbox" role="switch" /></label>
+        <p class="note" id="installHint"></p>
+        <div id="updateSource"><i>shield-check</i><span></span></div>
+      </section>
       <section id="privacyPane" hidden>
         <div class="privacyHero">
           <div class="radioIcon"><i>shield-check</i></div>
@@ -675,7 +730,7 @@
           <span>Только локальная сеть</span><input type="checkbox" id="localOnly" role="switch" disabled />
         </label>
         <p class="note">
-          Завершает сеансы Dreamehome и Roborock. Блокирует вход в облако и загрузку карт для всех роботов.
+          Завершает сеансы Dreamehome, MOVAhome и Roborock. Блокирует вход в облако и загрузку карт для всех роботов.
         </p>
         <div class="privacyRows">
           <div><i>wifi</i><span>Управление</span><b id="privacyLink"></b></div>
@@ -689,7 +744,7 @@
           <b id="requestCount">—</b>
         </div>
         <p class="note">
-          HTTPS-запросы к Xiaomi Home, Dreamehome и Roborock с запуска приложения, включая неудачные. Сообщения MQTT не учитываются.
+          HTTPS-запросы к Xiaomi Home, Dreamehome, MOVAhome и Roborock с запуска приложения, включая неудачные. Сообщения MQTT не учитываются.
         </p>
       </section>
       <p id="macMsg" role="status"></p>
@@ -811,6 +866,8 @@
           </div>
           <button id="refresh" title="Проверить связь" aria-label="Проверить связь"><i>refresh-cw</i></button>
         </div>
+        <div id="quality" role="status"><div><span id="meter"></span><strong></strong><small></small></div><p></p></div>
+        <form id="nickname"><input type="text" maxlength="30" autocomplete="off" id="nicknameValue"><button type="submit"></button></form>
         <div id="preferences">
           <label
             ><span>Автовход при запуске</span><input type="checkbox" id="autoLogin" role="switch"
@@ -825,13 +882,6 @@
         <button id="disconnect">Отключить и вернуться в демо</button>
       </div>
       <div id="pairing">
-        <div id="tabs" class="seg">
-          <button data-tab="nearby"><i>radar</i>Рядом</button>
-          <button data-tab="qr"><i>qr-code</i>Xiaomi Home</button>
-          <button data-tab="dreame"><i>cloud</i>Dreamehome</button>
-          <button data-tab="roborock"><i>cloud</i>Roborock</button>
-          <button data-tab="local"><i>key-round</i>IP и токен</button>
-        </div>
         <section id="nearby">
           <div class="lanStatus" aria-live="polite">
             <div class="radioIcon"><i>radar</i></div>
@@ -844,12 +894,16 @@
             </button>
           </div>
           <div id="nearbyList"></div>
-          <p id="localNote" class="note">
-            Для нового устройства один раз понадобится токен miIO. Его можно сохранить в Связке ключей Mac.
-          </p>
-          <button id="easyQR" class="primary"><i>qr-code</i>Подключить по QR-коду</button>
-          <button type="button" id="manual"><i>keyboard</i>Ввести адрес вручную</button>
         </section>
+        <div id="tabs">
+          <button type="button" data-tab="nearby">‹ <span></span></button>
+          <p id="localNote"></p>
+          <button id="easyQR" type="button" data-tab="qr"><span class="miMark">mi</span><strong>Xiaomi Home</strong><small>QR</small></button>
+          <button type="button" data-tab="dreame"><span class="dhMark">D</span><strong>Dreamehome</strong><small>Beta</small></button>
+          <button type="button" data-tab="roborock"><span class="rrMark">R</span><strong>Roborock</strong><small>Beta</small></button>
+          <button type="button" data-tab="mova"><span class="mvMark">M</span><strong>MOVAhome</strong><small>Beta</small></button>
+          <button type="button" id="manual" data-tab="local"><i>key-round</i><span></span><i>chevron-right</i></button>
+        </div>
         <p class="note" id="blockedHint" hidden>
           Включён режим «Только локальная сеть». Изменить его можно в настройках конфиденциальности.
         </p>
@@ -893,7 +947,7 @@
         <section id="dreame" hidden>
           <div class="dhIntro">
             <div class="radioIcon"><i>cloud</i></div>
-            <div><h3>Dreamehome <small>Beta</small></h3><p>L10 Ultra · L10s Ultra · L40 Ultra · L50s Pro Ultra · X40 Ultra</p></div>
+            <div><h3>Dreamehome <small>Beta</small></h3><p>D9 Max · L10 Ultra · L10s Ultra · L40 Ultra · L50s Pro Ultra · X40 Ultra</p></div>
           </div>
           <form id="dhForm" autocomplete="off">
             <label>Регион аккаунта<select id="dhRegion">

@@ -41,12 +41,12 @@ const lanUI = (() => {
       b.type = 'button'
       b.className = 'foundBot'
       b.dataset.unit = entry.unit
-      b.innerHTML =
-        (name ? '<img src="vacuum.svg" alt="">' : icon('robot-vacuum')) +
-        '<span><strong></strong><small></small></span><em></em>' +
-        icon('chevron-right')
-      b.querySelector('strong').textContent = name || tr('Устройство miIO')
-      b.querySelector('small').textContent = entry.ip + ' · ' + entry.unit.slice(-4).toUpperCase()
+      b.innerHTML = '<span><strong></strong><small></small></span><em></em>' + icon('chevron-right')
+      b.prepend(ease.thumb(model))
+      const nick = known?.alias
+      b.querySelector('strong').textContent = nick || name || tr('Устройство miIO')
+      b.querySelector('small').textContent =
+        (nick && name ? name + ' · ' : '') + entry.ip + ' · ' + entry.unit.slice(-4).toUpperCase()
       b.querySelector('em').textContent =
         same && online ? tr('Подключён') : known?.live || known?.slot ? tr('Подключить') : tr('Выбрать')
       b.disabled = authBusy
@@ -66,6 +66,7 @@ const lanUI = (() => {
         choice = entry
         $('#ip').value = entry.ip
         $('#chosenRobot').hidden = false
+        $('#chosenRobot .devicePic, #chosenRobot img').replaceWith(ease.thumb(model))
         $('#chosenRobot strong').textContent = name || tr('Устройство miIO')
         $('#chosenRobot small').textContent = entry.ip
         $('#tokenHelp').textContent = window.privacyUI?.blocked
@@ -76,9 +77,11 @@ const lanUI = (() => {
       }
       list.append(b)
     }
-    $('#localNote').textContent = window.privacyUI?.blocked
-      ? tr('Для локального подключения введите токен miIO владельца.')
-      : tr('Не знаете токен? Войдите по QR-коду и выберите робота из списка Xiaomi Home.')
+    if (!error && !count)
+      $('#searchHint').textContent = phrase(
+        'Подключите робот и компьютер к одной сети. Проверьте доступ к локальной сети и изоляцию устройств на роутере.',
+        'Use the same network for both devices. Check local network access and router isolation.',
+      )
   }
   function search(force = false) {
     if (force) response('')
@@ -126,6 +129,7 @@ const lanUI = (() => {
     return choice && $('#ip').value.trim() === choice.ip ? choice.unit : null
   }
   function paint() {
+    ease.paint()
     if (demo) {
       $('#badge').classList.remove('retrying')
       if (!authBusy && hits.length) $('#connect span').textContent = tr('Рядом · ') + hits.length
@@ -183,7 +187,7 @@ const lanUI = (() => {
             : phrase(
                 'Карты отключены. Команды идут через Dreamehome.',
                 'Maps are off. Commands use Dreamehome.',
-              )
+              ).replace('Dreamehome', vendor)
       return
     }
     $('#connectionState').textContent = online
@@ -363,6 +367,7 @@ const lanUI = (() => {
     }
   }
   function init() {
+    ease.init()
     $('#mapReport').onclick = inspect
     $('#mapAccess').onchange = toggleMap
     $('#manual').onclick = () => {
@@ -379,6 +384,10 @@ const lanUI = (() => {
   }
   return {
     init,
+    address(unit) {
+      const match = hits.filter((r) => r.unit === unit)
+      return unit && match.length === 1 && Date.now() - lastSearch < 30000 ? match[0].ip : ''
+    },
     search,
     chosen,
     resetChoice,

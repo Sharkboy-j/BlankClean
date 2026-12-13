@@ -11,6 +11,7 @@ mod mac;
 mod miot;
 mod privacy;
 mod profiles;
+mod updates;
 mod vendor;
 use miot::Robot;
 #[cfg(target_os = "macos")]
@@ -31,6 +32,7 @@ type Sessions = HashMap<String, (Robot, Option<Value>)>;
 #[derive(Default)]
 struct State {
     gate: Mutex<privacy::Gate>,
+    updates: updates::Updates,
     finder: lan::Finder,
     robot: Mutex<Option<Robot>>,
     others: Mutex<Sessions>,
@@ -137,7 +139,7 @@ fn qr_read(state: tauri::State<State>) -> Result<Value> {
                 .as_array()
                 .ok_or(EXPIRED)?
                 .iter()
-                .map(|d| json!({"ip":d["ip"],"name":d["name"],"model":d["model"],"supported":profiles::find(d["model"].as_str().unwrap_or_default()).is_ok()}))
+                .map(|d| json!({"ip":d["ip"],"name":d["name"],"model":d["model"],"unit":xiaomi_did(d).map(hex::encode),"supported":profiles::find(d["model"].as_str().unwrap_or_default()).is_ok()}))
                 .collect();
             login.found = Some(reply);
             Ok(json!({"devices":devices}))
@@ -159,6 +161,8 @@ fn account(slot: Option<&str>) -> Result<String> {
             "BlankClean {} {s}",
             if s.starts_with("rr") {
                 "Roborock"
+            } else if s.starts_with("mv") {
+                "MOVAhome"
             } else {
                 "Dreamehome"
             }
@@ -238,6 +242,13 @@ fn remember_address(name: &str, r: &Robot) -> bool {
     saved.ip = r.ip.to_string();
     store(&saved, name)
 }
+// A Xiaomi Home DID can be used as a discovery hint only when it fits
+// exactly in the four bytes of a miIO reply. Never guess from a model name.
+fn xiaomi_did(d: &Value) -> Option<[u8; 4]> {
+    let n = d["did"].as_str()?.parse::<u32>().ok()?;
+    (n != 0 && n != u32::MAX).then(|| n.to_be_bytes())
+}
+
 fn reconnect(finder: &lan::Finder, saved: &mut Saved) -> Result<(Robot, Value)> {
     let (r, mut data) = match Robot::connect(&saved.ip, &saved.key, saved.did) {
         Ok(ok) => ok,
@@ -315,7 +326,7 @@ fn pair_inner(
     if current.as_ref().is_some_and(|r| r.remote) {
         return Err("Сначала выйдите из пульта.".into());
     }
-    if matches!(method.as_str(), "dreame" | "roborock") {
+    if matches!(method.as_str(), "dreame" | "mova" | "roborock") {
         return vendor::select(state, &mut current, index, save, &method);
     }
     if method == "saved"
@@ -381,7 +392,7 @@ fn pair_inner(
                 cloud: Some(
                     json!({"session":v["session"],"region":v["region"],"did":d["did"],"model":d["model"],"op":"map"}),
                 ),
-                did: None,
+                did: xiaomi_did(d),
             }
         }
         "local" => Saved {
@@ -403,7 +414,7 @@ fn pair_inner(
         _ => return Err(EXPIRED.into()),
     };
     let original = profile.ip.clone();
-    let (mut robot, mut data) = if method == "saved" {
+    let (mut robot, mut data) = if method == "saved" || profile.did.is_some() {
         reconnect(&state.finder, &mut profile)?
     } else {
         Robot::connect(&profile.ip, &profile.key, profile.did)?
@@ -538,6 +549,9 @@ async fn clean_zone(app: tauri::AppHandle, unit: String, stamp: u32, area: [i32;
     task(move || {
         let state = app.state::<State>();
         let mut guard = lock(&state.robot)?;
+        if guard.is_none() && vendor::valid_unit(&unit) {
+            return vendor::zone(&state, &unit, stamp, area);
+        }
         let r = guard.as_mut().ok_or(EXPIRED)?;
         require_unit(r, &unit)?;
         let map = lock(&state.map)?;
@@ -687,6 +701,7 @@ async fn discover(app: tauri::AppHandle) -> Result<Vec<lan::Nearby>> {
 }
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(State::default())
         .setup(|app| {
             app.state::<State>()
@@ -707,11 +722,15 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             privacy::cloud_privacy,
+            updates::check_update,
+            updates::download_update,
+            updates::install_update,
             activity::save_activity,
             mac::desktop,
             discover,
             map_access,
             vendor::dreame_begin,
+            vendor::mova_begin,
             vendor::roborock_begin,
             vendor::roborock_verify,
             roborock_tool,
@@ -793,5 +812,17 @@ mod profile_tests {
         assert!(f.validate(72, [-500, 0, 500, 700]).is_err());
         assert!(f.validate(71, [-600, 0, 500, 700]).is_err());
         assert!(f.validate(71, [0, 0, 100, 700]).is_err());
+    }
+}
+
+#[cfg(test)]
+mod discovery_identity {
+    use super::*;
+    #[test]
+    fn only_unambiguous_cloud_ids() {
+        assert_eq!(xiaomi_did(&json!({"did": "16909060"})), Some([1, 2, 3, 4]));
+        for did in ["0", "-3", "4294967295", "4294967296", "abc", ""] {
+            assert!(xiaomi_did(&json!({"did":did})).is_none());
+        }
     }
 }

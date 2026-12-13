@@ -306,7 +306,20 @@ class Robot:
             raise Refused(UNSUPPORTED) from exc
         if shape_key(new) in {shape_key(r) for r in existing}:
             raise Refused(UNSUPPORTED)
-        payload = [*existing, new]
+        if "wallIndex" in args:
+            # revision binds the exact ordered restriction list. Only translations are allowed.
+            idx = args["wallIndex"]
+            view = fresh["scene"]
+            if args["kind"] != "wall" or type(idx) is not int or not 0 <= idx < len(view["walls"]):
+                raise Refused(UNSUPPORTED)
+            slot = len(view["restricted"]) + idx
+            old = existing[slot]
+            if old[0] != 1 or any(new[i] - old[i] != new[i + 2] - old[i + 2] for i in (1, 2)):
+                raise Refused(UNSUPPORTED)
+            payload = existing.copy()
+            payload[slot] = new
+        else:
+            payload = [*existing, new]
         await self.api.status.refresh()
         if self.api.status.current_map != self.floor or self.api.status.state not in (3, 8, 100):
             raise Refused(NO_MAP)

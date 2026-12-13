@@ -75,7 +75,18 @@ const { pathToFileURL } = require('node:url')
     const cmds = async () => p.evaluate(() => calls.filter((c) => c.op === 'device' && c.command !== 'poll'))
     await click('#myBots')
     await click('#catalogTab')
-    assert.equal(await p.locator('#modelList button').count(), 210)
+    assert.equal(await p.locator('#modelList button').count(), 335)
+    await p.fill('#modelSearch', 'MOVAhome')
+    assert.equal(await p.locator('#modelList button').count(), 119)
+    await p.fill('#modelSearch', 'D9 Max')
+    assert.equal(await p.locator('#modelList button').count(), 7)
+    assert.deepEqual(
+      await p.evaluate(() => {
+        const d9 = models['dreame.vacuum.r2422']
+        return [d9.read.water, 'wash' in d9.actions, 'mode' in d9.writes, models['dreame.vacuum.p2259'].kind]
+      }),
+      [[4, 5], false, false, 'miot'],
+    )
     await p.fill('#modelSearch', 'X20+')
     assert.equal(await p.locator('#modelList button').count(), 1)
     assert.equal(await p.locator('#preview canvas').count(), 1)

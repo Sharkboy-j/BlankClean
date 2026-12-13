@@ -329,6 +329,32 @@ class Transcript(unittest.IsolatedAsyncioTestCase):
         self.api.command.send.assert_awaited_once()
         new_area = self.api.command.send.call_args.kwargs["params"][1]
         self.assertEqual(new_area, [0, 20100, 20150, 20550, 20150, 20550, 20600, 20100, 20600])
+        # Move the first wall, retaining the zone. Reject stale, invalid and resized replacements.
+        updated = await robot.fetch_map()
+        points = updated["scene"]["walls"][0]
+        moved = [int(n) for x, y in points for n in (x + 2, y)]
+        move = dict(args, revision=updated["revision"], wallIndex=0, kind="wall", coords=moved)
+        self.api.command.send.reset_mock()
+        for bad in [
+            dict(move, wallIndex=1),
+            dict(move, wallIndex=False),
+            dict(move, kind="zone"),
+            dict(move, revision=first["revision"]),
+            dict(move, coords=[moved[0] + 1, *moved[1:]]),
+        ]:
+            with self.assertRaises(rr.Refused):
+                await robot.add_barrier(bad)
+        self.api.command.send.assert_not_awaited()
+
+        def move_wall(command, params):
+            self.assertEqual(command, rr.Cmd.SAVE_MAP)
+            self.assertEqual(params, [new_area, [1, old[0] + 100, old[1], old[2] + 100, old[3]]])
+            self.api.map_content = content([(9, new_area[1:]), (10, params[1][1:])])
+
+        self.api.command.send.side_effect = move_wall
+        with patch.object(rr.asyncio, "sleep", AsyncMock()):
+            self.assertTrue((await robot.add_barrier(move))["ok"])
+        self.api.command.send.assert_awaited_once()
         self.api.map_content = content([(12, new_area[1:])])
         self.assertIsNone((await robot.fetch_map())["revision"])
 

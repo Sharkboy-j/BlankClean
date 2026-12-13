@@ -7,7 +7,14 @@ const { pathToFileURL } = require('node:url')
     args: ['--enable-unsafe-swiftshader'],
   })
   try {
-    for (const locale of ['ru-RU', 'en-US']) {
+    for (const [locale, method, d9 = false] of [
+      ['ru-RU', 'dreame', true],
+      ['ru-RU', 'dreame'],
+      ['en-US', 'dreame'],
+      ['ru-RU', 'mova'],
+      ['en-US', 'mova'],
+    ]) {
+      const service = method === 'mova' ? 'MOVAhome' : 'Dreamehome'
       const p = await b.newPage({
         locale,
         viewport: locale === 'ru-RU' ? { width: 1200, height: 775 } : { width: 935, height: 640 },
@@ -18,145 +25,172 @@ const { pathToFileURL } = require('node:url')
         errors.push(String(e))
         console.error(e)
       })
-      await p.addInitScript(() => {
-        let local = false
-        const model = 'dreame.vacuum.r502ka'
-        const robot = {
-          provider: 'dreamehome',
-          unit: 'dh0123456789abcdef',
-          model,
-          mqtt: true,
-          status: 9,
-          battery: 93,
-          area: 1200,
-          time: 1140,
-          faults: [],
-          rooms: [],
-          cloud: false,
-          hasCloud: true,
-          fan: 2,
-          water: 2,
-          mode: 3,
-          dock: 0,
-          brush: 81,
-          brushHours: 220,
-          side: 57,
-          filter: 36,
-          mop: 43,
-          detergent: 79,
-        }
-        window.activityCalls = []
-        window.__TAURI__ = {
-          core: {
-            invoke: async (op, a = {}) => {
-              if (op === 'cloud_privacy') {
-                if (a.blocked != null) local = a.blocked
-                return { blocked: local, login: 0, maps: 0, dreame: 4 }
-              }
-              if (op === 'dreame_begin') {
-                if (a.account !== 'user@example.invalid' || a.password !== 'synthetic-pass' || local)
-                  throw Error('unexpected login')
-                if (window.failLogin) throw 'Проверьте аккаунт и регион Dreamehome.'
-                return
-              }
-              if (op === 'qr_read')
-                return {
-                  provider: 'dreamehome',
-                  devices: [
-                    { name: 'Robot', model, supported: true },
-                    { name: '<img src=x>', model: 'dreame.vacuum.r5039x', supported: false },
-                  ],
+      await p.addInitScript(
+        ({ method, d9 }) => {
+          const mova = method === 'mova',
+            provider = method + 'home'
+          let local = false
+          const model = d9 ? 'dreame.vacuum.p2259' : mova ? 'mova.vacuum.r2475a' : 'dreame.vacuum.r502ka'
+          const robot = {
+            provider,
+            unit: (mova ? 'mv' : 'dh') + '0123456789abcdef',
+            model,
+            mqtt: true,
+            status: 9,
+            battery: 93,
+            area: 1200,
+            time: 1140,
+            faults: [],
+            rooms: [],
+            cloud: false,
+            hasCloud: true,
+            fan: 2,
+            water: 2,
+            ...(d9 ? {} : { mode: 3, dock: 0, mop: 43, detergent: 79 }),
+            brush: 81,
+            brushHours: 220,
+            side: 57,
+            filter: 36,
+          }
+          window.activityCalls = []
+          window.__TAURI__ = {
+            core: {
+              invoke: async (op, a = {}) => {
+                if (op === 'cloud_privacy') {
+                  if (a.blocked != null) local = a.blocked
+                  return { blocked: local, login: 0, maps: 0, [method]: 4 }
                 }
-              if (op === 'pair') {
-                if (a.method === 'saved') {
-                  if (a.slot !== robot.unit || local) throw 'Нет сохранённого подключения.'
-                  window.restored = true
+                if (op === method + '_begin') {
+                  if (a.account !== 'user@example.invalid' || a.password !== 'synthetic-pass' || local)
+                    throw Error('unexpected login')
+                  if (mova && a.region !== 'eu') throw Error('wrong region')
+                  if (window.failLogin)
+                    throw mova
+                      ? 'Проверьте аккаунт и регион MOVAhome.'
+                      : 'Проверьте аккаунт и регион Dreamehome.'
+                  return
+                }
+                if (op === 'qr_read')
+                  return {
+                    provider,
+                    devices: [
+                      { name: 'Robot', model, supported: true },
+                      { name: '<img src=x>', model: 'dreame.vacuum.r5039x', supported: false },
+                    ],
+                  }
+                if (op === 'pair') {
+                  if (a.method === 'saved') {
+                    if (a.slot !== robot.unit || local) throw 'Нет сохранённого подключения.'
+                    window.restored = true
+                    return { ...robot, slot: robot.unit }
+                  }
+                  if (a.method !== method || a.index !== 0 || !a.save || a.token || a.ip)
+                    throw 'Incorrect provider'
                   return { ...robot, slot: robot.unit }
                 }
-                if (a.method !== 'dreame' || a.index !== 0 || !a.save || a.token || a.ip)
-                  throw 'Incorrect provider'
-                return { ...robot, slot: robot.unit }
-              }
-              if (op === 'map_access') {
-                robot.cloud = a.enabled
-                if (!a.enabled) robot.rooms = []
-                return
-              }
-              if (op === 'fetch_map') {
-                if (local || a.unit !== robot.unit || !robot.cloud) throw Error('map not permitted')
-                robot.rooms = [
-                  { id: 2, name: 'Studio' },
-                  { id: 7, name: '' },
-                ]
-                robot.floor = 12
-                const scene = {
-                  width: 170,
-                  height: 125,
-                  bounds: [0, 0, 8500, 6250],
-                  mm: 50,
-                  blocks: [
-                    [5, 5, 160, 2, -1],
-                    [5, 7, 2, 111, -1],
-                    [163, 7, 2, 111, -1],
-                    [5, 118, 160, 2, -1],
-                    [99, 7, 2, 53, -1],
-                    [99, 80, 2, 38, -1],
-                    [7, 7, 92, 111, 2],
-                    [101, 7, 62, 111, 7],
-                    [99, 60, 2, 20, 2],
-                  ],
-                  bot: [25, 60, 0],
-                  dock: [10, 60, 0],
-                  walls: [],
-                  path: [
-                    [10, 60, 0],
-                    [25, 60, 0],
-                  ],
-                  zones: [],
-                  restricted: [],
-                  dry: [],
-                }
-                const c = document.createElement('canvas')
-                c.width = 680
-                c.height = 500
-                const ctx = c.getContext('2d')
-                for (const [x, y, w, h, r] of scene.blocks) {
-                  ctx.fillStyle = r === 2 ? '#385d72' : r === 7 ? '#596787' : '#bcc6ce'
-                  ctx.fillRect(x * 4, y * 4, w * 4, h * 4)
-                }
-                return { rooms: robot.rooms, floor: robot.floor, scene, png: c.toDataURL().split(',')[1] }
-              }
-              if (op === 'forget') {
-                window.forgot = a.slot
-                return
-              }
-              if (op === 'device') {
-                if (a.unit !== robot.unit || local) throw Error('wrong unit')
-                window.activityCalls.push(a.op)
-                if (a.op === 'poll' || a.op === 'refresh') return { ...robot }
-                if (a.op === 'start') window.targetRooms = a.rooms
-                if (['mode', 'fan', 'water'].includes(a.op)) {
-                  robot[a.op] = a.value
+                if (op === 'map_access') {
+                  robot.cloud = a.enabled
+                  if (!a.enabled) robot.rooms = []
                   return
                 }
-                if (a.op === 'dry') {
-                  robot.dock = 2
+                if (op === 'fetch_map') {
+                  if (local || a.unit !== robot.unit || !robot.cloud) throw Error('map not permitted')
+                  robot.rooms = [
+                    { id: 2, name: 'Studio' },
+                    { id: 7, name: '' },
+                  ]
+                  robot.floor = 12
+                  const scene = {
+                    stamp: 401,
+                    floor: 12,
+                    width: 170,
+                    height: 125,
+                    bounds: [0, 0, 8500, 6250],
+                    mm: 50,
+                    blocks: [
+                      [5, 5, 160, 2, -1],
+                      [5, 7, 2, 111, -1],
+                      [163, 7, 2, 111, -1],
+                      [5, 118, 160, 2, -1],
+                      [99, 7, 2, 53, -1],
+                      [99, 80, 2, 38, -1],
+                      [7, 7, 92, 111, 2],
+                      [101, 7, 62, 111, 7],
+                      [99, 60, 2, 20, 2],
+                    ],
+                    bot: [25, 60, 0],
+                    dock: [10, 60, 0],
+                    walls: [],
+                    path: [
+                      [10, 60, 0],
+                      [25, 60, 0],
+                    ],
+                    zones: [],
+                    restricted: [],
+                    dry: [],
+                  }
+                  const c = document.createElement('canvas')
+                  c.width = 680
+                  c.height = 500
+                  const ctx = c.getContext('2d')
+                  for (const [x, y, w, h, r] of scene.blocks) {
+                    ctx.fillStyle = r === 2 ? '#385d72' : r === 7 ? '#596787' : '#bcc6ce'
+                    ctx.fillRect(x * 4, y * 4, w * 4, h * 4)
+                  }
+                  return { rooms: robot.rooms, floor: robot.floor, scene, png: c.toDataURL().split(',')[1] }
+                }
+                if (op === 'clean_zone') {
+                  if (!robot.cloud || local || a.stamp !== 401 || a.unit !== robot.unit)
+                    throw Error('wrong map')
+                  window.zoneArea = a.area
+                  robot.status = 4
                   return
                 }
-                if (a.op === 'stopDry') {
-                  robot.dock = 0
+                if (op === 'forget') {
+                  window.forgot = a.slot
                   return
                 }
-                robot.status = { start: 4, pause: 5, resume: 4, stop: 1, home: 6 }[a.op]
-              }
+                if (op === 'device') {
+                  if (a.unit !== robot.unit || local) throw Error('wrong unit')
+                  if (a.op === 'pose') {
+                    window.poseCount = (window.poseCount || 0) + 1
+                    return { stamp: 401, bot: [32, 60, 45] }
+                  }
+                  if (a.rooms?.length && a.op !== 'start') throw 'unexpected rooms'
+                  window.activityCalls.push(a.op)
+                  if (a.op === 'refresh' && window.stale) {
+                    window.stale = false
+                    return { ...robot, status: 4 }
+                  }
+                  if (['enter', 'left', 'right', 'forward', 'exit'].includes(a.op)) return
+                  if (a.op === 'poll' || a.op === 'refresh') return { ...robot }
+                  if (a.op === 'start') window.targetRooms = a.rooms
+                  if (['mode', 'fan', 'water'].includes(a.op)) {
+                    robot[a.op] = a.value
+                    return
+                  }
+                  if (a.op === 'dry') {
+                    robot.dock = 2
+                    return
+                  }
+                  if (a.op === 'stopDry') {
+                    robot.dock = 0
+                    return
+                  }
+                  robot.status = { start: 4, pause: 5, resume: 4, stop: 1, home: 6 }[a.op]
+                }
+              },
             },
-          },
-        }
-      })
+          }
+        },
+        { method, d9 },
+      )
       const shot = async (label) => {
         if (process.env.DH_SHOTS) {
           await p.waitForTimeout(340)
-          await p.screenshot({ path: process.env.DH_SHOTS + '/' + locale + '-' + label + '.png' })
+          await p.screenshot({
+            path: process.env.DH_SHOTS + '/' + (d9 ? 'd9' : method) + '-' + locale + '-' + label + '.png',
+          })
         }
       }
       const click = (sel) => p.click(sel)
@@ -196,12 +230,22 @@ const { pathToFileURL } = require('node:url')
       await click('#fleetPanel .dismiss')
       await click('#connect')
       await click('[data-tab=dreame]')
+      if (method === 'mova') {
+        await p.fill('#dhAccount', 'previous@example.invalid')
+        await p.fill('#dhPassword', 'other-service')
+        await click('[data-tab=nearby]')
+        await click('[data-tab=mova]')
+        assert.equal(await p.inputValue('#dhAccount'), '')
+        assert.equal(await p.inputValue('#dhPassword'), '')
+        assert.equal(await p.locator('#dhRegion option[value=ru]').count(), 0)
+        assert(!/Dreamehome/i.test(await p.innerText('#modal')))
+      }
       assert(await p.isVisible('#saveline'))
       await shot('form')
       if (locale === 'en-US') assert(!/[а-яё]/i.test(await p.innerText('#modal')))
       await p.evaluate(() => (window.failLogin = true))
       await enter()
-      assert.match(await p.textContent('#response'), /Dreamehome/)
+      assert((await p.textContent('#response')).includes(service))
       await p.evaluate(() => (window.failLogin = false))
       await enter()
       await p.waitForSelector('#dhList button')
@@ -209,7 +253,10 @@ const { pathToFileURL } = require('node:url')
       assert(await p.locator('#dhList button').last().isDisabled())
       await shot('devices')
       await click('#dhList button:first-child')
-      await p.waitForFunction(() => !demo && !$('#modal').open && online && data.provider === 'dreamehome')
+      await p.waitForFunction(
+        (s) => !demo && !$('#modal').open && online && data.provider === s,
+        method + 'home',
+      )
       assert(
         !(await p.evaluate(
           () =>
@@ -219,29 +266,35 @@ const { pathToFileURL } = require('node:url')
             ),
         )),
       )
-      assert.deepEqual(await p.evaluate(() => activityCalls), [])
-      for (const sel of ['[data-page=engineering]', '[data-page=remote]', '#locate'])
-        assert(!(await p.isVisible(sel)), sel)
-      assert.equal(await p.textContent('#badge'), 'Dreamehome')
+      // A periodic read can coincide with sign-in. Pairing must never issue a command.
+      assert.deepEqual(
+        await p.evaluate(() => activityCalls.filter((op) => !['poll', 'refresh'].includes(op))),
+        [],
+      )
+      assert.equal(await p.isVisible('[data-page=remote]'), method === 'dreame' && !d9)
+      for (const sel of ['[data-page=engineering]', '#locate']) assert(!(await p.isVisible(sel)), sel)
+      assert.equal(await p.textContent('#badge'), service)
       await p.waitForTimeout(300)
       await p.waitForFunction(() => data.rooms.length === 2 && !!mapSrc)
       await shot('overview')
-      for (const selector of ['[data-page=map]', '#station', '#advanced', '#mode', '#water', '#fan'])
+      for (const selector of ['[data-page=map]', '#advanced', '#water', '#fan'])
         assert(await p.isVisible(selector), selector)
-      await click('#station')
-      await shot('station')
-      await click('[data-dock=dry]')
-      await click('#doAction')
-      await p.waitForFunction(() => data.dock === 2)
-      await click('#station')
-      await click('[data-dock=stopDry]')
-      await click('#doAction')
-      await p.waitForFunction(() => data.dock === 0)
-      for (const [k, v] of [
-        ['mode', 4],
-        ['fan', 3],
-        ['water', 1],
-      ]) {
+      for (const sel of ['#station', '#mode']) assert.equal(await p.isVisible(sel), !d9, sel)
+      if (d9) {
+        assert.match(await p.textContent('#robotName'), /D9 Max/)
+        assert.equal(await p.evaluate(() => profile().kind), 'dreamehome')
+      } else {
+        await click('#station')
+        await shot('station')
+        await click('[data-dock=dry]')
+        await click('#doAction')
+        await p.waitForFunction(() => data.dock === 2)
+        await click('#station')
+        await click('[data-dock=stopDry]')
+        await click('#doAction')
+        await p.waitForFunction(() => data.dock === 0)
+      }
+      for (const [k, v] of [...(d9 ? [] : [['mode', 4]]), ['fan', 3], ['water', 1]]) {
         await click('#' + k + ' button[data-value="' + v + '"]')
         await p.waitForFunction(([k, v]) => data[k] === v, [k, v])
       }
@@ -250,6 +303,11 @@ const { pathToFileURL } = require('node:url')
       await p.waitForFunction(() => $('#items').textContent.includes('81%'))
       await shot('health')
       await click('[data-page=map]')
+      await click('#tilt')
+      await click('#rotate')
+      assert.match(await p.locator('#plane').getAttribute('style'), /rotate\(30deg\)/)
+      await click('#center')
+      await click('#tilt')
       await click('[data-scope=some]')
       await click('#roomlist [data-room="7"]')
       await p.waitForTimeout(280)
@@ -257,9 +315,52 @@ const { pathToFileURL } = require('node:url')
       await click('#go')
       await p.waitForFunction(() => data.status === 4 && !awaiting)
       assert.deepEqual(await p.evaluate(() => window.targetRooms), [7])
+      await p.waitForFunction(() => window.poseCount > 0, undefined, { timeout: 8500 })
+      await p.evaluate(() => {
+        window.stale = true
+      })
+      await click('#go')
+      await p.waitForFunction(() => data.status === 5 && !awaiting)
+      await p.evaluate(() => {
+        selected = []
+        update()
+      })
+      assert(!(await p.isDisabled('#go')))
+      assert.match(await p.textContent('#go'), /Продолжить|Resume/)
+      await click('#go')
+      await p.waitForFunction(() => data.status === 4 && !awaiting)
+      assert.equal(await p.evaluate(() => activityCalls.filter((op) => op === 'pause').length), 1)
+      assert.equal(await p.evaluate(() => activityCalls.filter((op) => op === 'start').length), 1)
       await click('#stop')
       await p.waitForFunction(() => data.status === 1 && !awaiting)
       await click('[data-scope=all]')
+      await click('#zone')
+      await p.waitForFunction(() => atlas.editing)
+      const rect = await p.locator('#arena').boundingBox()
+      await p.mouse.move(rect.x + rect.width * 0.36, rect.y + rect.height * 0.35)
+      await p.mouse.down()
+      await p.mouse.move(rect.x + rect.width * 0.54, rect.y + rect.height * 0.63, { steps: 5 })
+      await p.mouse.up()
+      await shot('zone')
+      await click('#sendZone')
+      await click('#doAction')
+      await p.waitForFunction(() => data.status === 4 && !awaiting)
+      assert(await p.evaluate(() => zoneArea[2] - zoneArea[0] >= 500 && zoneArea[3] - zoneArea[1] >= 500))
+      await click('#stop')
+      await p.waitForFunction(() => data.status === 1 && !awaiting)
+      if (method === 'dreame' && !d9) {
+        await click('[data-page=remote]')
+        await click('#arm')
+        await click('#doAction')
+        await p.waitForFunction(() => armed)
+        await click('[data-dir=forward]')
+        await click('[data-dir=stop]')
+        await p.waitForFunction(() => !armed)
+        assert.deepEqual(
+          await p.evaluate(() => activityCalls.filter((op) => ['enter', 'forward', 'exit'].includes(op))),
+          ['enter', 'forward', 'exit'],
+        )
+      }
       await click('[data-page=overview]')
       await p.reload()
       await p.waitForFunction(
@@ -296,27 +397,24 @@ const { pathToFileURL } = require('node:url')
         await click(sel)
         await p.waitForFunction((n) => !busy && !awaiting && data.status === n, state)
       }
-      assert.deepEqual(await p.evaluate(() => activityCalls.filter((op) => op !== 'poll')), [
-        'refresh',
-        'start',
-        'pause',
-        'resume',
-        'stop',
-        'home',
-      ])
+      assert.deepEqual(
+        await p.evaluate(() => activityCalls.filter((op) => !['poll', 'refresh'].includes(op))),
+        ['start', 'pause', 'resume', 'stop', 'home'],
+      )
       await click('#mac')
       await click('#privacyTab')
-      await p.waitForFunction(() => $('#privacyLink').textContent === 'Dreamehome')
+      await p.waitForFunction((s) => $('#privacyLink').textContent === s, service)
       assert.equal(await p.textContent('#requestCount'), '4')
       await shot('privacy')
       await click('#localOnly')
       await p.waitForFunction(() => privacyUI.blocked && demo)
       await p.keyboard.press('Escape')
       await click('#connect')
-      for (const sel of ['[data-tab=dreame]', '[data-tab=qr]']) assert(!(await p.isVisible(sel)))
+      for (const sel of ['[data-tab=dreame]', '[data-tab=mova]', '[data-tab=qr]'])
+        assert(!(await p.isVisible(sel)))
       assert.deepEqual(errors, [])
       await p.close()
-      console.log('PASS · Dreamehome', locale)
+      console.log('PASS ·', service, locale, d9 ? 'D9 Max' : '')
     }
   } finally {
     await b.close()

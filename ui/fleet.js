@@ -1,14 +1,18 @@
 // Some L10s units also have a local Xiaomi profile. Preserve existing
 // device keys and give only those overlaps a separate cloud entry.
 const dreameIds = new Map()
+const homeModels = { ...dreameModels, ...movaModels }
+const isHomeCloud = (kind) => kind === 'dreamehome' || kind === 'movahome'
 const rawModel = (id) => id.replace('.cloud.', '.vacuum.')
-for (const [raw, { name, layout }] of Object.entries(dreameModels)) {
+for (const [raw, { name, layout, detergent, drive }] of Object.entries(homeModels)) {
+  const kind = movaModels[raw] ? 'movahome' : 'dreamehome'
   const id = Object.hasOwn(models, raw) ? raw.replace('.vacuum.', '.cloud.') : raw
   dreameIds.set(raw, id)
-  const packed = layout !== 'gen5'
+  const packed = ['l10', 'l10s'].includes(layout)
+  const d9 = ['d9', 'd9plain'].includes(layout)
   models[id] = {
     name,
-    kind: 'dreamehome',
+    kind,
     actions: {
       start: [2, 1],
       pause: [2, 2],
@@ -16,12 +20,18 @@ for (const [raw, { name, layout }] of Object.entries(dreameModels)) {
       stop: [4, 2],
       home: [3, 1],
       rooms: [4, 1],
-      dust: [15, 1],
-      wash: [4, 4],
-      dry: [4, 4],
-      stopDry: [4, 4],
-      pauseWash: [4, 4],
-      resumeWash: [4, 4],
+      ...(!packed ? { zone: [4, 1] } : {}),
+      ...(drive ? { drive: [4, 15], exit: [4, 15] } : {}),
+      ...(d9
+        ? {}
+        : {
+            dust: [15, 1],
+            wash: [4, 4],
+            dry: [4, 4],
+            stopDry: [4, 4],
+            pauseWash: [4, 4],
+            resumeWash: [4, 4],
+          }),
     },
     read: {
       status: [2, 1],
@@ -29,33 +39,44 @@ for (const [raw, { name, layout }] of Object.entries(dreameModels)) {
       area: [4, 3],
       time: [4, 2],
       faults: [2, 2],
-      mode: [4, 23],
+      ...(d9 ? {} : { mode: [4, 23] }),
       fan: [4, 4],
-      water: packed ? [4, 23] : [28, 1],
+      water: d9 ? [4, 5] : packed ? [4, 23] : [28, 1],
       brush: [9, 2],
       brushHours: [9, 1],
       side: [10, 2],
       sideHours: [10, 1],
       filter: [11, 1],
       filterHours: [11, 2],
-      mop: [18, 1],
-      mopHours: [18, 2],
-      ...(layout === 'l10' ? {} : { detergent: [20, 1], detergentHours: [20, 2] }),
-      dock: [4, 25],
-      dustState: [15, 5],
+      ...(d9
+        ? {}
+        : {
+            mop: [18, 1],
+            mopHours: [18, 2],
+            ...(layout === 'l10' || detergent === false
+              ? {}
+              : { detergent: [20, 1], detergentHours: [20, 2] }),
+            dock: [4, 25],
+            dustState: [15, 5],
+          }),
     },
-    writes: { mode: packed ? [1, 2, 3] : [1, 2, 3, 4], fan: [1, 2, 3, 4], water: [1, 2, 3] },
-    map: 'dreamehome',
+    writes: {
+      ...(d9 ? {} : { mode: packed ? [1, 2, 3] : [1, 2, 3, 4] }),
+      fan: [1, 2, 3, 4],
+      water: [1, 2, 3],
+    },
+    map: kind,
   }
 }
-const isAccount = (kind) => kind === 'dreamehome' || kind === 'roborock'
-const vendorName = (kind) => (kind === 'roborock' ? 'Roborock' : 'Dreamehome')
-const cloudSlot = (slot) => /^(dh|rr)[0-9a-f]{16}$/.test(slot)
+const isAccount = (kind) => isHomeCloud(kind) || kind === 'roborock'
+const vendorName = (kind) =>
+  kind === 'roborock' ? 'Roborock' : kind === 'movahome' ? 'MOVAhome' : 'Dreamehome'
+const cloudSlot = (slot) => /^(dh|mv|rr)[0-9a-f]{16}$/.test(slot)
 // Keep cloud capabilities separate from the local miIO profile with the same model id.
 function registerRobot(d) {
-  if (d.provider === 'dreamehome') {
+  if (isHomeCloud(d.provider)) {
     const id = dreameIds.get(d.model)
-    if (!id) throw tr('Нет профиля для этой модели')
+    if (!id || (d.provider === 'movahome' && !movaModels[d.model])) throw tr('Нет профиля для этой модели')
     d.model = id
     return d
   }
@@ -96,7 +117,12 @@ const protocolName = (p) =>
   isAccount(p.kind) ? vendorName(p.kind) + ' · Beta' : p.kind === 'miot' ? 'MIoT' : 'miIO'
 const baseModel = 'xiaomi.vacuum.ov71gl'
 const modelId = () => data.model || baseModel
-const profile = () => models[modelId()]
+const profile = () => {
+  const entry = models[modelId()]
+  return entry?.kind === 'movahome' && data.provider === 'dreamehome'
+    ? { ...entry, kind: data.provider, map: data.provider }
+    : entry
+}
 const supports = (key) => !!profile()?.actions[key]
 const wasRead = (key) => (Array.isArray(data.reported) ? data.reported.includes(key) : data[key] != null)
 const writable = (key, v) =>
@@ -140,13 +166,16 @@ const fleet = (() => {
   function persist() {
     const robots = Array.from(bots.values())
       .filter((b) => b.slot)
-      .map(({ unit, slot, model, auto }) => ({ unit, slot, model, auto }))
+      .map(({ unit, slot, model, auto, alias }) => ({ unit, slot, model, auto, alias }))
     try {
       localStorage.setItem(
         storage,
         JSON.stringify({ robots, active: robots.some((r) => r.unit === active) ? active : '' }),
       )
-    } catch {}
+      return true
+    } catch {
+      return false
+    }
   }
   function remember(d, method, saved) {
     if (!d.unit) return
@@ -166,6 +195,7 @@ const fleet = (() => {
     bots.set(d.unit, {
       unit: d.unit,
       model: d.model || baseModel,
+      alias: old?.alias,
       slot,
       live: true,
       auto: method === 'switch' ? !!old?.auto : saved,
@@ -230,10 +260,13 @@ const fleet = (() => {
       b.className = 'bot' + (on ? ' active' : '')
       b.dataset.unit = bot.unit || 'example'
       b.innerHTML = icon('robot-vacuum') + '<strong></strong><small></small><span></span><em></em>'
-      b.querySelector('strong').textContent = p.name
+      b.querySelector('strong').textContent = bot.alias || p.name
       b.querySelector('small').textContent = bot.sample
         ? tr('Пример устройства')
-        : (bot.slot ? tr('Сохранён') : tr('До закрытия')) + ' · ' + bot.unit.slice(-4).toUpperCase()
+        : (bot.alias ? p.name + ' · ' : '') +
+          (bot.slot ? tr('Сохранён') : tr('До закрытия')) +
+          ' · ' +
+          bot.unit.slice(-4).toUpperCase()
       b.querySelector('span').textContent = bot.sample
         ? tr('Посмотреть все профили')
         : bot.online
@@ -395,12 +428,12 @@ const fleet = (() => {
     const many = !demo && bots.size > 1
     const shortId = data.unit?.slice(-4).toUpperCase()
     byId('brandName').textContent = many
-      ? p.name.replace(/^Xiaomi (Robot Vacuum )?/, '') + ' · ' + shortId
+      ? bots.get(data.unit)?.alias || p.name.replace(/^Xiaomi (Robot Vacuum )?/, '') + ' · ' + shortId
       : 'BlankClean'
     byId('fleetBtn').title = many
       ? tr('Выбран ') + p.name + ' · ' + shortId + tr(' — Мои роботы')
       : tr('Мои роботы')
-    byId('robotName').textContent = p.name
+    byId('robotName').textContent = (!demo && bots.get(data.unit)?.alias) || p.name
     $('.model h2').textContent = p.name
     const show = byId('showroom')
     if (id !== lastViewer) {
@@ -423,7 +456,7 @@ const fleet = (() => {
     byId('locate').hidden = !supports('locate')
     byId('station').hidden = !data.dockSettings && !Object.keys(dockNames).some(supports)
     byId('station').disabled = busy || !online || authBusy || armed || awaiting
-    const action = running() ? 'pause' : data.status === 5 && !some ? 'resume' : 'start'
+    const action = primaryAction()
     byId('go').disabled ||=
       !supports(action) ||
       (action === 'start' &&
@@ -454,7 +487,7 @@ const fleet = (() => {
   function station() {
     const panel = byId('stationPanel')
     if (!panel.open) panel.showModal()
-    const dreame = profile().kind === 'dreamehome'
+    const dreame = isHomeCloud(profile().kind)
     const stateLabel =
       dreame &&
       {
@@ -543,5 +576,5 @@ const fleet = (() => {
     openPanel(true)
   }
   setInterval(scan, 35000)
-  return { open, remember, setAuto, offline, preferred, paint, scan, bots }
+  return { open, remember, setAuto, offline, preferred, paint, scan, bots, persist }
 })()

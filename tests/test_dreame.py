@@ -117,7 +117,7 @@ class Protocol(unittest.TestCase):
         self.assertEqual(self.http.post.call_count, 5)
 
     def test_profiles_and_invalid_session(self):
-        self.assertEqual(len(dreame.MODELS), 37)
+        self.assertEqual(len(dreame.MODELS), 43)
         self.assertNotIn("dreame.vacuum.r5039x", dreame.MODELS)
         self.robot.robots = [(DID, "dreame.vacuum.r5039x")]
         for index in (0, -1, True, 4):
@@ -257,6 +257,116 @@ class UltraProfiles(unittest.TestCase):
 
     def request(self, op, **extra):
         return self.robot.request({"unit": "selected", "op": op, **extra})
+
+    def test_zone_stamp_bounds_fresh_floor_and_exact_payload(self):
+        rows = [dict(ROWS[0], value=2), {"siid": 4, "piid": 4, "value": 2},
+                {"siid": 28, "piid": 1, "value": 16}]
+        self.api.send.side_effect = [current(self.live), current(self.live), rows, {"code": 0}]
+        stamp = self.request("map")["scene"]["stamp"]
+        area = [0, 0, 600, 500]
+        for token, box in [(stamp + 1, area), (stamp, [1, 0, 400, 500]), (stamp, [-1, 0, 600, 600]),
+                           (stamp, [0, 0, 600, 851]), (stamp, [False, 0, 600, 500])]:
+            with self.assertRaises(Failure):
+                self.request("zone", stamp=token, area=box)
+        self.assertEqual(self.api.send.call_count, 1)
+        self.request("zone", stamp=stamp, area=area)
+        action = self.api.send.call_args.args[1]
+        self.assertEqual((action["siid"], action["aiid"]), (4, 1))
+        self.assertEqual(action["in"][0], {"piid": 1, "value": 19})
+        self.assertEqual(json.loads(action["in"][1]["value"]), {"areas": [[*area, 1, 2, 2]]})
+        self.assertIsNone(self.robot.frame)
+        self.assertEqual(self.api.send.call_count, 4)
+
+    def test_zone_rejects_other_floor_and_stale_selection(self):
+        other = current(frame(bytes([7] * 360), floor=8))
+        self.api.send.side_effect = [current(self.live), other]
+        stamp = self.request("map")["scene"]["stamp"]
+        with patch("dreame.monotonic", return_value=self.robot.frame[1] + 151):
+            with self.assertRaises(Failure):
+                self.request("zone", stamp=stamp, area=[0,0,500,500])
+        self.assertEqual(self.api.send.call_count, 1)
+        with self.assertRaisesRegex(Failure, "изменились"):
+            self.request("zone", stamp=stamp, area=[0,0,500,500])
+        self.assertEqual(self.api.send.call_count, 2)
+
+    def test_live_position_projected_to_selected_floor_only(self):
+        self.api.send.side_effect = [current(self.live), current(self.live),
+                                     current(frame(bytes([7]*360), floor=11))]
+        s = self.request("map")["scene"]
+        self.assertEqual(self.request("pose"), {"stamp": s["stamp"], "bot": s["bot"]})
+        with self.assertRaisesRegex(Failure, "изменились"):
+            self.request("pose")
+        self.assertIsNone(self.robot.frame)
+
+    def test_paused_room_and_completed_task(self):
+        for task in (6, 7, 8, 13, 14):
+            rows = [dict(ROWS[0], value=2), {"siid": 4, "piid": 7, "value": task}]
+            self.assertEqual(dreame.readings(rows)["status"], 5)
+            self.assertEqual(dreame.readings([dict(ROWS[0], value=4), *rows[1:]])["status"], 15)
+        stopped = [{"siid": 4, "piid": 7, "value": 0}, {"siid": 4, "piid": 1, "value": 17}]
+        self.assertEqual(dreame.readings([dict(ROWS[0], value=3), *stopped])["status"], 1)
+
+    def test_remote_requires_idle_and_arming_and_stops_per_step(self):
+        idle = [dict(ROWS[0], value=2)]
+        with self.assertRaises(Failure):
+            self.request("left")
+        self.api.send.return_value = [dict(ROWS[0], value=6)]
+        with self.assertRaises(Failure):
+            self.request("enter")
+        reply = [{"siid": 4, "piid": 15, "code": 0}]
+        self.api.send.side_effect = [idle, idle, reply, reply, reply]
+        self.request("enter")
+        with patch("dreame.sleep"):
+            self.request("forward")
+        self.request("exit")
+        values = [json.loads(c.args[1][0]["value"]) for c in self.api.send.call_args_list
+                  if c.args[0] == "set_properties"]
+        self.assertEqual([(v["spdv"],v["spdw"]) for v in values], [(100,0),(0,0),(0,0)])
+        with self.assertRaises(Failure):
+            self.request("right")
+
+    def test_remote_slow_preflight_never_moves(self):
+        self.api.send.return_value = [dict(ROWS[0], value=2)]
+        self.request("enter")
+        with patch("dreame.monotonic", side_effect=[1, 1, 4]):
+            with self.assertRaises(Failure):
+                self.request("forward")
+        self.assertFalse(self.robot.armed_until)
+        self.assertEqual(self.api.send.call_count, 2)
+        self.assertTrue(all(c.args[0] == "get_properties" for c in self.api.send.call_args_list))
+
+    def test_remote_lost_ack_sends_only_neutral(self):
+        idle = [dict(ROWS[0], value=2)]
+        self.api.send.side_effect = [idle, idle, Failure(OFFLINE), [{"code": 0}]]
+        self.request("enter")
+        with self.assertRaises(Failure):
+            self.request("right")
+        self.assertFalse(self.robot.armed_until)
+        self.assertEqual(self.api.send.call_count, 4)
+        self.assertEqual(json.loads(self.api.send.call_args.args[1][0]["value"])["spdw"], 0)
+
+    def test_d9_max_uses_tank_and_no_station(self):
+        for k in ("p2259", "r2312", "r2312a", "r2422", "r2422a", "r2422b"):
+            self.api.model = "dreame.vacuum." + k
+            self.api.send.side_effect = [
+                [*ROWS, {"siid": 4, "piid": 5, "value": 2}, {"siid": 4, "piid": 23, "value": 0}],
+                [{"code": 0}], current(frame(bytes([7]*360), key="test" if k != "p2259" else "",
+                                              iv=dreame_map.MAP_IV[self.robot.layout])),
+            ]
+            state = self.request("refresh")
+            params = self.api.send.call_args.args[1]
+            self.assertLessEqual(len(params), 15)
+            self.assertFalse({15, 18, 20, 28} & {p["siid"] for p in params})
+            self.assertNotIn("mode", state)
+            self.assertEqual(state["water"], 2)
+            for op in ("dry", "wash", "dust", "mode", "enter"):
+                with self.assertRaises(Failure):
+                    self.request(op, value=1)
+            self.request("water", value=3)
+            self.assertEqual(self.api.send.call_args.args[1][0], {"did": DID, "siid": 4, "piid": 5, "value": 3})
+            self.assertEqual(self.request("map")["rooms"][0]["id"], 7)
+        self.assertLessEqual(len(dreame.STATUS), 15)
+        self.assertLessEqual(len(dreame.PERIODIC), 15)
 
     def test_map_to_segment_command(self):
         self.api.send.side_effect = [current(self.live), current(self.live), {"code": 0}]

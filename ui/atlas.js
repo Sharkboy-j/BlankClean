@@ -32,7 +32,82 @@ const atlas = (() => {
     alt = 0.89
     pan = [0, 0]
   }
-  const night = () => document.documentElement.dataset.scheme === 'night'
+  const night = () => window.worldUI?.dark() ?? document.documentElement.dataset.scheme === 'night'
+  let perspective,
+    heading = 0,
+    speed = 1,
+    beam,
+    sweep,
+    motion,
+    lastPose,
+    wallDrag,
+    sampleWall
+  const following = () => !!window.worldUI?.following
+  const followReset = () => {
+    window.worldUI?.stopFollow()
+    wallDrag = null
+  }
+  const angleDelta = (v) => Math.atan2(Math.sin(v), Math.cos(v))
+  function animate(now) {
+    if (!bot) return
+    if (motion) {
+      const p = Math.min(1, Math.max(0, (now - motion.time) / motion.duration))
+      bot.position.lerpVectors(motion.from, motion.to, p)
+      bot.rotation.y = motion.angle + motion.turn * p
+      if (p < 1) paint()
+      else motion = null
+    }
+    const active = !!(
+      bot.visible &&
+      window.worldUI?.laser &&
+      (mode === 'replay' ? playing : running() && !frame.offline && !archive)
+    )
+    beam.visible = sweep.visible = active
+    if (active) {
+      sweep.rotation.z = -now / 750
+      beam.scale.setScalar(1 + ((now % 2400) / 2400) * 0.7)
+      beam.material.opacity = 0.55 * (1 - (now % 2400) / 2400)
+      if (!document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) paint()
+    }
+    if (following()) {
+      const delta = angleDelta(bot.rotation.y - heading)
+      heading += delta * 0.16
+      if (Math.abs(delta) > 0.001) paint()
+    } else heading = bot.rotation.y
+  }
+  function locate(end) {
+    if (!end) {
+      lastPose = motion = null
+      return
+    }
+    const target = new T.Vector3(end[0], 0, end[1])
+    const yaw = (-(end[2] || 0) * Math.PI) / 180
+    const unit = demo ? 'demo' : data.unit
+    const key = [unit, data.floor, frame.width, frame.height, frame.mm, frame.bounds].join('/')
+    const dist = lastPose?.point.distanceTo(target) ?? Infinity
+    if (
+      lastPose?.key === key &&
+      dist > 0 &&
+      dist * frame.mm < 2200 &&
+      mode === 'live' &&
+      !archive &&
+      !frame.offline &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      motion = {
+        from: lastPose.point,
+        to: target,
+        angle: lastPose.yaw,
+        turn: angleDelta(yaw - lastPose.yaw),
+        time: performance.now(),
+        duration: demo ? 750 : isHomeCloud(data.provider) ? 2100 : 1100,
+      }
+    } else motion = null
+    bot.position.copy(motion?.from || target)
+    bot.rotation.y = motion?.angle ?? yaw
+    lastPose = mode === 'live' && !archive && !frame.offline ? { key, point: target, yaw } : null
+  }
+
   const colors = ['#c5d6e5', '#d6d2c9', '#c9dad2', '#d1d6df', '#c4d2e3']
   const darkColors = ['#3c5066', '#505360', '#395958', '#424b5e', '#35506a']
   const rect = (x, y, w, h, id) => [x, y, w, h, id]
@@ -57,8 +132,8 @@ const atlas = (() => {
       path: pts,
       walls: [
         [
-          [533, 420],
-          [585, 420],
+          [539, 372],
+          [598, 372],
         ],
       ],
       restricted: [
@@ -204,7 +279,10 @@ const atlas = (() => {
       if (!blocks.length) continue
       const inst = new T.InstancedMesh(new T.BoxGeometry(), material(0xffffff), blocks.length)
       blocks.forEach(([x, z, w, d, k], i) => {
-        const h = (isWall ? (frame.sample ? 40 : 28) : 10) * u,
+        const h =
+            (isWall
+              ? Math.max(0.35, ((frame.sample ? 40 : 28) * (window.worldUI?.height ?? 100)) / 100)
+              : 10) * u,
           midX = x + w / 2,
           midZ = z + d / 2
         const base = k ? pal[Math.abs(k) % 5] : pal[0]
@@ -232,6 +310,7 @@ const atlas = (() => {
       inst.receiveShadow = true
       scene.add(inst)
     }
+    window.worldUI?.surface(frame, scene, u)
     labels.replaceChildren()
     if (frame.stopPoints)
       for (const [x, z] of frame.stopPoints) {
@@ -251,10 +330,31 @@ const atlas = (() => {
       }
     if (frame.sample) furniture()
     if (!archive) window.coverageUI?.decorate(frame, { cub, cylinder, u })
+    const metric = !frame.sample && !frame.offline && isHomeCloud(data.provider) && frame.mm > 0
+    const l50 = metric && profile()?.name.startsWith('Dreame L50s Pro Ultra')
     if (frame.dock) {
-      const [x, z] = frame.dock
-      cub(x, z, 14 * u, 48 * u, 25 * u, '#263543', 0, 3 * u)
-      cub(x, z, 4 * u, 27 * u, 2 * u, '#65f6ca', 25 * u)
+      const [x, z, angle] = frame.dock
+      if (metric) {
+        // Millimetres in the robot's map frame, independent of home size or zoom.
+        const dock = new T.Group()
+        scene.add(dock)
+        dock.scale.setScalar(1 / frame.mm)
+        dock.position.set(x, 0, z)
+        dock.rotation.y = -((angle || 0) * Math.PI) / 180
+        const trim = l50 ? '#beab8c' : '#9dabb3'
+        cub(0, 0, 457, 340, 14, '#d3d9dd', 0, 6, dock)
+        cub(0, 0, 398, 335, 3, '#666e77', 14, 1, dock)
+        for (const side of [-1, 1]) cub(side * 211, -40, 35, 245, 163, '#e1e4e6', 13, 9, dock)
+        cub(0, -156, 407, 26, 142, '#262a30', 17, 8, dock)
+        cub(0, -3, 457, 334, 428, '#f4f4f1', 162, 30, dock)
+        cub(0, 155, 448, 28, 153, trim, 182, 12, dock)
+        cub(0, 164, 60, 9, 5, '#a7eaff', 357, 2, dock)
+        cub(0, -3, 451, 331, 4, '#a5a9ac', 565, 2, dock)
+        cub(0, -3, 449, 329, 20, '#e7eaec', 569, 8, dock)
+      } else {
+        cub(x, z, 14 * u, 48 * u, 25 * u, '#263543', 0, 3 * u)
+        cub(x, z, 4 * u, 27 * u, 2 * u, '#65f6ca', 25 * u)
+      }
     }
     for (const [group, color] of [
       [frame.restricted, '#ef4644'],
@@ -262,17 +362,72 @@ const atlas = (() => {
       [frame.zones, '#167ffd'],
     ])
       for (const pts of group || []) polygon(pts, color)
-    for (const [[x, z], [a, b]] of frame.walls || []) {
+    sampleWall = null
+    for (const [[x, z], [a, b]] of window.worldUI?.walls(frame) || frame.walls || []) {
       const wall = cub((x + a) / 2, (z + b) / 2, Math.hypot(a - x, b - z), 3 * u, 17 * u, '#fd4c4a')
+      if (frame.sample) sampleWall = wall
       wall.rotation.y = -Math.atan2(b - z, a - x)
     }
     bot = new T.Group()
     scene.add(bot)
-    bot.scale.setScalar(Math.max(175 / frame.mm / 17, u * (frame.sample ? 1.18 : 0.82)))
-    cylinder(0, 0, 17, 6, '#1c2431', 1, bot)
+    if (metric) {
+      const scale = 350 / (34 * 1.02 * frame.mm)
+      bot.scale.set(scale, 103.8 / (16 * frame.mm), scale)
+    } else bot.scale.setScalar(Math.max(175 / frame.mm / 17, u * (frame.sample ? 1.18 : 0.82)))
+    cylinder(0, 0, 16.7, 5, '#dbe6f5', 1, bot)
+    cylinder(0, 0, 17, 2.5, '#253041', 4.5, bot)
+    cub(0, -16, 11, 2, 3, '#151927', 4, 0.6, bot)
+    cub(0, 5, 7, 3, 0.6, '#a2bacf', 11, 0.24, bot)
+    cylinder(0, 5, 0.85, 0.3, '#38aeff', 11.6, bot)
+    if (l50) {
+      cub(0, -16.6, 12, 1.8, 4.7, '#20232b', 4.2, 0.7, bot)
+      for (const x of [-3.6, 0, 3.6]) {
+        const eye = cylinder(x, -17.5, 0.95, 0.18, '#57728c', 6.5, bot)
+        eye.rotation.x = Math.PI / 2
+      }
+      for (const x of [-6.6, 6.6]) cylinder(x, 8, 6.3, 1.1, '#858b91', 0, bot)
+    }
+    for (const dir of metric ? [1] : [-1, 1]) {
+      const arm = cub(dir * 15, -8, 12, 1.3, 1, '#253041', 0, 0.4, bot)
+      arm.rotation.y = dir * 0.7
+    }
+    beam = new T.Mesh(
+      new T.RingGeometry(26, 27.5, 80),
+      new T.MeshBasicMaterial({
+        color: '#3baaff',
+        transparent: true,
+        opacity: 0.35,
+        depthWrite: false,
+        side: T.DoubleSide,
+      }),
+    )
+    beam.rotation.x = -Math.PI / 2
+    beam.position.y = 1.3
+    bot.add(beam)
+    sweep = new T.Mesh(
+      new T.RingGeometry(3, 44, 40, 1, 0, Math.PI * 0.32),
+      new T.MeshBasicMaterial({
+        color: '#71eeff',
+        transparent: true,
+        opacity: 0.29,
+        depthWrite: false,
+        side: T.DoubleSide,
+      }),
+    )
+    sweep.rotation.x = -Math.PI / 2
+    sweep.position.set(0, 12.5, -6)
+    bot.add(sweep)
     cylinder(0, 0, 17, 4, '#ffffff', 7, bot)
-    cylinder(0, -6, 5, 3, '#ff4328', 11, bot)
-    cylinder(0, -6, 5, 2, '#f3f5ff', 14, bot)
+    const lidarZ = metric ? 4.5 : -6
+    cylinder(0, lidarZ, 5, 3, metric ? '#272a31' : '#ff4328', 11, bot)
+    if (metric) {
+      cylinder(0, 0, 16.8, 0.3, l50 ? '#b9a17c' : '#a9b5c5', 9.9, bot)
+      cylinder(0, lidarZ, 5.2, 0.55, l50 ? '#b9a17c' : '#a9b5c5', 13.6, bot)
+      cub(0, -10, 6.5, 2.4, 0.4, l50 ? '#cdb693' : '#adbccc', 11.1, 0.2, bot)
+      for (const x of [-1.4, 1.4]) cylinder(x, -10, 0.65, 0.3, '#f3f6fa', 11.5, bot)
+    }
+    cylinder(0, lidarZ, 5, 2, '#f3f5ff', 14, bot)
+    if (metric) return
     const ring = mesh(new T.RingGeometry(21, 23, 64), '#087fff', 0, 1.2, 0, bot)
     ring.rotation.x = -Math.PI / 2
     const halo = mesh(new T.RingGeometry(17, 34, 64), '#298cff', 0, 0.9, 0, bot)
@@ -303,12 +458,25 @@ const atlas = (() => {
     if (!frame || !scene) return
     const pts = frame.path || [],
       n = mode === 'replay' ? Math.max(1, Math.round(pts.length * pos)) : pts.length
-    const end = mode === 'replay' ? pts[n - 1] : frame.bot
-    bot.visible = !!end
-    if (end) {
-      bot.position.set(end[0], 0, end[1])
-      bot.rotation.y = (-(mode === 'replay' ? 0 : end[2] || 0) * Math.PI) / 180
+    let end = frame.bot
+    if (mode === 'replay') {
+      const at = Math.max(0, pts.length - 1) * pos
+      const cur = pts[Math.floor(at)],
+        next = pts[Math.ceil(at)] || cur
+      end = cur
+      if (cur && next) {
+        const dx = next[0] - cur[0],
+          dy = next[1] - cur[1]
+        const t = cur[2] || next[2] || Math.hypot(dx, dy) * frame.mm > 2200 ? 0 : at % 1
+        end = [
+          cur[0] + dx * t,
+          cur[1] + dy * t,
+          dx || dy ? (Math.atan2(dx, -dy) * 180) / Math.PI : (-bot.rotation.y * 180) / Math.PI,
+        ]
+      }
     }
+    bot.visible = !!end
+    locate(end)
     if (!layer) {
       const canv = document.createElement('canvas'),
         s = Math.min(4, 2048 / Math.max(frame.width, frame.height))
@@ -337,6 +505,17 @@ const atlas = (() => {
         if (i === 0 || pts[i][2] || pts[i - 1][2]) c.moveTo(...dot(pts[i]))
         else c.lineTo(...dot(pts[i]))
       c.stroke()
+    }
+    if (window.worldUI?.area && mode !== 'heat' && frame.mm > 0) {
+      const covered = window.coverageUI?.covered(frame, pts, n)
+      if (covered) {
+        const { grid, cells } = covered,
+          dx = (grid.cell * w) / frame.width,
+          dy = (grid.cell * h) / frame.height
+        c.fillStyle = night() ? '#31e3bd66' : '#17b9a355'
+        for (const cell of cells)
+          c.fillRect((cell % grid.w) * dx, Math.floor(cell / grid.w) * dy, dx + 0.5, dy + 0.5)
+      }
     }
     if (mode === 'heat') {
       const cell = Math.max(2, Math.round(w * 0.022)),
@@ -406,7 +585,26 @@ const atlas = (() => {
     )
     cam.lookAt(cx, 0, cz)
     cam.updateProjectionMatrix()
-    renderer.render(scene, cam)
+    animate(performance.now())
+    if (following() && bot.visible) {
+      if (!perspective) perspective = new T.PerspectiveCamera(54, 1, 0.1, r * 2)
+      const u = bot.scale.x / Math.min(1.6, Math.max(0.65, zoom))
+      perspective.aspect = w / h
+      perspective.near = Math.max(0.02, u * 0.45)
+      perspective.far = r * 3
+      perspective.position.set(
+        bot.position.x + Math.sin(heading) * 105 * u,
+        126 * u,
+        bot.position.z + Math.cos(heading) * 105 * u,
+      )
+      perspective.lookAt(
+        bot.position.x - Math.sin(heading) * 29 * u,
+        3 * u,
+        bot.position.z - Math.cos(heading) * 29 * u,
+      )
+      perspective.updateProjectionMatrix()
+      renderer.render(scene, perspective)
+    } else renderer.render(scene, cam)
     const shown = []
     for (const tag of labels.children) {
       const v = tag.anchor.clone().project(cam),
@@ -415,6 +613,8 @@ const atlas = (() => {
       tag.style.left = x + 'px'
       tag.style.top = y + 'px'
       tag.hidden =
+        following() ||
+        window.worldUI?.moving ||
         mode === 'zone' ||
         mode === 'replay' ||
         shown.some((p) => Math.abs(p[0] - x) < 88 && Math.abs(p[1] - y) < 29)
@@ -436,10 +636,11 @@ const atlas = (() => {
     dispose(scene)
     layer = zoneMesh = null
     frame = archive || (demo ? sample() : real)
+    window.worldUI?.setup(frame, !!archive)
     const r = Math.max(frame.width, frame.height)
     scene = new T.Scene()
     cam = new T.OrthographicCamera()
-    const key = new T.DirectionalLight('#fff8ef', 2)
+    const key = new T.DirectionalLight(night() ? '#d3e4ff' : '#fff8ef', night() ? 1.57 : 2)
     key.position.set(-r * 0.15, r, r * 0.18)
     key.target.position.set(frame.width / 2, 0, frame.height / 2)
     key.castShadow = true
@@ -474,12 +675,17 @@ const atlas = (() => {
     stageEl.hidden = !show
     el('tilt').classList.toggle('selected', show)
     el('tilt').disabled = broken || mode === 'replay' || mode === 'zone'
-    el('rotate').disabled = !show || mode === 'zone'
+    el('rotate').disabled = !has || mode === 'zone' || following()
+    el('rotate').title = show
+      ? tr('Поворот на 30°. Тяните для вращения, Shift + перетаскивание для сдвига')
+      : phrase('Повернуть 2D-карту на 30°', 'Rotate the 2D map by 30°')
     el('map').classList.toggle('historyView', !!archive)
+    if (current !== 'map' || !show) window.worldUI?.close()
     if (current !== 'map') {
       pause()
       return
     }
+    window.worldUI?.sync(show, mode, !!archive)
     if (!show) return
     const key = [night(), some, selected.join(','), JSON.stringify(data.rooms)].join('/')
     if (last !== key) {
@@ -488,6 +694,7 @@ const atlas = (() => {
     }
     try {
       if (dirty) build()
+      window.worldUI?.sync(show, mode, !!archive, frame)
       paint()
     } catch (e) {
       console.error(e)
@@ -515,6 +722,8 @@ const atlas = (() => {
     el('mapHint').hidden = !text
   }
   function setMode(next) {
+    window.worldUI?.close()
+    followReset()
     pause()
     dispose(zoneMesh)
     zoneMesh = null
@@ -558,6 +767,10 @@ const atlas = (() => {
       paint()
     }
   }
+  el('rate').onclick = () => {
+    speed = speed === 1 ? 2 : speed === 2 ? 4 : 1
+    el('rate').textContent = speed + '×'
+  }
   function playback() {
     if (playing) return pause()
     if (pos >= 1) pos = 0
@@ -566,7 +779,7 @@ const atlas = (() => {
     let prev = performance.now()
     function go(now) {
       if (!playing) return
-      pos = Math.min(1, pos + (now - prev) / 14500)
+      pos = Math.min(1, pos + ((now - prev) * speed) / 14500)
       prev = now
       plot()
       paint()
@@ -619,7 +832,13 @@ const atlas = (() => {
     hint(!demo && ![1, 2, 9].includes(data.status) ? tr('Нужен режим ожидания или зарядки') : '')
   }
   stageEl.onpointerdown = (e) => {
-    if (e.target.closest('button') || e.button !== 0) return
+    if (e.target.closest('button') || e.button !== 0 || following()) return
+    window.worldUI?.closeCard()
+    if (window.worldUI?.moving) {
+      wallDrag = window.worldUI.startWall(floorPoint(e))
+      if (wallDrag) stageEl.setPointerCapture(e.pointerId)
+      return
+    }
     stageEl.setPointerCapture(e.pointerId)
     if (mode === 'zone') {
       start = floorPoint(e)
@@ -627,6 +846,7 @@ const atlas = (() => {
     } else dragState = [e.clientX, e.clientY, az, alt, ...pan, e.shiftKey]
   }
   stageEl.onpointermove = (e) => {
+    if (wallDrag) return window.worldUI.dragWall(wallDrag, floorPoint(e))
     if (start) return highlight(e)
     if (!dragState) return
     const [x, y, a, b, px, py, shift] = dragState
@@ -642,10 +862,33 @@ const atlas = (() => {
     paint()
   }
   stageEl.onpointerup = (e) => {
+    if (wallDrag) {
+      window.worldUI.endWall()
+      wallDrag = null
+      return
+    }
     if (start) highlight(e)
+    else if (
+      dragState &&
+      mode === 'live' &&
+      !archive &&
+      !frame.offline &&
+      Math.hypot(e.clientX - dragState[0], e.clientY - dragState[1]) < 4
+    ) {
+      const [x, y] = floorPoint(e)
+      const room = frame.blocks.find(
+        ([a, b, w, d, id]) => id > 0 && x >= a && x < a + w && y >= b && y < b + d,
+      )?.[4]
+      if (room)
+        el('sceneLabels')
+          .querySelector('[data-room="' + room + '"]')
+          ?.click()
+    }
     dragState = start = null
   }
   stageEl.onpointercancel = () => {
+    if (wallDrag) window.worldUI.dragWall(wallDrag, wallDrag.start)
+    wallDrag = null
     dragState = start = null
   }
   stageEl.onwheel = (e) => {
@@ -669,14 +912,17 @@ const atlas = (() => {
     )
       return
     if (mode !== 'zone' || stamp !== frame.stamp || current !== 'map' || busy || awaiting || !online) return
+    commandCycle++
     busy = true
     update()
+    let accepted = false
     try {
       if (demo) {
         simulate('start', 0, [10])
         demoBox = [x, y, w, h]
       } else {
         await invoke('clean_zone', { stamp, area, unit: data.unit })
+        accepted = true
         engineering.ack('zone', [], true)
       }
       setMode('live')
@@ -689,8 +935,13 @@ const atlas = (() => {
       toast(err)
     } finally {
       busy = false
+      if (accepted && isHomeCloud(data.provider)) {
+        awaiting = true
+        update()
+        await settleAction('start')
+        awaiting = false
+      } else if (!demo) poll()
       update()
-      if (!demo) poll()
     }
   }
   for (const id of ['replay', 'heat', 'zone'])
@@ -708,6 +959,7 @@ const atlas = (() => {
   }
   el('quitZone').onclick = el('doneReplay').onclick = () => setMode('live')
   el('rotate').onclick = () => {
+    if (!tilted) return rotateFlat()
     az += Math.PI / 6
     paint()
   }
@@ -721,10 +973,21 @@ const atlas = (() => {
       dirty = true
       sync()
     },
+    paint,
+    shiftWall(x, z) {
+      if (sampleWall) {
+        sampleWall.position.x = x
+        sampleWall.position.z = z
+        paint()
+      }
+    },
     leave() {
+      followReset()
+      window.worldUI?.close()
       if (mode !== 'live' || archive) setMode('live')
     },
     center() {
+      followReset()
       home()
       if (mode === 'zone') setMode('live')
       paint()
@@ -735,6 +998,7 @@ const atlas = (() => {
       transform()
     },
     load(g) {
+      if (real && (real.stamp !== g?.stamp || real.floor !== g?.floor)) window.worldUI?.closeCard()
       real = g
       if (!archive) {
         if (mode === 'zone') {
@@ -743,6 +1007,33 @@ const atlas = (() => {
         }
         dirty = true
       }
+    },
+    get acceptsPose() {
+      return !!(
+        real &&
+        !real.offline &&
+        !archive &&
+        frame === real &&
+        bot &&
+        mode === 'live' &&
+        Number.isInteger(real.stamp)
+      )
+    },
+    moveLive(point) {
+      if (
+        !this.acceptsPose ||
+        point?.stamp !== frame.stamp ||
+        !Array.isArray(point.bot) ||
+        point.bot.length !== 3 ||
+        !point.bot.every(Number.isFinite)
+      )
+        return
+      const [x, y] = point.bot
+      if (x < 0 || y < 0 || x >= frame.width || y >= frame.height) return
+      frame.bot = point.bot
+      bot.visible = true
+      locate(point.bot)
+      paint()
     },
     moved() {
       if (!frame || !demo || archive || mode === 'replay' || !scene) return
@@ -754,6 +1045,10 @@ const atlas = (() => {
       paint()
     },
     reset() {
+      window.worldUI?.reset()
+      followReset()
+      flatAngle = 0
+      motion = lastPose = null
       pause()
       archive = real = frame = null
       dispose(scene)

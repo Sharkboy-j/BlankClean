@@ -55,6 +55,7 @@ jobs:
         run: |
           PYTHONPATH=bridge python tests/test_cloud.py
           PYTHONPATH=bridge python tests/test_dreame.py
+          PYTHONPATH=bridge python tests/test_mova.py
           PYTHONPATH=bridge python tests/test_roborock.py
           bash bridge/build.sh
       - name: Protocol and simulator
@@ -65,6 +66,12 @@ jobs:
           bash package.sh
           mkdir -p dist
           ditto -ck --keepParent build/BlankClean.app dist/BlankClean-macOS-arm64.zip
+          COPYFILE_DISABLE=1 tar -czf dist/BlankClean-macOS-arm64.app.tar.gz -C build BlankClean.app
+          mkdir -p build/update-check
+          tar -xzf dist/BlankClean-macOS-arm64.app.tar.gz -C build/update-check
+          codesign --verify --deep --strict build/update-check/BlankClean.app
+          npm ci --prefix .github/sign --ignore-scripts --no-audit --no-fund
+          UPDATE_TEST_APP_DIR=build python tests/update_flow.py
       - name: Windows and Linux installers
         if: runner.os != 'macOS'
         run: |

@@ -113,9 +113,18 @@ let zoom = 1,
   tilted = true,
   dx = 0,
   dy = 0,
-  mapSrc = ''
+  mapSrc = '',
+  flatAngle = 0
 function transform() {
-  $('#plane').style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + zoom + ')'
+  const plane = $('#plane')
+  const w = plane.clientWidth,
+    h = plane.clientHeight
+  const rad = (flatAngle * Math.PI) / 180
+  const c = Math.abs(Math.cos(rad)),
+    s = Math.abs(Math.sin(rad))
+  const fit = flatAngle && w && h ? Math.min(w / (w * c + h * s), h / (w * s + h * c)) : 1
+  plane.style.transform =
+    'translate(' + dx + 'px,' + dy + 'px) rotate(' + flatAngle + 'deg) scale(' + zoom * fit + ')'
   $('#scale').textContent = Math.round(zoom * 100) + '%'
   atlas.sync()
 }
@@ -159,11 +168,16 @@ function mapView() {
   transform()
 }
 const running = () => [4, 16, 17].includes(data.status)
+function primaryAction() {
+  if (running()) return 'pause'
+  if (data.status === 5 && (!some || isHomeCloud(data.provider))) return 'resume'
+  return 'start'
+}
 function update() {
   $('main').classList.toggle('diagnostic', current === 'engineering')
   document.body.dataset.screen = current
   const s = data.status,
-    paused = s === 5,
+    resume = primaryAction() === 'resume',
     can = online && !busy && !armed && !awaiting && !authBusy
   $('#status').textContent = online ? states[s] || tr('Состояние ') + s : tr('Нет связи')
   studio.update(data, online, running(), some, selected)
@@ -177,8 +191,9 @@ function update() {
   }
   $('#go').innerHTML =
     icon(running() ? 'pause' : 'play') +
-    (running() ? tr('Пауза') : paused && !some ? tr('Продолжить') : tr('Начать уборку'))
-  $('#go').disabled = !can || (!running() && ((some && !selected.length) || ![1, 2, 3, 5, 9].includes(s)))
+    (running() ? tr('Пауза') : resume ? tr('Продолжить') : tr('Начать уборку'))
+  $('#go').disabled =
+    !can || (!running() && !resume && ((some && !selected.length) || ![1, 2, 3, 5, 9].includes(s)))
   $('#stop').disabled = !can || [1, 2, 9, 11].includes(s)
   $('#home').disabled = !can || [2, 6, 9, 11].includes(s)
   $('#locate').disabled = !can
@@ -211,6 +226,8 @@ function update() {
   window.brain?.update()
   window.rrPanelUI?.paint()
   window.macUI?.update()
+  window.worldUI?.checkRoom()
+  window.updateUI?.stateChanged()
 }
 
 const invoke = (name, args = {}) =>
@@ -226,6 +243,7 @@ let toastTimer,
   polling = false,
   mapBusy = false,
   driveStop = false,
+  remoteTimer,
   tab = 'nearby'
 function toast(msg, timeout = 3500) {
   clearTimeout(toastTimer)
@@ -236,7 +254,15 @@ function toast(msg, timeout = 3500) {
 function response(text) {
   $('#response').textContent = localizedError(text || '')
 }
+function rotateFlat() {
+  flatAngle += 30
+  transform()
+}
+new ResizeObserver(() => {
+  if (!tilted && flatAngle) transform()
+}).observe($('#plane'))
 function resetView() {
+  flatAngle = 0
   dx = dy = 0
   zoom = 1
   atlas.center()
@@ -301,6 +327,8 @@ $('#map').onclick = (e) => {
   selected = selected.includes(id) ? selected.filter((v) => v !== id) : [...selected, id]
   mapView()
   update()
+  window.worldUI?.closeCard()
+  if (selected.includes(id) && b.classList.contains('mapTag')) window.worldUI?.openRoom(id)
 }
 $$('[data-scope]').forEach(
   (b) =>
@@ -309,6 +337,7 @@ $$('[data-scope]').forEach(
         toast(mapLabel('Робот пока не передал список комнат. Сохраните карту в Xiaomi Home.'))
         return
       }
+      window.worldUI?.closeCard()
       some = b.dataset.scope === 'some'
       if (!some) selected = []
       mapView()
@@ -330,6 +359,7 @@ async function tabTo(name) {
   }
   if (current === 'map' && name !== 'map') atlas.leave()
   current = name
+  if (name === 'map' && running() && isHomeCloud(data.provider) && data.cloud && !mapBusy) scheduleMap(400)
   update()
   engineering.show(name)
   atlas.sync()
@@ -428,21 +458,29 @@ setInterval(() => {
   window.brain?.sample(data)
   update()
 }, 1000)
-async function poll(manual = false) {
+let commandCycle = 0
+async function poll(manual = false, force = false) {
   if (demo || authBusy || polling || busy || armed || engineering.reading) return
-  const epoch = version
+  const epoch = version,
+    cycle = commandCycle,
+    started = performance.now()
   polling = true
   lanUI.paint()
   try {
-    const fresh = normalizeRooms(await command(manual && isAccount(data.provider) ? 'refresh' : 'poll'))
-    if (demo || epoch !== version || busy || armed || authBusy) return
+    const fresh = normalizeRooms(
+      await command((manual || force) && isAccount(data.provider) ? 'refresh' : 'poll'),
+    )
+    if (demo || cycle !== commandCycle || epoch !== version || busy || armed || authBusy) return
     if (isAccount(fresh.provider) && fresh.floor !== data.floor) {
       selected = []
       if (fresh.provider === 'roborock') window.rrPanelUI?.clearFloor()
     }
     const changed = JSON.stringify(fresh.rooms) !== JSON.stringify(data.rooms)
+    const startedCleaning = !running() && [4, 16, 17].includes(fresh.status)
     data = registerRobot(fresh)
+    if (startedCleaning && isHomeCloud(data.provider) && data.cloud && !mapBusy) scheduleMap(1400)
     window.brain?.sample(fresh)
+    ease.record(true, performance.now() - started, manual, fresh.relocated)
     const back = !online || fresh.relocated
     if (back) engineering.connection(true)
     online = true
@@ -476,7 +514,8 @@ async function poll(manual = false) {
     window.macUI?.faultToast()
     return true
   } catch (err) {
-    if (epoch !== version || authBusy) return
+    if (epoch !== version || cycle !== commandCycle || authBusy || armed || busy) return
+    ease.record(false, 0, manual, false, err)
     if (manual) response(err)
     else if (online)
       toast(isAccount(data.provider) ? localizedError(err) : tr('Нет ответа. Восстанавливаю связь по Wi-Fi…'))
@@ -489,9 +528,40 @@ async function poll(manual = false) {
   }
 }
 setInterval(() => {
-  if (online && !engineering.reading) poll()
+  if (online && !engineering.reading && !awaiting && !isHomeCloud(data.provider)) poll()
   else if (!demo && !online) lanUI.ensureRetry()
 }, 8500)
+// Drain MQTT changes promptly. The bridge coalesces HTTPS reads independently.
+setInterval(() => {
+  if (online && !awaiting && isHomeCloud(data.provider)) poll()
+}, 2000)
+
+async function settleAction(op) {
+  const cycle = commandCycle,
+    epoch = version
+  const home = isHomeCloud(data.provider)
+  const confirmed = () => {
+    if (op === 'pause') return data.status === 5
+    if (op === 'stop') return [1, 2, 6, 9].includes(data.status)
+    if (op === 'home') return [2, 6, 9].includes(data.status)
+    return running()
+  }
+  for (const ms of home ? [500, 950, 1750, 2800] : [700]) {
+    await new Promise((resolve) => setTimeout(resolve, ms))
+    if (cycle !== commandCycle || epoch !== version || !online) return
+    // Re-read the status only. A successful RPC doesn't mean the state has changed yet.
+    await poll(false, home)
+    if (cycle !== commandCycle || epoch !== version || !online || confirmed()) return
+  }
+  if (home)
+    toast(
+      phrase(
+        'Робот ещё не подтвердил смену состояния. Проверьте его перед повтором.',
+        'The robot has not confirmed the change. Check its status before trying again.',
+      ),
+      6000,
+    )
+}
 async function run(op, val = 0, ids = []) {
   if ((current === 'engineering' || authBusy || atlas.showingHistory || atlas.editing) && op !== 'exit')
     return
@@ -500,6 +570,7 @@ async function run(op, val = 0, ids = []) {
     return
   }
   if ((!online || awaiting) && op !== 'exit') return
+  commandCycle++
   busy = true
   update()
   let ok = false
@@ -516,7 +587,14 @@ async function run(op, val = 0, ids = []) {
     }
     if (op === 'exit') {
       armed = false
-      data.status = 1
+      clearTimeout(remoteTimer)
+      if (!isHomeCloud(data.provider)) data.status = 1
+    }
+    if (isHomeCloud(data.provider) && armed) {
+      clearTimeout(remoteTimer)
+      remoteTimer = setTimeout(() => {
+        if (armed) run('exit')
+      }, 25000)
     }
     if (!demo && dockNames[op]) toast(tr('Команда станции принята'))
     if (!demo && op === 'locate') toast(tr('Команда поиска принята'))
@@ -529,7 +607,10 @@ async function run(op, val = 0, ids = []) {
   } catch (err) {
     if (!demo) engineering.ack(op, ids, false)
     toast(err, 6000)
-    if (['left', 'right', 'forward'].includes(op)) armed = false
+    if (['left', 'right', 'forward'].includes(op) || (op === 'exit' && isHomeCloud(data.provider))) {
+      armed = false
+      clearTimeout(remoteTimer)
+    }
   } finally {
     busy = false
     update()
@@ -539,14 +620,14 @@ async function run(op, val = 0, ids = []) {
     }
     if (!demo && !armed) {
       if (awaiting) {
-        await new Promise((resolve) => setTimeout(resolve, 700))
-        await poll()
+        await settleAction(op)
         awaiting = false
         update()
-      } else if (!ok) poll()
+      } else if (!ok || (op === 'exit' && isHomeCloud(data.provider))) poll(false, true)
       else setTimeout(poll, 640)
     }
   }
+  return ok
 }
 for (const k of ['mode', 'fan', 'water', 'times']) {
   $('#' + k).onclick = (e) => {
@@ -554,10 +635,28 @@ for (const k of ['mode', 'fan', 'water', 'times']) {
     if (b && !b.disabled) run(k, +b.dataset.value)
   }
 }
-$('#go').onclick = () =>
-  run(running() ? 'pause' : data.status === 5 && !some ? 'resume' : 'start', 0, some ? selected : [])
+$('#go').onclick = () => {
+  const action = primaryAction()
+  run(action, 0, action === 'start' && some ? selected : [])
+}
 for (const op of ['stop', 'home', 'locate']) $('#' + op).onclick = () => run(op)
-$('#arm').onclick = () => run(armed ? 'exit' : 'enter')
+$('#arm').onclick = async () => {
+  if (!armed && !demo && isHomeCloud(data.provider)) {
+    const unit = data.unit
+    if (
+      !(await confirmAction(
+        phrase('Включить пульт?', 'Enable remote control?'),
+        phrase(
+          'Проверьте, что робот перед вами и на полу нет препятствий. Облачные команды могут запаздывать. Пульт отключится через 25 секунд бездействия.',
+          'Keep the robot in sight and clear its path. Cloud commands may be delayed. The remote turns off after 25 seconds of inactivity.',
+        ),
+      ))
+    )
+      return
+    if (data.unit !== unit || current !== 'remote' || $('#arm').disabled || armed) return
+  }
+  run(armed ? 'exit' : 'enter')
+}
 function move(dir) {
   if (!armed || current !== 'remote' || panel.open) return
   if (dir === 'stop') {
@@ -605,8 +704,56 @@ function normalizeRooms(d) {
 function mapLabel(text) {
   return isAccount(data.provider) ? tr(text).replace('Xiaomi Home', vendorName(data.provider)) : tr(text)
 }
+function scheduleMap(ms) {
+  clearTimeout(loadTimer)
+  loadTimer = setTimeout(() => refreshMap(), ms)
+}
+let poseBusy = false,
+  nextPose = 0
+function livePoseAllowed() {
+  return (
+    current === 'map' &&
+    tilted &&
+    !document.hidden &&
+    !demo &&
+    online &&
+    isHomeCloud(data.provider) &&
+    data.cloud &&
+    !window.privacyUI?.blocked &&
+    running() &&
+    atlas.acceptsPose &&
+    !armed &&
+    !busy &&
+    !awaiting &&
+    !authBusy &&
+    !mapBusy &&
+    !polling
+  )
+}
+// Only ask for a position while watching a live 3D cleaning. Never replay a command or extrapolate.
+setInterval(async () => {
+  if (poseBusy || performance.now() < nextPose || !livePoseAllowed()) return
+  const session = version
+  poseBusy = true
+  nextPose = performance.now() + 3000
+  try {
+    const point = await command('pose')
+    if (session === version && livePoseAllowed()) atlas.moveLive(point)
+  } catch (e) {
+    if (session === version) {
+      nextPose = performance.now() + 12000
+      if (String(e).includes('изменились') && livePoseAllowed()) scheduleMap(100)
+    }
+  } finally {
+    poseBusy = false
+  }
+}, 500)
 async function refreshMap(manual = false) {
   if (window.privacyUI?.blocked || demo || !profile().map || !data.cloud || mapBusy) return
+  if (!manual && isHomeCloud(data.provider) && (armed || busy || awaiting || atlas.editing || poseBusy)) {
+    scheduleMap(2200)
+    return
+  }
   mapBusy = true
   const epoch = version
   clearTimeout(loadTimer)
@@ -631,6 +778,7 @@ async function refreshMap(manual = false) {
         )
       update()
     }
+    nextPose = performance.now() + 2800
     mapSrc = 'data:image/png;base64,' + png
     offline.live(scene)
     atlas.load(scene)
@@ -647,8 +795,9 @@ async function refreshMap(manual = false) {
     if (version === epoch) {
       mapBusy = false
       mapMessage(msg)
+      window.worldUI?.checkRoom()
       window.rrPanelUI?.paint()
-      loadTimer = setTimeout(() => refreshMap(), running() && mapSrc ? 18000 : 65000)
+      scheduleMap(running() && mapSrc ? 18000 : 65000)
     }
   }
 }
@@ -671,16 +820,18 @@ function cancelQR() {
 }
 function changeTab(next) {
   if (authBusy) return
-  if (['qr', 'dreame', 'roborock'].includes(next) && window.privacyUI?.blocked) next = 'local'
+  if (['qr', 'dreame', 'mova', 'roborock'].includes(next) && window.privacyUI?.blocked) next = 'local'
   cancelQR()
   response('')
   tab = next
+  ease.tab(next)
   for (let b of $$('[data-tab]')) b.classList.toggle('selected', b.dataset.tab === tab)
   lanUI.resetChoice()
   $('#nearby').hidden = tab !== 'nearby'
   $('#local').hidden = tab !== 'local'
   $('#qr').hidden = tab !== 'qr'
-  $('#dreame').hidden = tab !== 'dreame'
+  $('#dreame').hidden = !['dreame', 'mova'].includes(tab)
+  if (!$('#dreame').hidden) dreameUI.configure(tab)
   $('#roborock').hidden = tab !== 'roborock'
   if (tab === 'nearby' && panel.open && !$('#pairing').hidden) lanUI.search()
 }
@@ -702,6 +853,7 @@ function openPanel(add = false) {
   $('#autoLogin').checked = savedLogin && autoEnabled()
   $('#autoLogin').disabled = !savedLogin
   $('#nearbyCard').hidden = true
+  if (!pairing) ease.editName()
   panel.showModal()
   changeTab('nearby')
   lanUI.paint()
@@ -729,11 +881,12 @@ async function readQR(epoch) {
       if (tab === 'roborock') roborockUI.show(info)
       return
     }
-    if (info?.provider === 'dreamehome') {
-      if (tab === 'dreame') dreameUI.show(info.devices)
+    if (isHomeCloud(info?.provider)) {
+      if (info.provider !== tab + 'home') throw tr('Сеанс подключения завершён.')
+      dreameUI.show(info.devices)
       return
     }
-    if (['dreame', 'roborock'].includes(tab) && info) throw tr('Сеанс подключения завершён.')
+    if (['dreame', 'mova', 'roborock'].includes(tab) && info) throw tr('Сеанс подключения завершён.')
     if (info?.qr) {
       let img = new Image()
       img.src = 'data:image/png;base64,' + info.qr
@@ -748,8 +901,8 @@ async function readQR(epoch) {
       $('#qrPic').hidden = true
       response(
         phrase(
-          'Выберите робота. Если IP изменился, исправьте его перед подключением.',
-          'Choose your robot. Update its IP first if the address has changed.',
+          'Выберите робота. BlankClean проверит адрес в домашней сети.',
+          'Select a robot. BlankClean will check its local address.',
         ),
       )
       info.devices.forEach((d, i) => {
@@ -757,7 +910,9 @@ async function readQR(epoch) {
           ip = document.createElement('input'),
           b = document.createElement('button')
         label.textContent = (d.name || tr('Робот')) + (d.model ? ' · ' + d.model : '')
-        ip.value = d.ip
+        label.prepend(ease.thumb(d.model))
+        ip.value = lanUI.address(d.unit) || d.ip || ''
+        ip.autocomplete = 'off'
         ip.placeholder = tr('IP-адрес')
         b.textContent = d.supported === false ? tr('Нет профиля для этой модели') : tr('Подключить')
         if (d.supported === false) {
@@ -776,7 +931,7 @@ async function readQR(epoch) {
   } catch (err) {
     if (epoch === authVersion) {
       cancelQR()
-      response(err)
+      ease.failure(err, tab)
     }
   }
 }
@@ -872,6 +1027,7 @@ async function pair(method, index = 0, ip = '', automatic = false, slot = null) 
     version++
     clearTimeout(demoTimer)
     data = result
+    ease.begin(result)
     $('#nearbyCard').hidden = true
     demo = false
     mapBusy = false
@@ -879,7 +1035,7 @@ async function pair(method, index = 0, ip = '', automatic = false, slot = null) 
     selected = []
     some = false
     if (method !== 'switch')
-      setAuto(savedLogin && (!['dreame', 'roborock'].includes(method) || $('#save').checked))
+      setAuto(savedLogin && (!['dreame', 'mova', 'roborock'].includes(method) || $('#save').checked))
     window.brain?.sample(result)
     online = true
     const keepEngine = current === 'engineering' && !isAccount(profile().kind)
@@ -908,14 +1064,16 @@ async function pair(method, index = 0, ip = '', automatic = false, slot = null) 
   } catch (err) {
     if ($('#fleetPanel').open) $('#fleetMsg').textContent = localizedError(err)
     else if (!automatic) {
-      if (['dreame', 'roborock'].includes(method)) cancelQR()
+      if (['dreame', 'mova', 'roborock'].includes(method)) cancelQR()
       response(err)
-      const hint = !['dreame', 'roborock'].includes(method) && window.privacyUI?.hint(err)
+      const hint =
+        ease.advice(err, method) ||
+        (!['dreame', 'mova', 'roborock'].includes(method) && window.privacyUI?.hint(err))
       if (hint) $('#response').textContent += ' ' + hint
       if (demo && autoEnabled() && fleet.preferred()) retryLater()
     } else if (!String(err).startsWith('Нет сохранённого')) {
       if (!retries) toast(String(err), 5500)
-      if (cloudSlot(slot) && !/Нет ответа от (Dreamehome|Roborock)/.test(String(err))) return
+      if (cloudSlot(slot) && !/Нет ответа от (Dreamehome|MOVAhome|Roborock)/.test(String(err))) return
       if (!String(err).includes('Связке ключей') && !String(err).includes('вручную')) retryLater()
     }
   } finally {

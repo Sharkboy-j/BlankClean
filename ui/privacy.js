@@ -19,10 +19,12 @@ window.privacyUI = (() => {
       $('#cardQR'),
       $('[data-tab=qr]'),
       $('[data-tab=dreame]'),
+      $('[data-tab=mova]'),
       $('[data-tab=roborock]'),
     ])
       node.hidden = blocked
     $('#tabs').classList.toggle('localMode', blocked)
+    $('#localNote').hidden = blocked
     $('#blockedHint').hidden = !blocked
     if (!root.open || $('#privacyPane').hidden) return
     local.checked = blocked
@@ -47,7 +49,7 @@ window.privacyUI = (() => {
                 'Roborock может передавать команды через облако',
                 'Roborock may route commands through the cloud',
               )
-            : phrase('Команды передаются через облако Dreame', 'Commands go through the Dreame cloud')
+            : phrase('Команды передаются через облако ', 'Commands go through the cloud service ') + vendor
           : phrase('Команды идут по Wi-Fi прямо на робота', 'Commands go directly to the robot over Wi-Fi'),
     )
     put('privacyLink', demo ? tr('Демо') : online ? vendor || phrase('Локально', 'Local') : tr('Нет связи'))
@@ -70,7 +72,12 @@ window.privacyUI = (() => {
           ? phrase('В хранилище ОС', 'System vault')
           : phrase('До выхода', 'This session'),
     )
-    put('requestCount', stats ? stats.login + stats.maps + (stats.dreame || 0) + (stats.roborock || 0) : '—')
+    put(
+      'requestCount',
+      stats
+        ? stats.login + stats.maps + (stats.mova || 0) + (stats.dreame || 0) + (stats.roborock || 0)
+        : '—',
+    )
     put(
       'requestSplit',
       stats
@@ -78,6 +85,7 @@ window.privacyUI = (() => {
             stats.login +
             phrase('  ·  Карта ', '  ·  Maps ') +
             stats.maps +
+            (stats.mova ? '  ·  MOVAhome ' + stats.mova : '') +
             (stats.dreame ? '  ·  Dreamehome ' + stats.dreame : '') +
             (stats.roborock ? '  ·  Roborock ' + stats.roborock : '')
         : phrase('Счётчик недоступен', 'Counter unavailable'),
@@ -98,6 +106,7 @@ window.privacyUI = (() => {
       if (typeof result?.blocked !== 'boolean') return
       const changed = result.blocked !== stats?.blocked
       stats = result
+      window.updateUI?.privacy()
       $('#loadMap').hidden = result.blocked
       if (changed && !demo && !data.cloud) lanUI.localMap()
       if (action && result.blocked) {
@@ -108,7 +117,7 @@ window.privacyUI = (() => {
         try {
           for (const k of Object.keys(localStorage))
             if (k.startsWith('bc6.map.')) {
-              if (k.startsWith('bc6.map.dh') || k.startsWith('bc6.map.rr')) localStorage.setItem(k, 'off')
+              if (cloudSlot(k.slice('bc6.map.'.length))) localStorage.setItem(k, 'off')
               else localStorage.removeItem(k)
             }
         } catch {}
@@ -144,15 +153,17 @@ window.privacyUI = (() => {
   }
   function tab(privacy = false) {
     clearInterval(timer)
-    for (const id of ['general', 'privacy']) {
-      const selected = (id === 'privacy') === privacy
+    const page = privacy === 'updates' ? 'updates' : privacy ? 'privacy' : 'general'
+    for (const id of ['general', 'privacy', 'updates']) {
+      const selected = page === id
       $('#' + id + 'Pane').hidden = !selected
       $('#' + id + 'Tab').classList.toggle('selected', selected)
       $('#' + id + 'Tab').setAttribute('aria-pressed', String(selected))
     }
     put('macMsg', '')
     root.scrollTop = 0
-    if (privacy) {
+    if (page === 'updates') window.updateUI?.paint()
+    if (page === 'privacy') {
       paint()
       refresh()
       timer = setInterval(() => refresh(), 2200)
@@ -164,6 +175,7 @@ window.privacyUI = (() => {
   })
   $('#generalTab').onclick = () => tab(false)
   $('#privacyTab').onclick = () => tab(true)
+  $('#updatesTab').onclick = () => tab('updates')
   local.onchange = () => refresh(local.checked)
   const goQR = () => {
     if (stats?.blocked || authBusy) return
@@ -182,6 +194,8 @@ window.privacyUI = (() => {
         ? phrase('Устройств рядом · ', 'Nearby devices · ') + n
         : models[match?.model]?.name || tr('Устройство miIO'),
     )
+    panel.querySelector('.devicePic')?.remove()
+    if (n === 1) panel.prepend(ease.thumb(match?.model))
     putCard('em', phrase('Настроить подключение', 'Set up connection'))
     function putCard(t, v) {
       panel.querySelector(t).textContent = v
@@ -242,6 +256,9 @@ window.privacyUI = (() => {
     suggest,
     validate,
     hint,
+    get ready() {
+      return !!stats
+    },
     get blocked() {
       return !!stats?.blocked
     },

@@ -1,4 +1,4 @@
-"""Dreamehome HTTP and MQTT for a single account and selected robot.
+"""Dreamehome and MOVAhome HTTP and MQTT for a single account and selected robot.
 
 Wire vocabulary, signing and request formats adapted from Tasshack/dreame-vacuum
 fec086caf064f2681e8bcc7be20a0d0ef54f444d, protocol.py (MIT, see licenses/dreame-vacuum.txt).
@@ -48,6 +48,7 @@ z0PJitlGIfun4TuQQhVCf5B2aA==
 
 S = json.loads(zlib.decompress(base64.b64decode(DREAME_STRINGS), 47))
 REGIONS = {"eu", "cn", "us", "ru", "sg", "kr", "by"}
+MOVA_REGIONS = {"eu", "cn", "us", "sg", "kr"}
 LOGIN = "Проверьте аккаунт и регион Dreamehome."
 OFFLINE = "Нет ответа от Dreamehome. Проверьте подключение."
 EXPIRED = "Сеанс Dreamehome истёк. Подключитесь заново."
@@ -78,13 +79,16 @@ def splice(obj, top=True):
 
 
 class Cloud:
-    def __init__(self, http, region, account):
-        if region not in REGIONS or not account or len(account) > 320:
+    def __init__(self, http, region, account, *, mova=False):
+        self.mova = mova
+        if region not in (MOVA_REGIONS if mova else REGIONS) or not account or len(account) > 320:
             raise Failure(LOGIN)
         self.http = http
         self.http.trust_env = False
         self.region = region
-        self.base = f"https://{region}{S[0]}:{S[1]}"
+        # Per-session parameters. Never switch services on an authentication failure.
+        self.base = f"https://{region}{S[50] if mova else S[0]}:{S[1]}"
+        self.client_key = S[56] if mova else S[55]
         self.session = secrets.token_hex(16)
         self.tag = S[71] + digest(account + "c")[:8] + S[72] + digest(account + "w")[:8]
         self.auth = {}
@@ -96,15 +100,20 @@ class Cloud:
 
     def headers(self, content_type):
         headers = {
-            S[42].lower(): S[79], S[58]: S[59] + S[65] + self.tag + S[73] + self.session,
-            S[88]: "gzip", S[44]: self.auth.get(S[17]) or S[5],
-            S[43]: S[4], S[45]: content_type,
+            S[42].lower(): S[69] if self.mova else S[79],
+            S[58]: S[59] + (S[66] if self.mova else S[65]) + self.tag + S[73] + self.session,
+            S[88]: "gzip",
+            S[44]: self.auth.get(S[17]) or (S[5][:5] + "2" if self.mova else S[5]),
+            S[43]: "Basic " + S[70] if self.mova else S[4],
+            S[45]: content_type,
         }
+        if self.mova:
+            headers[S[61]] = S[62]
         fields = [self.auth.get(k) for k in ("region", "lang", "country")]
         if all(fields):
             padder = padding.PKCS7(128).padder()
             data = padder.update("|".join(fields).encode()) + padder.finalize()
-            cipher = Cipher(algorithms.AES(S[55].encode()), modes.ECB()).encryptor()
+            cipher = Cipher(algorithms.AES(self.client_key.encode()), modes.ECB()).encryptor()
             headers[S[60]] = base64.b64encode(cipher.update(data) + cipher.finalize()).decode()
         return headers
 
@@ -145,11 +154,17 @@ class Cloud:
     def session_record(self):
         token = self.auth.get(S[14])
         if isinstance(token, str) and 0 < len(token) <= 8192:
-            return {"region": self.region, "tag": self.tag, "refresh": token}
+            record = {"region": self.region, "tag": self.tag, "refresh": token}
+            if self.mova:
+                record["provider"] = "movahome"
+            return record
 
     @classmethod
-    def resume(cls, http, record):
-        api = cls(http, record.get("region"), "resume")
+    def resume(cls, http, record, *, mova=False):
+        # Older Dreamehome records have no provider marker.
+        if record.get("provider", "dreamehome") != ("movahome" if mova else "dreamehome"):
+            raise Failure(EXPIRED)
+        api = cls(http, record.get("region"), "resume", mova=mova)
         tag, token = record.get("tag", ""), record.get("refresh", "")
         if (not re.fullmatch(re.escape(S[71]) + "[a-fA-F0-9]{8}" + re.escape(S[72]) + "[a-fA-F0-9]{8}", tag)
                 or not isinstance(token, str) or not 0 < len(token) <= 8192):
@@ -166,7 +181,7 @@ class Cloud:
         body = None
         if params is not None:
             timestamp = int(time.time() * 1000)
-            signature = digest(splice(params) + str(timestamp) + S[55])
+            signature = digest(splice(params) + str(timestamp) + self.client_key)
             body = json.dumps({**params, S[63]: signature, S[64]: timestamp}, separators=(",", ":"))
         response = self.post("/" + path, headers, body)
         if response.get("code", 0) != 0 or response.get("success") is False or not response.get("data"):
@@ -185,7 +200,8 @@ class Cloud:
         self.owner = str(info.get(S[7]) or "")
         # Broker information can only come from the authenticated device detail.
         host, _, port = (info.get(S[8]) or "").lower().partition(":")
-        if host and not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.dreame\.tech", host):
+        domain = ".mova-tech.com" if self.mova else ".dreame.tech"
+        if host and not (host.endswith(domain) and re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+", host)):
             raise Failure(OFFLINE)
         self.host = host
         self.port = int(port) if port.isdecimal() and 0 < int(port) <= 65535 else None

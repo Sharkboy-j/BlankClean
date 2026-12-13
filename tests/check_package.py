@@ -27,6 +27,14 @@ assert b"BC_REQUEST" not in result.stderr
 print("PASS · Dreamehome adapter and model data loaded offline")
 
 result = subprocess.run(
+    [str(exe)], input=b'{"op":"mova","region":"test-invalid"}\n',
+    capture_output=True, timeout=30, check=True,
+)
+assert json.loads(result.stdout) == {"error": "Проверьте аккаунт и регион MOVAhome."}
+assert b"BC_REQUEST" not in result.stderr
+print("PASS · MOVAhome adapter and model data loaded offline")
+
+result = subprocess.run(
     [str(exe)], input=b'{"op":"roborock","account":"invalid"}\n',
     capture_output=True, timeout=30, check=True,
 )

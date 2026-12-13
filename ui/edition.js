@@ -43,15 +43,15 @@ Object.assign(english, {
   'Проверяем движение по карте, без неё — прирост площади за 3 минуты. О контейнере напоминаем по числу уборок, которые видело приложение. Датчик заполнения не используется.':
     'Checks position on the live map or three minutes of area progress offline. Dustbin reminders count observed runs without measuring fill level.',
   'Только локальная сеть': 'Local only',
-  'Завершает сеансы Dreamehome и Roborock. Блокирует вход в облако и загрузку карт для всех роботов.':
-    'Disconnects Dreamehome and Roborock. Blocks cloud sign-in and map requests for all robots.',
+  'Завершает сеансы Dreamehome, MOVAhome и Roborock. Блокирует вход в облако и загрузку карт для всех роботов.':
+    'Disconnects Dreamehome, MOVAhome and Roborock. Blocks cloud sign-in and map requests for all robots.',
   Управление: 'Control',
   'Локальный план': 'Saved floor plan',
   'Запись маршрутов': 'Record routes',
   'Сохранённый вход': 'Saved sign-in',
   'Облачные запросы': 'Cloud requests',
-  'HTTPS-запросы к Xiaomi Home, Dreamehome и Roborock с запуска приложения, включая неудачные. Сообщения MQTT не учитываются.':
-    'HTTPS requests to Xiaomi Home, Dreamehome and Roborock since launch, including failed attempts. MQTT messages are excluded.',
+  'HTTPS-запросы к Xiaomi Home, Dreamehome, MOVAhome и Roborock с запуска приложения, включая неудачные. Сообщения MQTT не учитываются.':
+    'HTTPS requests to Xiaomi Home, Dreamehome, MOVAhome and Roborock since launch, including failed attempts. MQTT messages are excluded.',
   'Разбор карты': 'Map insights',
   Проходы: 'Passes',
   Пробелы: 'Gaps',
@@ -76,6 +76,16 @@ Object.assign(english, {
   Китай: 'China',
   'Южная Корея': 'South Korea',
   Беларусь: 'Belarus',
+
+  'Логин MOVAhome': 'MOVAhome account',
+  'Нет актуальной карты MOVAhome. Сохраните карту в MOVAhome и обновите её.':
+    'No current MOVAhome map. Save a map in MOVAhome and refresh.',
+  'Проверьте аккаунт и регион MOVAhome.': 'Check your MOVAhome account and region.',
+  'Нет ответа от MOVAhome. Проверьте подключение.': 'No response from MOVAhome. Check your connection.',
+  'Сеанс MOVAhome истёк. Подключитесь заново.': 'MOVAhome session expired. Sign in again.',
+  'Это устройство MOVAhome пока не поддерживается.': 'This MOVAhome device is not supported yet.',
+  'MOVAhome не подтвердил команду. Проверьте состояние робота.':
+    'MOVAhome did not confirm the command. Check the robot status.',
   'Логин Dreamehome': 'Dreamehome account',
   'Приостановить промывку': 'Pause mop washing',
   'Продолжить промывку': 'Resume mop washing',

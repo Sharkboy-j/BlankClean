@@ -142,7 +142,7 @@ window.macUI = (() => {
     if (dialog.open || document.querySelector('dialog[open]') || armed || busy || authBusy) return
     message('')
     dialog.showModal()
-    privacyUI.tab(false)
+    privacyUI.tab(window.updateUI?.notified ? 'updates' : false)
   }
   $('#mac').onclick = show
   $('#widget').onclick = () => send('widget')
@@ -203,7 +203,10 @@ window.macUI = (() => {
     )
   }
   async function action(payload) {
-    if (payload === 'network') return lanUI.wake()
+    if (payload === 'network') {
+      window.updateUI?.wake()
+      return lanUI.wake()
+    }
     if (payload === 'denied') {
       $('#alerts').checked = false
       options.hidden = true
@@ -220,13 +223,7 @@ window.macUI = (() => {
       return speak()
     }
     if (payload === 'away') {
-      if (
-        isAccount(data.provider) ||
-        !read('away') ||
-        demo ||
-        blocked() ||
-        ![2, 9].includes(data.status)
-      )
+      if (isAccount(data.provider) || !read('away') || demo || blocked() || ![2, 9].includes(data.status))
         return
       const seq = ++intent,
         epoch = version

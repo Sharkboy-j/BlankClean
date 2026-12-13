@@ -22,7 +22,8 @@ const showroom = (() => {
     const p = models[model],
       tower = !!p.actions.dust,
       brand = model.split('.')[0],
-      l50 = p.kind === 'dreamehome',
+      l50 = p.kind === 'dreamehome' && tower,
+      proUltra = p.name.startsWith('Dreame L50s Pro Ultra'),
       graphite = !l50 && ['dreame', 'roborock', 'roidmi'].includes(brand),
       body = graphite ? 0x32353c : 0xe0e4ea,
       top = graphite ? 0x424650 : 0xf3f5f7,
@@ -75,6 +76,23 @@ const showroom = (() => {
       }
       mark('dreame', 4.69, 1.88, '#9b7955', -0.978)
       mark('D E S I G N E D   B Y   D R E A M E', 2.33, 1.39, '#786348', -0.905)
+      if (proUltra) {
+        // The illustration uses a 4-unit robot diameter (350 mm).
+        const sx = ((457 / 350) * 4) / 4.66,
+          sy = ((590 / 350) * 4) / 5.99
+        for (const part of group.children) {
+          part.position.x *= sx
+          part.position.y *= sy
+          part.scale.x *= sx
+          part.scale.y *= sy
+        }
+        for (const x of [-1.77, 1.77]) {
+          box(0.23, 0.045, 2.52, 0.02, 0xc0c6ce, x, 0.173, 0.27)
+          for (let i = 0; i < 10; i++) box(0.2, 0.021, 0.038, 0.01, 0x939ba4, x, 0.205, i * 0.18 - 0.18)
+        }
+        box(4.85, 0.026, 0.014, 0.006, 0xb7af9d, 0, 3.98, -0.97)
+        box(4.9, 0.028, 0.014, 0.006, 0xd4d8dc, 0, 5.99, -0.97)
+      }
     } else if (tower) {
       box(3.96, 3.54, 1.96, 0.28, body, 0, 1.82, -2.16)
       box(3.96, 0.15, 4.2, 0.075, body, 0, 0.03, -1.15)
@@ -156,11 +174,14 @@ const showroom = (() => {
       const w = el.clientWidth,
         h = el.clientHeight
       if (!w || !h) return
-      const height = Math.max(l50 ? 8.68 : tower ? 7.2 : 3.55, ((tower ? 7.95 : 5.15) * h) / w),
+      const height = Math.max(
+          proUltra ? 9.18 : l50 ? 8.68 : tower ? 7.2 : 3.55,
+          ((tower ? 7.95 : 5.15) * h) / w,
+        ),
         width = (height * w) / h
       Object.assign(camera, { left: -width / 2, right: width / 2, top: height / 2, bottom: -height / 2 })
       camera.position.set(0, tower ? 6 : 8, 12)
-      camera.lookAt(0, l50 ? 2.89 : tower ? 1.38 : 0.57, 0)
+      camera.lookAt(0, proUltra ? 3.24 : l50 ? 2.89 : tower ? 1.38 : 0.57, 0)
       camera.updateProjectionMatrix()
       group.rotation.y = angle
       group.position.set(tower ? Math.sin(angle) * 1.04 : 0, 0, tower ? Math.cos(angle) * 1.04 : 0)

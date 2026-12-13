@@ -47,7 +47,7 @@ window.roborockUI = (() => {
             ? 'Roborock B01'
             : 'Roborock V1'
           : tr('Нет профиля для этой модели'))
-      button.append(title, detail)
+      button.append(ease.thumb(device.model), title, detail)
       if (device.supported) button.onclick = () => pair('roborock', index)
       else {
         button.disabled = true
@@ -76,7 +76,7 @@ window.roborockUI = (() => {
     } catch (error) {
       if (epoch === authVersion) {
         cancelQR()
-        response(error)
+        ease.failure(error, 'roborock')
       }
     }
   }

@@ -44,6 +44,7 @@ def profile(model, spec):
     read,actions,enum,writes,boolean={},{},{},{},[]
     result=dict(name=brands[brand]+' '+(names.get(code,code.upper()) if brand=='xiaomi' else code.upper()),
                 read=read,actions=actions,enums=enum,writes=writes,bools=boolean,kind='miot')
+    if model=='dreame.vacuum.p2259':result['name']='Dreame D9 Max'
     props={}
     acts={}
     count=0

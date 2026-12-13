@@ -119,8 +119,13 @@ const { chromium } = require('playwright'),
                 }
               }
               if (op === 'device') {
+                // A background poll can run during room selection. Stay idle until Start.
                 if (p.op === 'poll')
-                  return { status: 4, battery: 17, rooms: [{ id: 11, name: 'Room <safe>' }] }
+                  return {
+                    status: window.sentCommand?.op === 'start' ? 4 : 1,
+                    battery: 17,
+                    rooms: [{ id: 11, name: 'Room <safe>' }],
+                  }
                 window.sentCommand = p
                 return null
               }
@@ -139,7 +144,7 @@ const { chromium } = require('playwright'),
       value: 0,
       rooms: [11],
     })
-    await page.waitForTimeout(800)
+    await page.waitForFunction(() => data.status === 4 && !awaiting)
     await click('#connect')
     await click('#disconnect')
     assert.equal(await state(), 'На паузе')

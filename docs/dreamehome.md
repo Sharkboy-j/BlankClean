@@ -1,8 +1,19 @@
-# BlankClean 1.3 · Dreamehome
+# BlankClean 1.4.3 · Dreamehome & MOVAhome
 
 [Русский](#русский)
 
-The [37 Dreamehome profiles](../bridge/dreame_models.json) match exact device IDs. Version 1.2 shipped with eight profiles for L50s Pro Ultra and Complete. Version 1.3 adds L10 Ultra (`dreame.vacuum.r2257o`), L10s Ultra (original, CE, Gen 2 and Gen 3), L40 Ultra, X40 Ultra and X40 Ultra Complete. [Device IDs and variants](https://dv.tasshack.com/guide/more/supported-devices) may differ by region.
+## Changes in 1.4.3
+
+Choose the service that already lists your robot. **MOVAhome** has a separate sign-in and saved session. Select the account region (Europe, US, Singapore, China or South Korea). The [119 MOVA profiles](../bridge/mova_models.json) cover 57 names and variants, including P10, P50, V50, Z60 and MOBIUS 60. The new integrations have been tested with simulated devices.
+
+- **D9 Max** adds six Dreamehome codes, bringing the total to 43. The original and White use `p2259`, `r2312` and `r2312a`. Gen 2 and Gen 2 SE use `r2422`, `r2422a` and `r2422b`. Water uses the robot's tank setting. The separate Xiaomi Home profile for `p2259` keeps its previous local controls.
+- **Map → Zone** lets you drag a rectangle of at least 50 × 50 cm on a compatible live map, including D9 Max via Dreamehome. Check the selection before confirming. The robot must report suction and water levels. During cleaning, an open 3D map requests positions about every three seconds. The cloud may return older data. You can rotate the 2D plan in 30° increments.
+- **Resume** continues a paused room job even with no rooms selected. After Pause, Resume or Stop, BlankClean checks for a state change without resending the command.
+- **Remote** is experimental for the L50s Pro Ultra and Complete. Keep the idle robot off the dock and in sight. Confirm control, then tap W, A or D for one step. S or Esc exits. Cloud delays can affect motion.
+
+## Earlier models
+
+The [37 original Dreamehome profiles](../bridge/dreame_models.json) match exact device IDs. Version 1.2 shipped with eight profiles for L50s Pro Ultra and Complete. Version 1.3 adds L10 Ultra (`dreame.vacuum.r2257o`), L10s Ultra (original, CE, Gen 2 and Gen 3), L40 Ultra, X40 Ultra and X40 Ultra Complete. [Device IDs and variants](https://dv.tasshack.com/guide/more/supported-devices) may differ by region.
 
 The L10 Ultra and original L10s Ultra have three cleaning modes. BlankClean reads their combined mode and moisture setting before changing either value. It uses a different map format for each family. For robots already linked to Xiaomi Home, the existing local profile remains available.
 
@@ -23,11 +34,22 @@ A user [confirmed basic controls in 1.1.5](https://github.com/tbhworld/BlankClea
 - Check **Cleaning** for suction, water level and mode. Settings appear when the device returns the corresponding values. The **Dock** dialog asks for confirmation before dust collection, mop washing, pausing or resuming washing, and starting or stopping drying. Availability depends on robot state.
 - **Insights → Health** shows reported counters for brushes, filter, mop pads and detergent, including remaining hours where available. The 3D illustration is approximate.
 
-Check state in the official app before repeating a command that timed out. Manual driving, zone coordinates, departure automation and local diagnostics are outside this integration. To report an issue, share the model code, region, OS, app version and failing step. Keep passwords, tokens, device IDs, signed links, maps and raw responses private.
+Check state in the official app before repeating a command that timed out. Departure automation and local diagnostics are outside this integration. To report an issue, share the model code, region, OS, app version and failing step. Keep passwords, tokens, device IDs, signed links, maps and raw responses private.
 
 [Device reference](https://dv.tasshack.com/guide/more/supported-devices) · [Protocol and map formats](https://github.com/Tasshack/dreame-vacuum/tree/fec086caf064f2681e8bcc7be20a0d0ef54f444d) · [MIT notice](../licenses/dreame-vacuum.txt) · [Eclipse Paho notice](../licenses/paho-mqtt.txt)
 
 ## Русский
+
+### Что нового в 1.4.3
+
+Выберите сервис, к которому уже привязан робот. Для **MOVAhome** предусмотрены отдельный вход и сохранение сеанса. Доступны регионы Европа, США, Сингапур, Китай и Южная Корея. В [119 профилях MOVA](../bridge/mova_models.json) учтено 57 названий и модификаций, включая линейки P10, P50, V50, Z60 и MOBIUS 60. Новые подключения проверены на симуляторе.
+
+- **D9 Max** получил шесть кодов моделей в Dreamehome. Теперь всего 43 профиля. У обычной версии и White встречаются `p2259`, `r2312` и `r2312a`, у Gen 2 и Gen 2 SE — `r2422`, `r2422a` и `r2422b`. Подача воды настраивается через бак робота. В Xiaomi Home для `p2259` сохранилось прежнее локальное управление.
+- **Карта → Зона** позволяет выделить прямоугольник от 50 × 50 см на поддерживаемой карте, в том числе у D9 Max через Dreamehome. Проверьте границы и подтвердите уборку. Робот должен сообщать мощность и подачу воды. Во время уборки открытая 3D-карта запрашивает координаты примерно раз в три секунды. Свежесть данных зависит от облака. План в 2D поворачивается с шагом 30°.
+- **Продолжить** возобновляет уборку комнат, даже если выделение уже снято. После паузы, продолжения и остановки программа проверяет состояние робота без повторной отправки команды.
+- **Пульт** экспериментально доступен для L50s Pro Ultra и Complete. Робот должен быть в режиме ожидания вне базы и в поле зрения. Подтвердите управление. Нажмите W, A или D для одного шага, S или Esc для выхода. Возможны задержки из-за связи с облаком.
+
+### Предыдущие модели
 
 В версии 1.3 доступно [37 профилей Dreamehome](../bridge/dreame_models.json). Восемь профилей L50s Pro Ultra и Complete есть с версии 1.2. Добавлены L10 Ultra (`dreame.vacuum.r2257o`), L10s Ultra (первое поколение, CE, Gen 2 и Gen 3), L40 Ultra, X40 Ultra и X40 Ultra Complete. У одной модели бывает несколько региональных кодов. BlankClean проверяет точное совпадение кода.
 
@@ -42,4 +64,4 @@ Check state in the official app before repeating a command that timed out. Manua
 5. Проверьте режим уборки, мощность и подачу воды. Настройки появляются по ответам робота. В разделе **Станция** доступны выгрузка пыли, промывка салфеток с паузой и продолжением, запуск и остановка сушки. Команды требуют подтверждения.
 6. В **Аналитике → Здоровье** отображаются доступные счётчики щёток, фильтра, салфеток и моющего средства. Часы остатка выводятся, если их сообщает робот. 3D-модель схематическая.
 
-Если подтверждения команды нет, проверьте состояние в Dreamehome перед повтором. Пульт, зоны по координатам, уборка при уходе и локальная диагностика для Dreamehome не реализованы. Для обратной связи укажите код модели, регион, ОС, версию программы и на каком шаге возникла ошибка. Не публикуйте пароли, токены, идентификаторы робота, ссылки на облачные файлы, карты или полные ответы сервера.
+Если подтверждения команды нет, проверьте состояние в Dreamehome перед повтором. Уборка при уходе и локальная диагностика для Dreamehome недоступны. Для обратной связи укажите код модели, регион, ОС, версию программы и на каком шаге возникла ошибка. Не публикуйте пароли, токены, идентификаторы робота, ссылки на облачные файлы, карты или полные ответы сервера.
