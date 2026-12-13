@@ -43,8 +43,14 @@ jobs:
           git diff --exit-code "$source_sha" "$GITHUB_SHA" -- . ':!*.md' ':!docs' ':!.github/workflows/release.yml'
           version=$(jq -r .version tauri.conf.json)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir -p dist
           for platform in Windows-X64 Linux-X64 macOS-ARM64; do
-            gh run download "$RUN" -n "BlankClean-$platform" -D dist
+            gh run download "$RUN" -n "BlankClean-$platform" -D "staging/$platform"
+            # Linux bundles can include linuxdeploy's own tooling AppImages.
+            for package in "staging/$platform"/BlankClean*; do
+              [[ -f "$package" && ! -L "$package" && ! -e "dist/${package##*/}" ]]
+              cp "$package" dist/
+            done
           done
       - name: Install pinned Tauri signing CLI
         run: npm ci --prefix .github/sign --ignore-scripts --no-audit --no-fund
