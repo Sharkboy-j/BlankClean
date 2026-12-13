@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md"><strong>English</strong></a> &nbsp; · &nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/latest">Все версии</a> &nbsp; · &nbsp; <a href="#подключение">Подключение</a> &nbsp; · &nbsp; <a href="https://github.com/tbhworld/BlankClean/issues/new">Сообщить об ошибке</a>
+  <a href="README.md"><strong>English</strong></a> &nbsp; · &nbsp; <a href="https://tbhworld.github.io/BlankClean/ru/">Сайт проекта</a> &nbsp; · &nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/latest">Все версии</a> &nbsp; · &nbsp; <a href="#подключение">Подключение</a> &nbsp; · &nbsp; <a href="https://github.com/tbhworld/BlankClean/issues/new">Сообщить об ошибке</a>
 </p>
 
 ## [BlankClean v1.3 — Roborock & Dreame Expansion](https://github.com/tbhworld/BlankClean/releases/tag/v1.3.0)
