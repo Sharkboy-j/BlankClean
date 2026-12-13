@@ -74,10 +74,10 @@
     stationError: t('Ошибка базы', 'Dock error'),
     deviceMessage: t('Сообщение робота', 'Robot message'),
     baseWater: t('Данные станции о воде', 'Dock water reading'),
-    plumbed: t('Подключение к водопроводу', 'Water hookup'),
+    plumbed: t('Модуль подачи и слива воды', 'Refill and drain kit'),
     waterCheck: t('Проверка подачи воды', 'Water supply check'),
-    totalSeconds: t('Всего секунд уборки', 'Total cleaning seconds'),
     checkStep: t('Этап проверки воды', 'Plumbing check step'),
+    totalSeconds: t('Всего секунд уборки', 'Total cleaning seconds'),
     totalArea: t('Суммарная площадь', 'Total area'),
     totalRuns: t('Всего уборок', 'Total cleans'),
   }
@@ -647,6 +647,7 @@
   const controls = {
     roomLabel: deermaRooms.roomLabel, targets: deermaRooms.targets,
     layers: deermaLayers, quickScenes: true,
+    reading: deermaService.reading,
     refreshService: () => $('#robotService .serviceStatus')?.dispatchEvent(new Event('refresh')),
     groups, labels, jobs, tools, service, obstacleName, zoneLimit: 5, alerts: deermaAlerts,
     values: { ...tankStates, job: { 12: jobs.carpetClean }, carpet: { 3: t('Только проход', 'Pass through only') } },

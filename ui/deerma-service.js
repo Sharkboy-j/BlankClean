@@ -166,6 +166,37 @@
       t('Проверьте подключение питания станции и модуля. Если ошибка повторится, обратитесь в сервис.',
         'Check power to the dock and kit. If the error persists, contact support.')],
   ]
+  const passed = t('Проверка пройдена', 'Check passed')
+  const noDock = t('Нет связи со станцией', 'No dock connection')
+  function reading(key) {
+    if (key === 'plumbed' && wasRead(key) && typeof data.plumbed === 'boolean')
+      return data.plumbed
+        ? { text: t('Установлен', 'Installed'), level: 'available' }
+        : { text: t('Не установлен', 'Not installed') }
+    if (key === 'waterCheck' && wasRead(key) && typeof data.waterCheck === 'boolean')
+      return data.waterCheck
+        ? { text: t('Выполняется', 'Running'), level: 'listed' }
+        : { text: t('Не выполняется', 'Idle') }
+    if (key !== 'checkStep') return
+
+    const report = data.waterReport
+    if (report && report.code !== 0) {
+      const problem = report.code === 249 ? noDock : steps[report.step - 1]?.[0]
+      const error = t('Ошибка ', 'Error ') + report.code
+      return { text: problem ? error + ' · ' + problem : error, level: 'pending' }
+    }
+    const step = report?.step
+    if (step >= 1 && step <= steps.length) {
+      const number = t('Этап ' + step + ' из ', 'Step ' + step + ' of ') + steps.length
+      return { text: number + ' · ' + steps[step - 1][0], level: 'listed' }
+    }
+    if (wasRead('plumbed') && data.plumbed === false)
+      return { text: t('Модуль не установлен', 'Module not installed') }
+    if (step === 7) return { text: passed, level: 'available' }
+    if (step === 0 && data.waterCheck !== true)
+      return { text: t('Проверка не выполняется', 'No check in progress') }
+  }
+
   let observed
   function plumbing(rows, element) {
     const report = data.waterReport
@@ -179,7 +210,7 @@
     const failed = code !== 0
     const complete = step === 7 && !failed
     const headline = failed ? t('Ошибка ', 'Error ') + code : complete
-      ? t('Проверка пройдена', 'Check passed') : step + ' / 6'
+      ? passed : step + ' / ' + steps.length
     const state = element('dd', headline)
     if (failed) state.className = 'warning'
     rows.push(element('dt', t('Проверка воды', 'Water check')), state)
@@ -230,5 +261,5 @@
     if (active()) node.textContent = t('Установка не подтверждена. Проверьте голосовой пакет ещё раз.',
       'Installation unconfirmed. Check the voice pack again.')
   }
-  window.deermaService = { browser, overview, supplies, plumbing, watchVoice }
+  window.deermaService = { browser, overview, supplies, plumbing, reading, watchVoice }
 })()

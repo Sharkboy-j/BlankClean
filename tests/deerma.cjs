@@ -53,6 +53,8 @@ const { pathToFileURL } = require('node:url')
           boost: true,
           route: 1,
           plumbed: false,
+          waterCheck: false,
+          waterReport: { step: 0, code: 0 },
         })
         mock.reported = Object.keys(mock)
         window.floorId = 1
@@ -176,6 +178,32 @@ const { pathToFileURL } = require('node:url')
       await click('[data-dock=wash]')
       await click('#cancelAction')
       await p.keyboard.press('Escape')
+      await click('#featuresBtn')
+      await click('[data-cap=read]')
+      const stepLabel = p.locator('#capList [data-key=checkStep] b')
+      const checkReport = async (plumbed, step, code = 0) => {
+        await p.evaluate(async (report) => {
+          Object.assign(x90, report)
+          await poll()
+        }, { plumbed, waterCheck: step > 0 && step < 7 && code === 0, waterReport: step == null ? null : { step, code } })
+      }
+      assert.equal(await stepLabel.textContent(), ru ? 'Модуль не установлен' : 'Module not installed')
+      assert.equal(await stepLabel.getAttribute('class'), '')
+      assert.equal(await p.textContent('[data-key=plumbed] b'), ru ? 'Не установлен' : 'Not installed')
+      await checkReport(true, 0)
+      assert.equal(await stepLabel.textContent(), ru ? 'Проверка не выполняется' : 'No check in progress')
+      await checkReport(true, 2)
+      assert.equal(await stepLabel.textContent(), ru ? 'Этап 2 из 6 · Наполнение бака' : 'Step 2 of 6 · Clean tank filling')
+      assert.equal(await p.textContent('[data-key=waterCheck] b'), ru ? 'Выполняется' : 'Running')
+      await checkReport(true, 7)
+      assert.equal(await stepLabel.textContent(), ru ? 'Проверка пройдена' : 'Check passed')
+      await checkReport(true, 4, 249)
+      assert.match(await stepLabel.textContent(), /Нет связи со станцией|No dock connection/)
+      assert.equal(await stepLabel.getAttribute('class'), 'pending')
+      await checkReport(null, null)
+      assert.equal(await stepLabel.textContent(), ru ? 'Нет данных' : 'No reading')
+      await checkReport(false, 0)
+      await click('#compat .dismiss')
       assert(await p.locator('#quickScenes svg > *').count() > 0)
       await p.evaluate(async () => {
         Object.assign(x90, { status: 14, dockTask: 'cut', dockReady: false })

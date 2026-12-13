@@ -126,6 +126,11 @@ window.compatUI = (() => {
           ? ['status', 'battery', 'area', 'time', 'faults']
           : Object.keys(fields).filter((k) => k in p.read)
       for (const k of keys) {
+        const reading = online && demo === false && p.controls?.reading?.(k)
+        if (reading) {
+          row(fields[k], reading.text, reading.level, k)
+          continue
+        }
         const measured = wasRead(k)
         const value = demo
           ? profileOnly
