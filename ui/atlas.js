@@ -3,7 +3,12 @@ const atlas = (() => {
   const T = THREE,
     el = (s) => document.getElementById(s),
     stageEl = el('arena'),
-    labels = el('sceneLabels')
+    labels = el('sceneLabels'),
+    pins = document.createElement('div'),
+    obstacleList = el('obstacleList'),
+    obstacleDialog = el('obstacleDialog'),
+    obstacleRows = el('obstacleRows')
+  pins.id = 'obstaclePins'
   let real,
     archive,
     renderer,
@@ -547,6 +552,127 @@ const atlas = (() => {
     el('scrubPct').textContent = Math.round(pos * 100) + '%'
     el('seek').value = Math.round(pos * 1000)
   }
+  function flatScale(w, h) {
+    const margins = 2 * real.pngPadding
+    return Math.min(w / (real.width + margins), h / (real.height + margins))
+  }
+  function centerObstacle(item, pin) {
+    obstacleDialog.close()
+    if (tilted) followReset()
+    zoom = Math.max(2, zoom)
+    const x = item.x - real.width / 2,
+      y = item.y - real.height / 2
+    if (tilted) pan = [x, y]
+    else {
+      flatAngle = 0
+      const scale = flatScale(pins.clientWidth, pins.clientHeight) * zoom
+      dx = -x * scale
+      dy = -y * scale
+    }
+    transform()
+    pin.focus({ preventScroll: true })
+  }
+  let obstacleKey = ''
+  function syncObstacles(show) {
+    const items = real?.obstacles
+    obstacleList.hidden = demo || !!archive || mode !== 'live' || Array.isArray(items) === false
+    if (obstacleList.hidden) {
+      if (obstacleDialog.open) obstacleDialog.close()
+      pins.remove()
+      pins.replaceChildren()
+      obstacleRows.replaceChildren()
+      obstacleKey = ''
+      return
+    }
+    const parent = show ? stageEl : el('plane')
+    if (pins.parentElement !== parent) parent.append(pins)
+    const key = JSON.stringify(items)
+    if (key !== obstacleKey) {
+      obstacleKey = key
+      pins.replaceChildren()
+      obstacleRows.replaceChildren()
+      const title = phrase('Препятствия', 'Obstacles') + ' · ' + items.length
+      obstacleList.title = el('obstacleTitle').textContent = title
+      obstacleList.setAttribute('aria-label', title)
+      obstacleList.querySelector('span').textContent = items.length
+      el('obstacleNote').textContent = items.length
+        ? phrase(
+            'Процент показывает уверенность распознавания. Выберите объект, чтобы приблизить его на карте.',
+            'The percentage shows recognition confidence. Select an object to zoom in.',
+          )
+        : phrase('На этой карте робот не отметил препятствий.', 'The robot marked no obstacles on this map.')
+      items.forEach((item, index) => {
+        const pin = document.createElement('button'),
+          caption = document.createElement('span'),
+          row = document.createElement('button'),
+          name = profile().controls?.obstacleName?.(item.label) ?? phrase('Объект №', 'Object #') + item.label,
+          score = item.score == null ? '—' : item.score + '%'
+        pin.textContent = index + 1
+        caption.textContent = name + ' · ' + score
+        pin.title = caption.textContent
+        pin.append(caption)
+        pin.setAttribute('aria-label', index + 1 + '. ' + caption.textContent)
+        pin.setAttribute('aria-haspopup', 'dialog')
+        row.innerHTML = '<b></b><span></span><strong></strong>' + icon('chevron-right')
+        row.querySelector('b').textContent = index + 1
+        row.querySelector('span').textContent = name
+        row.querySelector('strong').textContent = score
+        pin.onclick = () => {
+          obstacleDialog.showModal()
+          row.focus()
+          row.scrollIntoView({ block: 'nearest' })
+        }
+        row.onclick = () => centerObstacle(item, pin)
+        pins.append(pin)
+        obstacleRows.append(row)
+      })
+    }
+    if (show === false) {
+      pins.hidden = false
+      positionObstacles(false)
+    }
+  }
+  function positionObstacles(show, shown = []) {
+    if (current !== 'map' || pins.childElementCount === 0 || pins.isConnected === false) return
+    const w = pins.clientWidth, h = pins.clientHeight,
+      scale = show ? 1 : flatScale(w, h)
+    pins.style.setProperty('--pin-scale', show ? 1 : 1 / zoom)
+    const rotation = show === false && flatAngle ? new DOMMatrix(getComputedStyle(el('plane')).transform) : null
+    const positions = real.obstacles.map((item, index) => {
+      const pin = pins.children[index]
+      let x, y
+      if (show) {
+        const point = new T.Vector3(item.x, 0, item.y).project(cam)
+        x = w * (1 + point.x) / 2
+        y = h * (1 - point.y) / 2
+      } else {
+        x = w / 2 + (item.x - real.width / 2) * scale
+        y = h / 2 + (item.y - real.height / 2) * scale
+      }
+      pin.style.left = x + 'px'
+      pin.style.top = y + 'px'
+      if (rotation) {
+        const point = rotation.transformPoint({ x: x - w / 2, y: y - h / 2 })
+        return [w / 2 + point.x, h / 2 + point.y]
+      }
+      return show ? [x, y] : [w / 2 + (x - w / 2) * zoom + dx, h / 2 + (y - h / 2) * zoom + dy]
+    })
+    positions.forEach(([x, y], index) => {
+      const pin = pins.children[index]
+      pin.hidden = x < 0 || x > w || y < 0 || y > h
+      const left = x > w / 2,
+        center = x + (left ? -1 : 1) * 92
+      pin.classList.toggle('left', left)
+      pin.firstElementChild.hidden = center < 78 || center > w - 78 ||
+        positions.some(([px, py], i) => i !== index && Math.abs(px - center) < 90 && Math.abs(py - y) < 28) ||
+        shown.some(([px, py]) => Math.abs(px - center) < 156 && Math.abs(py - y) < 28)
+      if (pin.hidden === false && pin.firstElementChild.hidden === false) shown.push([center, y])
+    })
+  }
+  obstacleList.onclick = () => obstacleDialog.showModal()
+  new ResizeObserver(() => {
+    if (pins.parentElement === el('plane')) positionObstacles(false)
+  }).observe(el('viewport'))
   function draw() {
     paintId = 0
     if (!scene || stageEl.hidden || current !== 'map') return
@@ -620,6 +746,10 @@ const atlas = (() => {
         shown.some((p) => Math.abs(p[0] - x) < 88 && Math.abs(p[1] - y) < 29)
       if (!tag.hidden) shown.push([x, y])
     }
+    if (pins.isConnected) {
+      pins.hidden = following() || window.worldUI?.moving === true
+      if (pins.hidden === false) positionObstacles(true, shown)
+    }
   }
   function paint() {
     if (!paintId) paintId = requestAnimationFrame(draw)
@@ -686,6 +816,7 @@ const atlas = (() => {
       return
     }
     window.worldUI?.sync(show, mode, !!archive)
+    syncObstacles(show)
     if (!show) return
     const key = [night(), some, selected.join(','), JSON.stringify(data.rooms)].join('/')
     if (last !== key) {
@@ -736,7 +867,12 @@ const atlas = (() => {
       dirty = true
       mapView()
     }
+    const previousMode = mode
     mode = next
+    if (profile()?.mapIntervalMs && data.cloud && demo === false && mapBusy === false) {
+      if (mode === 'zone') clearTimeout(loadTimer)
+      else if (previousMode === 'zone') scheduleMap(0)
+    }
     pos = mode === 'replay' ? 0 : 1
     el('map').classList.toggle('drawing', mode === 'zone')
     document.querySelector('aside').inert = mode === 'zone' || !!archive
@@ -947,6 +1083,7 @@ const atlas = (() => {
   for (const id of ['replay', 'heat', 'zone'])
     el(id).onclick = () => {
       if (id === 'zone' && real?.offline) return
+      if (id === 'zone' && profile()?.mapIntervalMs && mapBusy) return toast(tr('Карта обновляется.'))
       setMode(mode === id ? 'live' : id)
       if (mode === 'replay') playback()
     }
@@ -1051,6 +1188,7 @@ const atlas = (() => {
       motion = lastPose = null
       pause()
       archive = real = frame = null
+      syncObstacles(false)
       dispose(scene)
       scene = layer = zoneMesh = null
       mode = 'live'

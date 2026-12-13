@@ -1,0 +1,461 @@
+;(() => {
+  const t = (ru, en) => (bcLanguage === 'ru' ? ru : en)
+  const obstacleNames = [
+    t('Провода', 'Cables'),
+    t('Обувь', 'Shoes'),
+    t('Ткань', 'Fabric'),
+    t('Мебель с риском застревания', 'Furniture trap'),
+    t('Весы', 'Scales'),
+    t('Напольное зеркало', 'Floor mirror'),
+    t('База', 'Dock'),
+    t('Экскременты питомца', 'Pet waste'),
+    t('Мокрое пятно', 'Wet stain'),
+    t('Смешанное загрязнение', 'Mixed spill'),
+    t('Провода', 'Wires'),
+  ]
+  const obstacleName = (label) => obstacleNames[label] ?? t('Объект №', 'Object #') + label
+  const groups = [
+    [t('Уборка', 'Cleaning'), [
+      ['resumeAfter', t('Продолжить после зарядки', 'Resume after recharging')],
+      ['brushSwing', tr('Выдвигать боковую щётку')],
+      ['padSwing', tr('Выдвигать салфетку')],
+      ['stain', t('Удаление пятен', 'Stain removal')],
+      ['aiAvoid', t('Распознавать препятствия', 'AI obstacle avoidance')],
+      ['pets', t('В доме есть питомцы', 'Pets at home')],
+      ['aiDetect', t('Распознавать обстановку', 'AI environment detection')],
+      ['autoLight', t('Автоподсветка', 'Automatic light')],
+    ]],
+    [tr('Ковры'), [
+      ['carpet', t('Уборка ковров', 'Carpet cleaning'), [
+        tr('Автоматически'), tr('Объехать'), tr('Игнорировать'), t('Только ковры', 'Carpets only'),
+      ], 0],
+      ['carpetOrder', t('Порядок уборки', 'Carpet order'), [
+        t('В начале', 'First'), tr('Обычный'), t('В конце', 'Last'),
+      ], 0],
+      ['boost', tr('Усиление на коврах')],
+      ['deep', tr('Глубокая чистка ковров')],
+      ['removeMop', t('Снимать салфетки для ковров', 'Remove pads for carpets')],
+      ['autoMop', t('Автоснятие салфеток', 'Automatic pad removal')],
+    ]],
+    [t('Пылесборник и щётка', 'Dustbin and brush'), [
+      ['dustFrequency', t('Выгрузка мусора', 'Dust collection'), [
+        tr('Выкл.'), t('После каждой уборки', 'Every clean'), t('Редко', 'Low frequency'),
+        t('Умеренно', 'Medium frequency'), t('Часто', 'High frequency'),
+      ], 0],
+      ['cutDuration', t('Длительность срезания волос', 'Hair cutting duration'), [
+        t('30 секунд', '30 seconds'), t('1 минута', '1 minute'), t('2 минуты', '2 minutes'),
+      ], 1],
+      ['autoCut', t('Автоудаление волос', 'Automatic hair cutting')],
+    ]],
+    [t('Мойка и сушка', 'Washing and drying'), [
+      ['washMinutes', t('Интервал мойки', 'Washing interval'), [5, 10, 15, 20, 25].map(n => n + t(' мин', ' min')), 5, 5],
+      ['washTemp', t('Температура воды', 'Water temperature'), [
+        t('Обычная', 'Normal'), t('Тёплая', 'Warm'), t('Горячая', 'Hot'), tr('Автоматически'),
+      ], 0],
+      ['detergentAuto', t('Автоподача моющего средства', 'Dispense detergent automatically')],
+      ['rewash', t('Повторная мойка при загрязнении', 'Rewash heavily soiled pads')],
+      ['autoDry', t('Автосушка', 'Automatic drying')],
+      ['dryMinutes', t('Время сушки', 'Drying time'), [2, 3, 4].map(n => n + t(' ч', ' h')), 120, 60],
+    ]],
+    [t('Робот и карты', 'Robot and maps'), [
+      ['volume', tr('Громкость')],
+      ['lock', t('Детский замок', 'Child lock')],
+      ['dnd', t('Не беспокоить', 'Do not disturb')],
+      ['multiFloor', t('Несколько этажей', 'Multi-floor maps')],
+      ['saveMap', t('Сохранять карты на роботе', 'Save maps on the robot')],
+    ]],
+  ]
+  const labels = {
+    ...Object.fromEntries(groups.flatMap(([, rows]) => rows.map(([key, title]) => [key, title]))),
+    cleanTank: t('Чистая вода', 'Clean water'),
+    drainTank: t('Грязная вода', 'Dirty water'),
+    dustBag: t('Мешок для пыли', 'Dust bag'),
+    washTray: t('Поддон', 'Wash tray'),
+    stationError: t('Код ошибки базы', 'Dock error code'),
+    baseWater: t('Вода на станции', 'Dock water level'),
+    plumbed: t('Подключение к водопроводу', 'Water hookup'),
+    waterCheck: t('Проверка подачи воды', 'Water supply check'),
+    totalSeconds: t('Всего секунд уборки', 'Total cleaning seconds'),
+    checkStep: t('Этап проверки воды', 'Plumbing check step'),
+    totalArea: t('Суммарная площадь', 'Total area'),
+    totalRuns: t('Всего уборок', 'Total cleans'),
+  }
+  const station = {
+    stopDust: t('Остановить выгрузку', 'Stop emptying'),
+    cut: t('Срезать волосы со щётки', 'Cut tangled hair'),
+    stopCut: t('Остановить срезание волос', 'Stop cutting hair'),
+    selfClean: t('Самоочистка станции', 'Clean the dock'),
+    stopSelfClean: t('Остановить самоочистку', 'Stop dock cleaning'),
+    checkWater: t('Проверить подачу воды', 'Check water supply'),
+    stopWater: t('Отменить проверку воды', 'Cancel water check'),
+    stopWork: t('Остановить работу станции', 'Stop dock operation'),
+  }
+  const jobs = {
+    edgeClean: t('Убрать вдоль стен', 'Clean edges'),
+    carpetClean: t('Убрать ковры', 'Clean carpets'),
+    aiClean: t('Уборка с ИИ', 'AI cleaning'),
+    customClean: t('Уборка по настройкам комнат', 'Clean with room preferences'),
+    fastMap: t('Быстро построить карту', 'Quick mapping'),
+    cleanMap: t('Построить карту с уборкой', 'Map while cleaning'),
+  }
+  const tasks = {
+    wash: t('Мойка салфеток', 'Washing pads'),
+    dry: t('Сушка салфеток', 'Drying pads'),
+    dust: t('Выгрузка мусора', 'Emptying the dustbin'),
+    cut: t('Удаление волос', 'Cutting hair'),
+    selfClean: station.selfClean,
+    checkWater: labels.waterCheck,
+    other: tr('Работа станции'),
+  }
+  function readings() {
+    const ok = t('Норма', 'OK'), missing = t('Не установлен', 'Missing')
+    const values = {
+      cleanTank: [ok, missing, t('Недоступен', 'Unavailable'), t('Мало воды', 'Low water')],
+      drainTank: [ok, missing, t('Проверьте бак', 'Check tank')],
+      dustBag: [ok, missing],
+      washTray: [ok, missing],
+      baseWater: typeof data.baseWater === 'number' && data.baseWater <= 100 ? data.baseWater + '%' : null,
+      stationError: data.stationError || null,
+      checkStep: data.checkStep ? data.checkStep + ' / 6' : null,
+    }
+    const rows = []
+    for (const [key, states] of Object.entries(values)) {
+      const reading = Array.isArray(states) ? states[data[key]] : states
+      if (reading == null || !wasRead(key)) continue
+      const title = document.createElement('dt'), status = document.createElement('dd')
+      title.textContent = labels[key]
+      status.textContent = reading
+      if (key === 'stationError' || (Array.isArray(states) && data[key] !== 0)) status.className = 'warning'
+      rows.push(title, status)
+    }
+    return rows
+  }
+  const stop = {
+    wash: 'stopWash', dry: 'stopDry', dust: 'stopDust', cut: 'stopCut', selfClean: 'stopSelfClean',
+    checkWater: 'stopWater', other: 'stopWork',
+  }
+  function showDock(key) {
+    if (key.startsWith('stop')) return stop[data.dockTask] === key
+    if (key === 'checkWater' && !data.plumbed && !data.waterCheck) return false
+    return key !== data.dockTask
+  }
+  function canDock(key) {
+    if (key.startsWith('stop')) return stop[data.dockTask] === key
+    return !data.dockTask && (demo ? data.status === 9 : data.dockReady === true) && showDock(key)
+  }
+  const tools = {
+    quietHours: t('Тихие часы', 'Quiet hours'),
+    schedule: t('Расписание робота', 'Robot schedule'),
+    resetPart: t('Сбросить счётчик', 'Reset counter'),
+    timeZone: t('Синхронизировать часовой пояс', 'Sync time zone'),
+    switchFloor: t('Переключить этаж', 'Switch floor'),
+    saveFloor: t('Сохранить текущую карту', 'Save current map'),
+    roomName: t('Переименовать комнату', 'Rename room'),
+    mapName: t('Переименовать карту', 'Rename map'),
+    roomOrder: t('Сохранить порядок комнат', 'Save room order'),
+    roomSettings: t('Сохранить режимы комнат', 'Save room settings'),
+  }
+  const supplies = {
+    sideBrush: tr('Боковая щётка'), rollBrush: tr('Основная щётка'), filter: tr('Фильтр'),
+    mop: tr('Салфетки'), dustbag: labels.dustBag, mopCleaningTrough: labels.washTray,
+    filterScreen: t('Сетка фильтра', 'Filter screen'), engineSensor: t('Датчики', 'Sensors'),
+    baseStationOutlet: t('Выход станции', 'Dock outlet'),
+  }
+  function element(tag, text = '') {
+    const node = document.createElement(tag)
+    node.textContent = text
+    return node
+  }
+  function button(label, click) {
+    const node = element('button', label)
+    node.onclick = click
+    return node
+  }
+  function input(parent, title, type, initial) {
+    const label = element('label', title), node = element('input')
+    node.type = type
+    if (type === 'checkbox') {
+      label.className = 'switch'
+      node.checked = Boolean(initial)
+    } else {
+      node.value = initial
+      if (type === 'text') node.maxLength = 24
+    }
+    label.append(node)
+    parent.append(label)
+    return node
+  }
+  const clock = (h, m) => [h, m].map(n => String(n).padStart(2, '0')).join(':')
+  function section(root, label) {
+    const box = element('details')
+    box.append(element('summary', label))
+    root.append(box)
+    return box
+  }
+  function preferences(parent, preset) {
+    const grid = element('div')
+    grid.className = 'tuneGrid'
+    const fields = {}
+    for (const [key, title, options] of [
+      ['mode', t('Режим', 'Mode'), modes.map(m => m[1])],
+      ['fan', tr('Мощность'), levels.fan.slice(1)],
+      ['water', tr('Подача воды'), levels.water.slice(1)],
+      ['times', t('Проходы', 'Passes'), ['1×', '2×']],
+      ['route', tr('Маршрут'), [tr('Быстрый'), tr('Обычный'), tr('Тщательный')]],
+    ]) {
+      const row = element('label', title)
+      const select = element('select')
+      options.forEach((name, i) => select.add(new Option(name, i + 1)))
+      select.value = preset[key] ?? ''
+      fields[key] = select
+      row.append(select)
+      grid.append(row)
+    }
+    parent.append(grid)
+    return () => Object.fromEntries(Object.entries(fields).map(([k, field]) => [k, Number(field.value)]))
+  }
+  function quietHours(root, quiet, send) {
+    const box = section(root, tools.quietHours)
+    if (quiet?.startHour == null || quiet.endHour == null) return box.append(element('p', tr('Нет данных')))
+    const grid = element('div')
+    grid.className = 'tuneGrid'
+    const from = input(grid, t('С', 'From'), 'time', clock(quiet.startHour, quiet.startMin))
+    const to = input(grid, t('До', 'Until'), 'time', clock(quiet.endHour, quiet.endMin))
+    box.append(grid)
+    const toggles = {}
+    for (const [key, title] of [
+      ['notDust', t('Без выгрузки мусора', 'Disable dust collection')],
+      ['notDry', t('Без сушки', 'Disable drying')],
+      ['notCut', t('Без срезания волос', 'Disable hair cutting')],
+    ]) {
+      if (key in quiet) toggles[key] = input(box, title, 'checkbox', Number(quiet[key]))
+    }
+    box.append(element('p', t('Включается в настройках «Не беспокоить».', 'Enable Do not disturb in robot settings.')))
+    box.append(button(tr('Применить'), () => {
+      if (!from.value || !to.value || from.value === to.value) return
+      const [startHour, startMin] = from.value.split(':').map(Number)
+      const [endHour, endMin] = to.value.split(':').map(Number)
+      const args = { startHour, startMin, endHour, endMin }
+      for (const [key, field] of Object.entries(toggles)) args[key] = field.checked
+      send('quietHours', args, from.value + ' – ' + to.value)
+    }))
+  }
+  function schedules(root, timers, zone, send) {
+    const box = section(root, tools.schedule)
+    const offset = -new Date().getTimezoneOffset()
+    const utc = n => 'UTC' + (n >= 0 ? '+' : '−') + clock(Math.floor(Math.abs(n) / 60), Math.abs(n) % 60)
+    if (Number.isInteger(zone)) {
+      box.append(element('p', t('Время робота · ', 'Robot time · ') + utc(zone)))
+      if (supports('timeZone') && zone !== offset)
+        box.append(button(tools.timeZone + ' · ' + utc(offset), () => send('timeZone', offset, utc(zone) + ' → ' + utc(offset))))
+    }
+    if (!Array.isArray(timers)) return box.append(element('p', tr('Нет данных')))
+    const days = t('Пн Вт Ср Чт Пт Сб Вс', 'Mon Tue Wed Thu Fri Sat Sun').split(' ')
+    const repeatLabel = mask => days.filter((_, i) => mask?.[i + 1] === '1').join(' ')
+    for (const timer of timers) {
+      const row = element('div')
+      row.className = 'serviceRow'
+      const label = clock(timer.hour, timer.min) + ' · ' +
+        (timer.repeat?.[0] === '0' ? t('Один раз', 'Once') : repeatLabel(timer.repeat)) +
+        (timer.type === 2 ? ' · ' + t('Комнаты', 'Rooms') : '') + ' · ' +
+        (timer.on ? tr('Включено') : tr('Выключено'))
+      row.append(element('span', label))
+      if (timer.repeat?.[0] === '1') {
+        const toggle = timer.on ? t('Выключить', 'Disable') : t('Включить', 'Enable')
+        row.append(button(toggle, () => send('schedule', { ...timer, action: 'mod' }, toggle + ' · ' + label)))
+      }
+      const remove = t('Удалить', 'Delete')
+      row.append(button(remove, () => send('schedule', { ...timer, action: 'del' }, remove + ' · ' + label)))
+      box.append(row)
+    }
+    if (timers.length >= 10) return
+    const add = section(box, t('Запланировать уборку', 'Schedule a clean'))
+    const time = input(add, t('Время робота', 'Robot time'), 'time', '10:00')
+    const once = input(add, t('Один раз в ближайший выбранный день', 'Once on the next selected day'), 'checkbox', false)
+    const row = element('div')
+    row.className = 'scheduleDays'
+    const selected = days.map(day => input(row, day, 'checkbox', false))
+    add.append(row)
+    const map = { floor: data.floor, ids: data.rooms.map(room => room.id).sort().join(',') }
+    const picks = []
+    if (data.cloud && data.floorSaved && data.mapStamp != null && !offline.active && data.rooms.length) {
+      const area = section(add, t('Комнаты · по умолчанию вся квартира', 'Rooms · defaults to whole home'))
+      for (const room of data.rooms) picks.push({ room, check: input(area, room.name, 'checkbox', false) })
+    }
+    const prefs = preferences(add, data)
+    const save = button(t('Добавить в расписание', 'Add to schedule'), () => {
+      if (!time.value || !selected.some(d => d.checked)) return
+      const [hour, min] = time.value.split(':').map(Number)
+      const repeat = (once.checked ? '0' : '1') + selected.map(d => d.checked ? '1' : '0').join('')
+      const args = { action: 'add', repeat, hour, min, ...prefs() }
+      const chosen = picks.filter(({ check }) => check.checked).map(({ room }) => room)
+      if (chosen.length) {
+        args.rooms = chosen.map(room => room.id)
+        args.floor = map.floor
+      }
+      const target = chosen.length ? chosen.map(r => r.name).join(', ') : t('Вся квартира', 'Whole home')
+      const frequency = once.checked ? t('Один раз', 'Once') : t('Еженедельно', 'Weekly')
+      send('schedule', args, [target, frequency, time.value, repeatLabel(repeat)].join(' · '), chosen.length ? map : null)
+    })
+    save.disabled = true
+    row.onchange = once.onchange = () => {
+      const count = selected.filter(d => d.checked).length
+      save.disabled = once.checked ? count !== 1 : count === 0
+    }
+    add.append(save)
+  }
+  function rooms(root, floors, send) {
+    const box = section(root, t('Карта и комнаты', 'Map and rooms'))
+    if (!data.cloud || offline.active || data.mapStamp == null || data.floorSaved == null)
+      return box.append(element('p', t('Загрузите сохранённую карту Xiaomi Home.', 'Load the saved Xiaomi Home map.')))
+    const floor = data.floor, ids = data.rooms.map(room => room.id).sort().join(',')
+    const edit = (op, args, label) => send(op, args, label, { floor, ids })
+    if (data.floorSaved === false) {
+      if (supports('saveFloor')) box.append(button(tools.saveFloor, () => edit('saveFloor', floor, t('Карта будет записана на робот.', 'Save this map on the robot.'))))
+      return
+    }
+    for (const target of floors) {
+      if (target.id === floor || supports('switchFloor') === false) continue
+      const title = target.name || t('Этаж ', 'Floor ') + target.id
+      box.append(button(tools.switchFloor + ' · ' + title, () => edit('switchFloor', target.id,
+        title + ' · ' + t('Убедитесь, что робот на этом этаже.', 'Make sure the robot is on this floor.'))))
+    }
+    if (supports('mapName')) {
+      const mapName = input(box, t('Новое имя карты', 'New map name'), 'text', '')
+      box.append(button(tools.mapName, () => mapName.value.trim() && edit('mapName', { name: mapName.value }, mapName.value)))
+    }
+    if (!data.rooms.length) return
+    const rows = [...data.rooms].sort((a, b) => a.order - b.order).map(room => {
+      const node = section(box, room.name)
+      const category = Number(room.category)
+      if (supports('roomName') && room.category != null && Number.isInteger(category)) {
+        const name = input(node, t('Название', 'Name'), 'text', room.name)
+        node.append(button(tools.roomName, () => name.value.trim() && edit('roomName',
+          { room: room.id, category, name: name.value }, room.name + ' → ' + name.value)))
+      }
+      if (supports('roomSettings') === false) return { room }
+      const prefs = preferences(node, {
+        times: room.count, mode: room.mode, fan: room.wind + 1, water: room.water, route: room.drag,
+      })
+      return { room, prefs }
+    })
+    const list = element('div')
+    function paint() {
+      list.replaceChildren()
+      rows.forEach(({ room }, i) => {
+        const row = element('div')
+        row.className = 'serviceRow'
+        row.append(element('span', (i + 1) + '. ' + room.name))
+        for (const shift of [-1, 1]) {
+          const move = button(shift < 0 ? '↑' : '↓', () => {
+            rows.splice(i + shift, 0, ...rows.splice(i, 1))
+            paint()
+          })
+          move.disabled = !rows[i + shift]
+          move.title = (shift < 0 ? t('Выше', 'Move up') : t('Ниже', 'Move down')) + ' · ' + room.name
+          row.append(move)
+        }
+        list.append(row)
+      })
+    }
+    paint()
+    if (supports('roomSettings')) box.append(button(tools.roomSettings, () => edit('roomSettings',
+      rows.map(({ room, prefs }) => ({ id: room.id, ...prefs() })), t('Изменятся режимы всех комнат.', 'This changes preferences for every room.'))))
+    if (supports('roomOrder')) box.append(list, button(tools.roomOrder, () => edit('roomOrder',
+      rows.map(({ room }) => ({ id: room.id })), rows.map(({ room }) => room.name).join(' → '))))
+  }
+  let request = 0
+  async function service() {
+    const root = $('#robotService'), msg = $('#settingsResult'), unit = data.unit, epoch = version
+    const id = ++request
+    const valid = () => id === request && demo === false && version === epoch && unit === data.unit &&
+      $('#advancedPanel').open && !root.hidden
+    if (!valid()) return
+    const opened = new Set([...root.querySelectorAll(':scope > details[open]')].map(box => box.firstElementChild.textContent))
+    root.replaceChildren(element('p', t('Читаю данные робота…', 'Reading robot settings…')))
+    const call = (op, args) => invoke('deerma_tool', { unit, op, args, stamp: data.mapStamp })
+    async function send(op, args, label, map) {
+      if (supports(op) === false || !valid() || busy || !online || awaiting || authBusy) return
+      if (!(await confirmAction(tools[op] + '?', label))) return
+      if (!valid() || busy || !online || awaiting || authBusy) return
+      if (map && (!data.cloud || data.mapStamp == null || data.floor !== map.floor || data.rooms.map(r => r.id).sort().join(',') !== map.ids || offline.active)) {
+        msg.textContent = tr('Карта изменилась.')
+        return
+      }
+      busy = true
+      root.inert = true
+      update()
+      try {
+        await call(op, args)
+        engineering.ack(op, [], true)
+        if (version !== epoch || data.unit !== unit) return
+        msg.textContent = tr('Команда принята. Проверьте состояние пылесоса.')
+        if (map && op !== 'schedule') {
+          delete data.mapStamp
+          if (op === 'switchFloor') {
+            selected = []
+            some = false
+            data.rooms = []
+            atlas.reset()
+            offline.reset()
+            mapSrc = ''
+            mapView()
+          }
+          $('#advancedPanel').close()
+          toast(msg.textContent)
+          setTimeout(() => version === epoch && refreshMap(true), 1200)
+        } else {
+          root.querySelectorAll('button').forEach(button => { button.disabled = true })
+          setTimeout(() => {
+            if (valid()) service()
+          }, 1000)
+        }
+      } catch (error) {
+        engineering.ack(op, [], false)
+        if (valid()) msg.textContent = localizedError(error)
+      } finally {
+        busy = false
+        root.inert = false
+        update()
+      }
+    }
+    try {
+      const result = await call('details', {})
+      if (!valid()) return
+      root.replaceChildren()
+      const stats = []
+      if (data.totalRuns != null) stats.push(labels.totalRuns + ' · ' + data.totalRuns)
+      if (data.totalArea != null) stats.push(data.totalArea + tr(' м²'))
+      if (data.totalSeconds != null) stats.push(Math.round(data.totalSeconds / 3600) + t(' ч', ' h'))
+      if (stats.length) root.append(element('p', stats.join(' · ')))
+      if (supports('schedule')) schedules(root, result.schedules, result.zone, send)
+      if (supports('quietHours')) quietHours(root, result.quiet, send)
+      if (['switchFloor', 'saveFloor', 'mapName', 'roomName', 'roomSettings', 'roomOrder'].some(supports))
+        rooms(root, result.floors, send)
+      const box = section(root, t('Ресурс расходников', 'Consumable life'))
+      for (const [part, pct] of Object.entries(result.parts)) {
+        const row = element('div')
+        row.className = 'serviceRow'
+        row.append(element('span', supplies[part] + ' · ' + pct + '%'))
+        if (supports('resetPart'))
+          row.append(button(tools.resetPart, () => send('resetPart', part, supplies[part] + ' · ' +
+            t('Подтвердите замену или обслуживание.', 'Confirm replacement or maintenance.'))))
+        box.append(row)
+      }
+      if (!Object.keys(result.parts).length) box.append(element('p', tr('Нет данных')))
+      for (const section of root.querySelectorAll(':scope > details'))
+        section.open = opened.has(section.firstElementChild.textContent)
+    } catch (error) {
+      if (valid()) root.replaceChildren(element('p', localizedError(error)))
+    }
+  }
+  const controls = {
+    groups, labels, jobs, tools, service, obstacleName,
+    values: { job: { 12: jobs.carpetClean }, carpet: { 3: t('Только ковры', 'Carpets only') } },
+    dock: { commands: station, tasks, readings, show: showDock, can: canDock },
+    demo: { cleanTank: 0, drainTank: 0, dustBag: 0, washTray: 0, plumbed: false },
+  }
+  for (const p of Object.values(models)) {
+    if (p.layout === 'deerma') p.controls = controls
+  }
+})()

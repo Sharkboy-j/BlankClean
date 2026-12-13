@@ -3,7 +3,7 @@ window.compatUI = (() => {
   const t = phrase,
     modal = $('#compat'),
     list = $('#capList')
-  const fields = {
+  const baseFields = {
     status: t('Состояние', 'State'),
     battery: t('Заряд', 'Charge'),
     area: t('Площадь', 'Area'),
@@ -56,6 +56,7 @@ window.compatUI = (() => {
   function paint() {
     if (!modal.open) return
     const p = profile(),
+      fields = { ...p.controls?.labels, ...baseFields },
       blocked = privacyUI.blocked
     $('#compatHead h3').textContent = p.name
     $('#compatHead p').textContent =
@@ -93,13 +94,15 @@ window.compatUI = (() => {
         home: tr('На базу'),
       })
       group(t('Другие команды', 'Other controls'), {
+        ...p.controls?.jobs,
+        ...p.controls?.tools,
         locate: t('Поиск', 'Locate'),
         drive: t('Пульт', 'Remote'),
         zone: t('Уборка зоны', 'Zone cleaning'),
         spot: t('Точечно', 'Spot clean'),
         skip: t('Пропуск комнаты', 'Skip room'),
       })
-      group(t('Станция', 'Dock'), dockNames)
+      group(t('Станция', 'Dock'), dockCommands(p))
       const available = Object.keys(p.writes).filter((k) => writable(k))
       row(
         t('Настройки', 'Settings'),
@@ -202,7 +205,9 @@ window.compatUI = (() => {
       row(t('Управление и показания', 'Controls and readings'), local, 'available')
       row(
         t('Уборка по комнатам', 'Room cleaning'),
-        !supports('rooms') ? no : data.rooms?.length ? local : t('Нет списка комнат', 'No room list'),
+        !supports('rooms') ? no : roomsFromMap(p) && !data.cloud
+          ? t('Нужен Xiaomi Home', 'Needs Xiaomi Home')
+          : data.rooms?.length ? local : t('Нет списка комнат', 'No room list'),
         supports('rooms') && data.rooms?.length ? 'available' : '',
       )
       row(

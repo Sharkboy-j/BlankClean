@@ -78,6 +78,84 @@
   width: 16px;
   height: 16px;
 }
+#atlasTools #obstacleList {
+  color: var(--warn);
+  padding-inline: 8px;
+}
+#obstaclePins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#obstaclePins button,
+#obstacleRows b {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 25px;
+  min-height: 25px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--warn);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 700;
+}
+#obstaclePins button {
+  position: absolute;
+  pointer-events: auto;
+  border: 2px solid var(--surface);
+  box-shadow: var(--smallShadow);
+  transform: translate(-50%, -50%) scale(var(--pin-scale));
+  transition: none;
+}
+#obstaclePins button:is(:hover, :focus) {
+  background: var(--blue);
+  color: white;
+  z-index: 1;
+}
+#obstaclePins span {
+  position: absolute;
+  left: calc(100% + 5px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: 154px;
+  line-height: 1.2;
+  border-radius: 12px;
+  padding: 5px 8px;
+  color: var(--ink);
+  background: var(--panel);
+  box-shadow: var(--smallShadow);
+  font-size: 11px;
+  font-weight: 600;
+}
+#obstaclePins .left span {
+  left: auto;
+  right: calc(100% + 5px);
+}
+#obstaclePins button:is(:hover, :focus) span {
+  display: block !important;
+}
+#obstacleRows {
+  display: grid;
+  gap: 6px;
+  max-height: 50vh;
+  overflow: auto;
+}
+#obstacleRows button {
+  min-height: 46px;
+  padding: 8px 10px;
+  text-align: left;
+}
+#obstacleRows button:focus {
+  background: var(--select);
+  color: var(--accent);
+}
+#obstacleRows strong {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
 #sceneLabels {
   position: absolute;
   inset: 0;

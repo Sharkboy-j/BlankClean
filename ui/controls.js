@@ -19,8 +19,9 @@ window.confirmAction = (title, text) =>
 ;(() => {
   const panel = $('#advancedPanel'),
     msg = (t) => ($('#settingsResult').textContent = t)
+  const route = ['route', tr('Маршрут'), [tr('Быстрый'), tr('Обычный'), tr('Тщательный')], 1]
   const specs = [
-    ['route', tr('Маршрут'), [tr('Быстрый'), tr('Обычный'), tr('Тщательный')], 1],
+    route,
     ['avoid', tr('Обход препятствий'), [tr('Меньше касаний'), tr('Больше охват')], 0],
     ['carpet', tr('Ковры'), [tr('Автоматически'), tr('Объехать'), tr('Игнорировать'), tr('Пересечь')], 0],
     ['volume', tr('Громкость')],
@@ -45,39 +46,62 @@ window.confirmAction = (title, text) =>
     const grid = $('#settingsList')
     grid.replaceChildren()
     fields.clear()
-    for (const [key, label, options, first] of specs) {
-      if (!writable(key)) continue
-      const row = document.createElement('label')
-      const header = document.createElement('span')
-      header.textContent = label
-      row.append(header)
-      let field = document.createElement(options ? 'select' : 'input')
-      field.id = 'set-' + key
-      if (options) {
-        options.forEach((value, i) => writable(key, i + first) && field.add(new Option(value, i + first)))
-        field.value = data[key] ?? ''
-      } else if (key === 'volume') {
-        field.type = 'range'
-        field.min = 0
-        field.max = 100
-        field.value = data[key] ?? 0
-        field.oninput = () => (header.textContent = label + ' · ' + field.value + '%')
-        field.oninput()
-      } else {
-        field.type = 'checkbox'
-        field.checked = Boolean(data[key])
-        row.className = 'switch'
+    const p = profile()
+    const groups = p.controls?.groups ? [[null, [route]], ...p.controls.groups] : [[null, specs]]
+    for (const [title, rows] of groups) {
+      if (title && rows.some(([key]) => writable(key))) {
+        const heading = document.createElement('h3')
+        heading.textContent = title
+        grid.append(heading)
       }
-      row.append(field)
-      if (data[key] == null) {
-        field.disabled = true
-        header.textContent += tr(' · нет данных')
+      for (const [key, label, options, first, step = 1] of rows) {
+        if (!writable(key)) continue
+        const row = document.createElement('label')
+        const header = document.createElement('span')
+        header.textContent = label
+        row.append(header)
+        let field = document.createElement(options ? 'select' : 'input')
+        field.id = 'set-' + key
+        if (options) {
+          options.forEach((label, i) => {
+            const code = first + i * step
+            if (writable(key, code)) field.add(new Option(label, code))
+          })
+          field.value = data[key] ?? ''
+        } else if (key === 'volume') {
+          field.type = 'range'
+          field.min = 0
+          field.max = 100
+          field.value = data[key] ?? 0
+          field.oninput = () => (header.textContent = label + ' · ' + field.value + '%')
+          field.oninput()
+        } else {
+          field.type = 'checkbox'
+          field.checked = Boolean(data[key])
+          row.className = 'switch'
+        }
+        row.append(field)
+        if (data[key] == null || (options && field.value === '')) {
+          field.disabled = true
+          header.textContent += tr(' · нет данных')
+        }
+        fields.set(key, { field, initial: Number(data[key]) })
+        grid.append(row)
       }
-      fields.set(key, { field, initial: Number(data[key]) })
-      grid.append(row)
+    }
+    $('[data-pane=robotService]').hidden = !hasService(p)
+    const jobs = $('#extraJobs')
+    jobs.replaceChildren()
+    for (const [key, title] of Object.entries(p.controls?.jobs ?? {})) {
+      if (supports(key) === false) continue
+      const button = document.createElement('button')
+      button.textContent = title
+      button.disabled = [1, 2, 9].includes(data.status) === false
+      button.onclick = () => job(key, [])
+      jobs.append(button)
     }
     $('[data-pane=tune]').hidden = !fields.size
-    $('[data-pane=jobs]').hidden = !['zone', 'skip', 'spot'].some(supports)
+    $('[data-pane=jobs]').hidden = !hasJobs(p)
     $('[data-pane=scenes]').hidden = !['mode', 'water', 'fan', 'times'].some((k) => writable(k))
     $('#pickZone').hidden = $('#pickZone').nextElementSibling.hidden = !supports('zone')
     $('#spot').hidden = $('#spot').nextElementSibling.hidden = !supports('spot')
@@ -158,22 +182,30 @@ window.confirmAction = (title, text) =>
       if (!field.disabled && v !== initial) entries.push([key, v])
     })
     if (!entries.length) return msg(tr('Нет изменений.'))
+    if (entries.some(([key, v]) => ['multiFloor', 'saveMap'].includes(key) && v === 0)) {
+      if ((await confirmAction(phrase('Изменить хранение карт?', 'Change map storage?'),
+        phrase('Сохранённые карты и расписания могут стать недоступны.', 'Saved maps and schedules may become unavailable.'))) === false) return
+    }
     if (await apply(entries)) settings()
   }
   function pane(name) {
+    if (busy) return
     msg(demo ? tr('Демонстрация · без отправки команд') : '')
     $$('[data-pane]').forEach((b) => {
       b.classList.toggle('selected', b.dataset.pane === name)
       $('#' + b.dataset.pane).hidden = b.dataset.pane !== name
     })
+    if (name === 'robotService') profile().controls?.service?.()
+    else $('#robotService').replaceChildren()
   }
   for (const b of $$('[data-pane]')) b.onclick = () => pane(b.dataset.pane)
   $('#advanced').onclick = () => {
     if (!available()) return
     settings()
-    pane($('[data-pane]:not([hidden])')?.dataset.pane || 'scenes')
     panel.showModal()
+    pane($('[data-pane]:not([hidden])')?.dataset.pane || 'scenes')
   }
+  panel.addEventListener('close', () => $('#robotService').replaceChildren())
   panel.oncancel = (e) => {
     if (busy) e.preventDefault()
   }
@@ -186,17 +218,21 @@ window.confirmAction = (title, text) =>
   async function job(op, ids) {
     if (!available() || (op === 'skip' && (!running() || !ids.length)))
       return msg(tr('Проверьте состояние и выберите комнату.'))
+    const epoch = version
+    const task = profile().controls?.jobs?.[op]
     if (
       !demo &&
       !(await confirmAction(
-        op === 'skip' ? tr('Пропустить комнату?') : tr('Запустить точечную уборку?'),
-        op === 'skip'
+        task ? task + '?' : op === 'skip' ? tr('Пропустить комнату?') : tr('Запустить точечную уборку?'),
+        task ? (op.endsWith('Map')
+          ? phrase('Робот начнёт движение. Текущая карта может измениться.', 'The robot will move and the current map may change.')
+          : phrase('Робот начнёт уборку.', 'The robot will start cleaning.')) : op === 'skip'
           ? tr('Выбрано · ') + choices().find((r) => r.id === ids[0])?.name
           : tr('Робот начнёт уборку рядом с собой.'),
       ))
     )
       return
-    if (!available() || (op === 'skip' && !running())) return
+    if (epoch !== version || !available() || (op === 'skip' && !running())) return
     panel.close()
     if (demo) {
       if (op === 'skip') {

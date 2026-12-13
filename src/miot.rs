@@ -13,11 +13,13 @@ use std::{
 
 #[path = "diagnostics.rs"]
 mod diagnostics;
+#[path = "deerma.rs"]
+mod deerma;
 
 pub const MODEL: &str = "xiaomi.vacuum.ov71gl";
 const BAD: &str = "Получен некорректный ответ miIO.";
 const NO_ACK: &str = "Нет подтверждения от пылесоса. Проверьте его состояние и Wi-Fi.";
-use crate::profiles::{self, Profile, UNAVAILABLE};
+use crate::profiles::{self, Layout, Profile, UNAVAILABLE};
 use std::collections::HashSet;
 pub struct Robot {
     pub saved_account: Option<String>,
@@ -28,6 +30,10 @@ pub struct Robot {
     token: [u8; 16],
     pub fw: String,
     pub rooms: Vec<u32>,
+    pub floor: Option<u8>,
+    pub floor_saved: Option<bool>,
+    pub pending_floor: Option<u8>,
+    job: Option<u8>,
     pub object: String,
     pub status: u64,
     pub remote: bool,
@@ -145,11 +151,11 @@ impl Link<'_> {
     }
     // Send release on the same socket after a short pulse, without waiting
     // for the press reply. No automatic retries of commands that start motion.
-    fn pulse(&mut self, key: u8) -> Result<()> {
+    fn pulse(&mut self, key: u8, release_key: u8) -> Result<()> {
         let button = |n| action(2, 26, json!([{"piid":39,"value":n}]));
         let id = self.send("action", button(key))?;
         thread::sleep(Duration::from_millis(220));
-        let release = self.send("action", button(key + 1))?;
+        let release = self.send("action", button(release_key))?;
         let press = self
             .receive(id, Duration::from_millis(450))
             .and_then(|r| check(&r));
@@ -315,6 +321,10 @@ impl Robot {
             id: rand::thread_rng().gen_range(1..9000),
             did: expected.unwrap_or_default(),
             rooms: vec![],
+            floor: None,
+            floor_saved: None,
+            pending_floor: None,
+            job: None,
             status: 0,
             object: String::new(),
             remote: false,
@@ -501,12 +511,17 @@ impl Robot {
                 .map(|(k, &(s, p))| (k.as_str(), s, p))
                 .collect();
             fields.sort_by_key(|(name, s, p)| (!matches!(*name, "status" | "battery"), *s, *p));
-            for chunk in fields.chunks(8) {
+            // Keep the core readings if a request for additional dock properties fails.
+            for (index, chunk) in fields.chunks(8).enumerate() {
                 let items: Vec<_> = chunk
                     .iter()
                     .map(|(name, s, p)| json!({"did":name,"siid":s,"piid":p}))
                     .collect();
-                let response = l.request("get_properties", json!(items))?;
+                let response = match l.request("get_properties", json!(items)) {
+                    Ok(rows) => rows,
+                    Err(_) if index > 0 && profile.layout == Layout::Deerma => break,
+                    Err(error) => return Err(error),
+                };
                 for row in response.as_array().ok_or(BAD)? {
                     if row["code"] != 0 || row["value"].is_null() {
                         continue;
@@ -516,7 +531,11 @@ impl Robot {
                         .find(|(_, s, p)| row["siid"] == *s && row["piid"] == *p)
                     {
                         let v = &row["value"];
-                        if v.is_boolean()
+                        if *name == "checkStep" {
+                            if let Some(step) = deerma::water_step(v) {
+                                out["checkStep"] = json!(step);
+                            }
+                        } else if v.is_boolean()
                             || v.is_number()
                             || matches!(*name, "rooms" | "object" | "faults")
                         {
@@ -525,6 +544,10 @@ impl Robot {
                     }
                 }
             }
+        }
+        if profile.layout == Layout::Deerma {
+            self.job = out["job"].as_u64().and_then(|n| n.try_into().ok());
+            deerma::station_state(&mut out);
         }
         profile.normalize(&mut out)?;
         self.seen = out.as_object().unwrap().keys().cloned().collect();
@@ -554,10 +577,13 @@ impl Robot {
             .collect();
         out["faults"] = json!(codes);
         let rooms = parse_rooms(&out["rooms"]);
-        self.rooms = rooms
-            .iter()
-            .filter_map(|r| r["id"].as_u64().map(|v| v as u32))
-            .collect();
+        // The X90 supplies rooms with the map. Preserve them across property polls.
+        if profile.rooms_from_map() == false {
+            self.rooms = rooms
+                .iter()
+                .filter_map(|r| r["id"].as_u64().map(|v| v as u32))
+                .collect();
+        }
         out["rooms"] = json!(rooms);
         // Preserve the difference between an empty reading and a synthesized
         // fallback (in particular the empty fault and room lists).
@@ -596,11 +622,16 @@ impl Robot {
         if self.remote || !matches!(self.status, 1 | 2 | 9) {
             return Err("Дождитесь ожидания или зарядки.".into());
         }
-        self.profile()?.action("zone")?;
-        let blocks = json!([{"blocks_region":[x,b,x,y,a,y,a,b],"blocks_attr":0}]);
-        self.link()?
-            .action(2, 37, json!([{"piid":12,"value":blocks.to_string()}]))?;
-        Ok(())
+        let profile = self.profile()?;
+        let (s, action_id) = profile.action("zone")?;
+        let input = match profile.layout {
+            Layout::Deerma => deerma::zone_input([x, y, a, b]),
+            Layout::Standard => {
+                let blocks = json!([{"blocks_region":[x,b,x,y,a,y,a,b],"blocks_attr":0}]);
+                json!([{"piid":12,"value":blocks.to_string()}])
+            }
+        };
+        self.link()?.action(s, action_id, input)
     }
     pub fn command(&mut self, op: &str, v: u8, rooms: &[u32]) -> Result<()> {
         if self.remote && !matches!(op, "forward" | "left" | "right" | "exit") {
@@ -647,11 +678,21 @@ impl Robot {
                 return Err(UNAVAILABLE.into());
             }
             let v = profile.encode(op, v)?;
+            if profile.actions.contains_key(op) {
+                let (service, setter) = profile.action(op)?;
+                return self.link()?.action(service, setter, json!([{"piid":p,"value":v}]));
+            }
             let r = self.link()?.request(
                 "set_properties",
                 json!([{"did":format!("set-{s}-{p}"),"siid":s,"piid":p,"value":v}]),
             )?;
             return check(&r[0]);
+        }
+        if profile.layout == Layout::Deerma && deerma::handles(op) {
+            if rooms.is_empty() == false {
+                return Err(UNAVAILABLE.into());
+            }
+            return self.deerma_command(op);
         }
         let mut input = json!([]);
         let (s, a) = match op {
@@ -664,7 +705,10 @@ impl Robot {
                     .map(u32::to_string)
                     .collect::<Vec<_>>()
                     .join(",");
-                input = json!([{"piid":15,"value":list}]);
+                input = match profile.layout {
+                    Layout::Deerma => deerma::room_input(&list),
+                    Layout::Standard => json!([{"piid":15,"value":list}]),
+                };
                 profile.action("rooms")?
             }
             "spot" if matches!(self.status, 1 | 2 | 9) => profile.action("spot")?,
@@ -691,13 +735,16 @@ impl Robot {
             "exit" => profile.action(op)?,
             "forward" | "left" | "right" if self.remote => {
                 profile.action("drive")?;
-                let key = match op {
-                    "forward" => 1,
-                    "left" => 3,
-                    _ => 5,
+                let (key, release) = match (profile.layout, op) {
+                    (Layout::Deerma, "forward") => (1, 0),
+                    (Layout::Deerma, "left") => (2, 0),
+                    (Layout::Deerma, _) => (3, 0),
+                    (_, "forward") => (1, 2),
+                    (_, "left") => (3, 4),
+                    _ => (5, 6),
                 };
                 let mut l = self.link()?;
-                if l.pulse(key).is_err() {
+                if l.pulse(key, release).is_err() {
                     let _ = l.action(2, 29, json!([]));
                     self.remote = false;
                     return Err("Нет подтверждения движения. Проверьте остановку робота.".into());

@@ -1,0 +1,386 @@
+use super::{BAD, Layout, Link, Profile, Result, Robot, UNAVAILABLE, inner};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use serde_json::{Value, json};
+use std::io::Read;
+
+const CHANGED: &str = "Состояние изменилось. Обновите данные робота.";
+const PARTS: &[&str] = &[
+    "sideBrush", "rollBrush", "filter", "mop", "dustbag", "mopCleaningTrough",
+    "filterScreen", "engineSensor", "baseStationOutlet",
+];
+
+pub(super) fn zone_input([x, y, a, b]: [i32; 4]) -> Value {
+    // Convert SDK coordinates in millimeters back to 5 cm cells on the X90 display.
+    let [left, top, right, bottom] = [x, -b, a, -y].map(|mm| (mm + 25) / 50);
+    let corners = format!("{left},{top},{right},{top},{right},{bottom},{left},{bottom}");
+    json!([{"piid":5,"value":2},{"piid":28,"value":corners}])
+}
+
+pub(super) fn room_input(list: &str) -> Value {
+    json!([{"piid":5,"value":3},{"piid":28,"value":list}])
+}
+
+pub(super) fn water_step(raw: &Value) -> Option<u8> {
+    let (step, code) = raw.as_str()?.split_once('_')?;
+    let step = step.parse::<u8>().ok()?;
+    (code == "0" && (1..=6).contains(&step)).then_some(step)
+}
+
+fn dock_task(status: u64, checking: bool) -> Option<&'static str> {
+    if checking {
+        return Some("checkWater");
+    }
+    match status {
+        12 | 16 | 31 => Some("wash"),
+        17 | 32 => Some("dry"),
+        18 | 23 | 30 => Some("dust"),
+        22 | 24 | 33 => Some("cut"),
+        25 => Some("selfClean"),
+        26 | 27 | 29 | 34 | 36 | 37 => Some("other"),
+        _ => None,
+    }
+}
+
+pub(super) fn station_state(out: &mut Value) {
+    if let Some(status) = out["status"].as_u64() {
+        out["pausedJob"] = json!(matches!(status, 6 | 20 | 35 | 38));
+        out["returnPaused"] = json!(status == 19);
+        out["dockTask"] = json!(dock_task(status, out["checkStep"].is_number()));
+        out["dockReady"] = json!(matches!(status, 9 | 13) && out["dockTask"].is_null());
+    }
+}
+
+pub(super) fn handles(op: &str) -> bool {
+    matches!(op, "dust" | "wash" | "dry" | "stopDust" | "stopWash" | "stopDry"
+        | "cut" | "stopCut" | "selfClean" | "stopSelfClean" | "checkWater" | "stopWater"
+        | "stopWork" | "spot" | "resume" | "edgeClean" | "carpetClean" | "aiClean"
+        | "customClean" | "fastMap" | "cleanMap")
+}
+
+fn floors(raw: &Value) -> Vec<Value> {
+    raw.as_str().unwrap_or_default().split(',').filter_map(|item| {
+        let (id, name) = item.split_once('_')?;
+        let id = id.parse::<u8>().ok().filter(|n| *n <= 99)?;
+        Some(json!({"id":id,"name":name.chars().take(80).collect::<String>()}))
+    }).take(20).collect()
+}
+
+fn read(link: &mut Link<'_>, ids: &[(u8, u8)]) -> Result<Vec<Value>> {
+    let items: Vec<_> = ids.iter()
+        .map(|(s,p)| json!({"siid":s,"piid":p,"did":format!("deerma-{s}-{p}")}))
+        .collect();
+    let reply = link.request("get_properties", json!(items))?;
+    let rows = reply.as_array().ok_or(BAD)?;
+    Ok(ids.iter().map(|&(s,p)| {
+        rows.iter().find(|r| r["siid"] == s && r["piid"] == p && r["code"] == 0)
+            .map(|r| r["value"].clone()).unwrap_or_default()
+    }).collect())
+}
+
+impl Robot {
+    pub(super) fn deerma_command(&mut self, op: &str) -> Result<()> {
+        let profile = self.profile()?;
+        let (s, a) = profile.action(op)?;
+        let job = self.job;
+        let mut link = self.link()?;
+        // The robot may have finished the cycle or left the dock while waiting for confirmation.
+        let state = read(&mut link, &[(2, 2), (2, 34), (2, 38), (2, 36), (2, 5)])?;
+        let status = state[0].as_u64().ok_or(CHANGED)?;
+        let active = dock_task(status, water_step(&state[1]).is_some());
+        let docked = matches!(status, 9 | 13) && active.is_none();
+        let ready = docked || (matches!(status, 0 | 1 | 14) && active.is_none());
+        let allowed = match op {
+            "stopDust" => active == Some("dust"),
+            "stopWash" => active == Some("wash"),
+            "stopDry" => active == Some("dry"),
+            "stopCut" => active == Some("cut"),
+            "stopSelfClean" => active == Some("selfClean"),
+            "stopWater" => active == Some("checkWater"),
+            "stopWork" => active == Some("other"),
+            "checkWater" => docked && (state[2] == true || state[3] == true),
+            "wash" | "dry" | "dust" | "cut" | "selfClean" => docked,
+            "resume" => matches!(status, 6 | 20 | 35 | 38) && active.is_none()
+                && job.is_some_and(|id| (1..=10).contains(&id) && state[4] == id),
+            "fastMap" | "cleanMap" | "spot" | "edgeClean" | "carpetClean" | "aiClean" | "customClean" => ready,
+            _ => false,
+        };
+        if allowed == false {
+            return Err(CHANGED.into());
+        }
+        let input = match op {
+            // The plugin sends the boolean as a string.
+            "wash" | "dry" | "dust" | "stopWash" | "stopDry" | "stopDust" =>
+                json!([{"piid":10,"value":(op.starts_with("stop") == false).to_string()}]),
+            "spot" | "resume" | "edgeClean" | "carpetClean" | "aiClean" | "customClean" => {
+                let kind = match op {
+                    "spot" => 4,
+                    "customClean" => 6,
+                    "carpetClean" => 8,
+                    "edgeClean" => 9,
+                    "aiClean" => 10,
+                    _ => job.ok_or(CHANGED)?,
+                };
+                json!([{"piid":5,"value":kind},{"piid":28,"value":""}])
+            }
+            _ => json!([]),
+        };
+        link.action(s, a, input)
+    }
+
+    pub fn deerma_tool(&mut self, op: &str, args: &Value) -> Result<Value> {
+        let profile = self.profile()?;
+        if profile.layout != Layout::Deerma || self.remote {
+            return Err(UNAVAILABLE.into());
+        }
+        if op == "details" {
+            let mut link = self.link()?;
+            let props = read(&mut link, &[(4, 1), (4, 4), (4, 5), (2, 40)])?;
+            let quiet = unpack(&props[0], false);
+            let parts = remaining(&props[2]);
+            let existing = read(&mut link, &[(2, 25)]).ok().and_then(|rows| timers(&rows[0]));
+            let schedules = existing.map(|rows| rows.iter().map(|r| {
+                json!({"id":r["id"],"hour":r["hour"],"min":r["min"],"on":r["on"],
+                    "type":r["type"],"repeat":r["repeat"]})
+            }).collect::<Vec<_>>());
+            return Ok(json!({"floors":floors(&props[3]),"quiet":quiet,"parts":parts,"zone":props[1],"schedules":schedules}));
+        }
+        let (s, a) = profile.action(op)?;
+        let (piid, parameter) = match op {
+            "timeZone" => (4, json!(args.as_i64().filter(|n| (-720..=840).contains(n)).ok_or(UNAVAILABLE)?)),
+            "resetPart" => {
+                let part = args.as_str().filter(|name| PARTS.contains(name)).ok_or(UNAVAILABLE)?;
+                let rows = read(&mut self.link()?, &[(4, 5)])?;
+                if remaining(&rows[0])[part].is_number() == false {
+                    return Err(CHANGED.into());
+                }
+                (5, json!(part))
+            }
+            "quietHours" => {
+                let rows = read(&mut self.link()?, &[(4, 1)])?;
+                let mut quiet = unpack(&rows[0], false);
+                if quiet.is_object() == false {
+                    return Err(CHANGED.into());
+                }
+                for (key, max) in [("startHour",23),("startMin",59),("endHour",23),("endMin",59)] {
+                    quiet[key] = json!(number(&args[key], max)?);
+                }
+                if quiet["startHour"] == quiet["endHour"] && quiet["startMin"] == quiet["endMin"] {
+                    return Err(UNAVAILABLE.into());
+                }
+                for key in ["notDust", "notDry", "notCut"] {
+                    if quiet.get(key).is_some() {
+                        quiet[key] = json!(u8::from(args[key].as_bool().ok_or(UNAVAILABLE)?));
+                    }
+                }
+                (1, json!(quiet.to_string()))
+            }
+            "schedule" => {
+                let rows = read(&mut self.link()?, &[(2, 25)])?;
+                let existing = timers(&rows[0]).ok_or(CHANGED)?;
+                let mut timer = schedule(profile, args, &existing)?;
+                if args["action"] == "add" && let Some(rooms) = args.get("rooms") {
+                    let floor = self.floor.filter(|id| *id <= 99).ok_or(CHANGED)?;
+                    let rooms = rooms.as_array().ok_or(UNAVAILABLE)?;
+                    if self.floor_saved != Some(true) || args["floor"] != floor || rooms.is_empty()
+                        || rooms.len() > self.rooms.len()
+                    {
+                        return Err(CHANGED.into());
+                    }
+                    let mut selected = Vec::new();
+                    for room in rooms {
+                        let id = u32::from(number(room, 63)?);
+                        if self.rooms.contains(&id) == false || selected.contains(&id) {
+                            return Err(CHANGED.into());
+                        }
+                        selected.push(id);
+                    }
+                    timer["type"] = json!(2);
+                    timer["mapId"] = json!(floor);
+                    timer["cleanValues"] = json!(selected);
+                }
+                (10, json!(timer.to_string()))
+            }
+            "switchFloor" | "saveFloor" => {
+                let current = self.floor.filter(|id| *id <= 99).ok_or(CHANGED)?;
+                let target = number(args, 99)?;
+                let rows = read(&mut self.link()?, &[(2, 2), (2, 40)])?;
+                if matches!(rows[0].as_u64(), Some(0 | 1 | 9 | 13 | 14)) == false {
+                    return Err(CHANGED.into());
+                }
+                if op == "switchFloor" {
+                    if self.floor_saved != Some(true) || target == current
+                        || floors(&rows[1]).iter().all(|floor| floor["id"] != target)
+                    {
+                        return Err(CHANGED.into());
+                    }
+                } else if target != current || self.floor_saved != Some(false) {
+                    return Err(CHANGED.into());
+                }
+                self.link()?.action(s, a, json!([{"piid":9,"value":target}]))?;
+                self.pending_floor = (op == "switchFloor").then_some(target);
+                self.rooms.clear();
+                return Ok(Value::Null);
+            }
+            "mapName" | "roomName" | "roomOrder" | "roomSettings" => {
+                let floor = self.floor.filter(|id| *id <= 99).ok_or(CHANGED)?;
+                if self.floor_saved != Some(true) || matches!(self.status, 1 | 2 | 9) == false {
+                    return Err(CHANGED.into());
+                }
+                let name = || args["name"].as_str().map(str::trim).filter(|n| {
+                    (1..=24).contains(&n.chars().count()) && n.chars().any(char::is_control) == false
+                }).ok_or(UNAVAILABLE);
+                match op {
+                    "mapName" => {
+                        let title = name()?;
+                        if title.contains(',') || title.contains('_') {
+                            return Err(UNAVAILABLE.into());
+                        }
+                        (17, json!(format!("{floor}_{title}")))
+                    }
+                    "roomName" => {
+                        let room = number(&args["room"], 63)?;
+                        if self.rooms.contains(&u32::from(room)) == false {
+                            return Err(CHANGED.into());
+                        }
+                        let category = number(&args["category"], 255)?;
+                        let info = json!({"mapId":floor,"rooms":[{"roomId":room,"name":name()?,"category":category}]});
+                        (17, json!(info.to_string()))
+                    }
+                    _ => {
+                        let rows = args.as_array().ok_or(UNAVAILABLE)?;
+                        let mut ids = self.rooms.clone();
+                        let mut list = Vec::new();
+                        for room in rows {
+                            let id = number(&room["id"], 63)?;
+                            let index = ids.iter().position(|n| *n == u32::from(id)).ok_or(CHANGED)?;
+                            ids.swap_remove(index);
+                            if op == "roomOrder" {
+                                list.push(id.to_string());
+                            } else {
+                                let [count, mode, wind, water, route] = preferences(profile, room)?;
+                                list.push(format!("{id}_{count}_{mode}_{wind}_{water}_{route}"));
+                            }
+                        }
+                        if rows.is_empty() || ids.is_empty() == false {
+                            return Err(CHANGED.into());
+                        }
+                        let key = if op == "roomOrder" { "order" } else { "custom" };
+                        (10, json!(json!({"mapId":floor,(key):list.join(",")}).to_string()))
+                    }
+                }
+            }
+            _ => return Err(UNAVAILABLE.into()),
+        };
+        self.link()?.action(s, a, json!([{"piid":piid,"value":parameter}]))?;
+        Ok(Value::Null)
+    }
+}
+
+fn number(raw: &Value, max: u8) -> Result<u8> {
+    raw.as_u64().filter(|n| *n <= u64::from(max)).map(|n| n as u8).ok_or_else(|| UNAVAILABLE.into())
+}
+
+fn preferences(profile: &Profile, row: &Value) -> Result<[u8; 5]> {
+    let mut encoded = [0; 5];
+    for (i, key) in ["times","mode","fan","water","route"].iter().enumerate() {
+        let raw = profile.encode(key, number(&row[*key], 4)?)?;
+        encoded[i] = number(&raw, 4)?;
+    }
+    Ok(encoded)
+}
+
+fn unpack(raw: &Value, compressed: bool) -> Value {
+    let plain = inner(raw);
+    if plain.is_array() || plain.is_object() {
+        return plain;
+    }
+    let Ok(bytes) = STANDARD.decode(raw.as_str().unwrap_or_default()) else {
+        return Value::Null;
+    };
+    if compressed {
+        let mut text = Vec::new();
+        let reader: Box<dyn Read + '_> = if bytes.starts_with(&[31, 139]) {
+            Box::new(flate2::read::GzDecoder::new(bytes.as_slice()))
+        } else {
+            Box::new(flate2::read::ZlibDecoder::new(bytes.as_slice()))
+        };
+        if reader.take(65537).read_to_end(&mut text).is_err() || text.len() > 65536 {
+            return Value::Null;
+        }
+        return serde_json::from_slice(&text).unwrap_or_default();
+    }
+    serde_json::from_slice(&bytes).unwrap_or_default()
+}
+
+fn remaining(raw: &Value) -> Value {
+    let mut parts = json!({});
+    if let Some(rows) = unpack(raw, false).as_array() {
+        for row in rows {
+            if let Some(part) = row["type"].as_str().filter(|name| PARTS.contains(name))
+                && let Some(used) = row["used"].as_u64().filter(|n| *n <= 100)
+            {
+                parts[part] = json!(100 - used);
+            }
+        }
+    }
+    parts
+}
+
+fn timers(raw: &Value) -> Option<Vec<Value>> {
+    if raw == "" {
+        return Some(vec![]);
+    }
+    let mut rows = unpack(raw, true);
+    let list = rows.as_array_mut()?;
+    for row in list.iter_mut() {
+        for key in ["on","type","hour","min"] {
+            if let Some(n) = row[key].as_str().and_then(|s| s.parse::<u8>().ok()) {
+                row[key] = json!(n);
+            }
+        }
+        let id = inner(&row["id"]);
+        if id.as_u64().is_none_or(|id| (1..=10).contains(&id) == false) {
+            return None;
+        }
+    }
+    Some(std::mem::take(list))
+}
+
+fn schedule(profile: &Profile, args: &Value, existing: &[Value]) -> Result<Value> {
+    match args["action"].as_str() {
+        Some("add") if existing.len() < 10 => {
+            let id = (1_u8..=10).find(|n| existing.iter().all(|row| inner(&row["id"]) != *n))
+                .ok_or(CHANGED)?.to_string();
+            let hour = number(&args["hour"],23)?;
+            let minute = number(&args["min"],59)?;
+            let repeat = args["repeat"].as_str().filter(|mask| {
+                mask.len() == 8 && mask.bytes().all(|ch| matches!(ch, b'0' | b'1'))
+                    && mask[1..].contains('1')
+                    && (mask.starts_with('1') || mask[1..].matches('1').count() == 1)
+            }).ok_or(UNAVAILABLE)?;
+            let [count, mode, fan, water, route] = preferences(profile, args)?;
+            Ok(json!({"action":"add","id":id,"on":1,"type":1,"repeat":repeat,
+                "hour":hour,"min":minute,"workMode":mode,"fanMode":fan,"waterMode":water,
+                "routePrefer":route,"cleanCount":count,"mapId":"","cleanValues":[]}))
+        }
+        Some("mod" | "del") => {
+            let id = &args["id"];
+            let mut timer = existing.iter().find(|r| &r["id"] == id && r["hour"] == args["hour"]
+                && r["min"] == args["min"] && r["repeat"] == args["repeat"] && r["on"] == args["on"]
+                && r["type"] == args["type"]).ok_or(CHANGED)?.clone();
+            if args["action"] == "del" {
+                Ok(json!({"action":"del","id":id}))
+            } else {
+                if timer["repeat"].as_str().is_none_or(|mask| mask.starts_with('1') == false)
+                    || matches!(timer["on"].as_u64(), Some(0 | 1)) == false
+                {
+                    return Err(CHANGED.into());
+                }
+                timer["action"] = json!("mod");
+                timer["on"] = json!(u8::from(timer["on"] == 0));
+                Ok(timer)
+            }
+        }
+        _ => Err(UNAVAILABLE.into()),
+    }
+}

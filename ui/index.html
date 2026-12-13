@@ -21,6 +21,7 @@
     <script defer src="models.js"></script>
     <script defer src="dreame-models.js"></script>
     <script defer src="showroom.js"></script>
+    <script defer src="deerma.js"></script>
     <script defer src="fleet.js"></script>
     <link rel="stylesheet" href="fleet.css" />
     <link rel="stylesheet" href="network.css" />
@@ -186,6 +187,7 @@
             <button id="follow"><i>navigation</i></button>
             <button id="heat" title="Плотность проходов"><i>flame</i></button>
             <button id="replay" title="Повтор маршрута"><i>history</i></button>
+            <button id="obstacleList" hidden aria-haspopup="dialog"><i>scan-line</i><span></span></button>
             <button id="rrPlan" hidden></button>
             <button id="zone" title="Выделить зону уборки"><i>square-dashed</i>Зона</button>
           </div>
@@ -520,6 +522,14 @@
         </div>
       </aside>
     </main>
+    <dialog id="obstacleDialog" aria-labelledby="obstacleTitle">
+      <div class="modalTitle">
+        <h2 id="obstacleTitle"></h2>
+        <button class="dismiss" aria-label="Закрыть"><i>x</i></button>
+      </div>
+      <p class="note" id="obstacleNote"></p>
+      <div id="obstacleRows"></div>
+    </dialog>
     <dialog id="confirmAction">
       <div class="modalTitle"><h2 id="confirmName"></h2></div>
       <p id="confirmBody"></p>
@@ -535,6 +545,7 @@
       <div class="seg" id="advancedTabs">
         <button data-pane="tune" class="selected">Пылесос</button><button data-pane="jobs">Задания</button
         ><button data-pane="scenes">Сценарии</button>
+        <button data-pane="robotService" hidden>Сервис</button>
       </div>
       <section id="tune">
         <div class="tuneGrid" id="settingsList"></div>
@@ -542,6 +553,7 @@
         <button class="primary" id="applySettings">Применить</button>
       </section>
       <section id="jobs" hidden>
+        <div id="extraJobs"></div>
         <button id="pickZone"><i>square-dashed</i>Выделить зону на карте</button>
         <p>Протяните прямоугольник по полу. Для уборки по координатам нужна актуальная карта Xiaomi Home.</p>
         <button id="spot"><i>crosshair</i>Точечная уборка у робота</button>
@@ -565,6 +577,7 @@
         <button id="saveScene" class="primary">Сохранить на Mac</button>
         <div id="scenarios"></div>
       </section>
+      <section id="robotService" hidden></section>
       <p id="settingsResult" role="status"></p>
     </dialog>
     <dialog id="lab">
@@ -790,6 +803,7 @@
         <button class="dismiss" aria-label="Закрыть"><i>x</i></button>
       </div>
       <p id="dockNote"></p>
+      <dl id="dockReadings"></dl>
       <div id="dockControls"></div>
       <button id="rrDockOpen" hidden></button>
       <div id="rrSettings" hidden></div>

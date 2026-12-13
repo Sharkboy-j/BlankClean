@@ -235,6 +235,38 @@
 #stationPanel {
   width: 390px;
 }
+#dockReadings:not(:empty) {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 7px 12px;
+  background: var(--block);
+  border-radius: 14px;
+  padding: 14px;
+  font-size: 13px;
+}
+#dockReadings:empty {
+  display: none;
+}
+#dockReadings dd {
+  margin: 0;
+  text-align: right;
+  color: var(--soft);
+}
+#dockReadings dd.warning {
+  color: var(--warn);
+}
+#settingsList h3 {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+#settingsList:has(h3) {
+  max-height: 52vh;
+  overflow: auto;
+  padding: 0 6px 6px 0;
+}
 aside:has(#station:not([hidden])) {
   gap: 10px;
 }
@@ -336,4 +368,47 @@ aside:has(#station:not([hidden])) .range {
   #brandName {
     max-width: 91px;
   }
+}
+#robotService {
+  max-height: 55vh;
+  overflow: auto;
+  padding-right: 5px;
+}
+#robotService details {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  font-size: 13px;
+}
+#robotService details details {
+  margin-top: 14px;
+}
+#robotService summary {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+.serviceRow,
+.scheduleDays {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.serviceRow span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.serviceRow button {
+  width: auto;
+  margin: 0;
+  padding: 0 11px;
+}
+.scheduleDays {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.scheduleDays label.switch {
+  flex-direction: column;
+  gap: 6px;
 }

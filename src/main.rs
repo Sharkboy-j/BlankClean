@@ -300,6 +300,9 @@ async fn map_access(app: tauri::AppHandle, unit: String, enabled: bool) -> Resul
             return Err("Для загрузки этой карты нужен сеанс Xiaomi Home.".into());
         }
         robot.map_enabled = enabled;
+        if enabled == false {
+            robot.pending_floor = None;
+        }
         *lock(&state.map)? = None;
         Ok(())
     })
@@ -529,6 +532,14 @@ fn require_unit(robot: &Robot, unit: &str) -> Result<()> {
     }
     Ok(())
 }
+fn require_map(state: &State, robot: &Robot, stamp: Option<u32>) -> Result<()> {
+    let map = lock(&state.map)?;
+    let frame = map.as_ref().ok_or("Сначала загрузите карту.")?;
+    if robot.map_enabled == false || robot.did != frame.did || robot.object != frame.object {
+        return Err("Карта изменилась.".into());
+    }
+    frame.check_stamp(stamp.ok_or("Карта изменилась.")?)
+}
 struct Frame {
     stamp: u32,
     object: String,
@@ -537,12 +548,17 @@ struct Frame {
     bounds: [i32; 4],
 }
 impl Frame {
+    fn check_stamp(&self, stamp: u32) -> Result<()> {
+        if self.stamp != stamp || self.at.elapsed().as_secs() > 150 {
+            return Err("Карта изменилась.".into());
+        }
+        Ok(())
+    }
     fn validate(&self, stamp: u32, area: [i32; 4]) -> Result<()> {
         let [x, y, a, b] = area;
         let [l, d, r, u] = self.bounds;
-        if self.stamp != stamp || self.at.elapsed().as_secs() > 150 {
-            return Err("Обновите карту и снова выделите зону.".into());
-        }
+        self.check_stamp(stamp)
+            .map_err(|_| "Обновите карту и снова выделите зону.")?;
         if x < l
             || y < d
             || a > r
@@ -589,16 +605,22 @@ async fn fetch_map(app: tauri::AppHandle, unit: String) -> Result<Value> {
             if !r.map_enabled {
                 return Err("Загрузка карты из Xiaomi Home выключена.".into());
             }
-            if r.profile()?.map.is_empty() {
+            let profile = r.profile()?;
+            if profile.map.is_empty() {
                 return Err("Нет декодера карты для этой модели.".into());
-            }
-            if r.object.is_empty() {
-                return Err("В Xiaomi Home пока нет сохранённой карты.".into());
             }
             let mut req = lock(&state.cloud)?
                 .clone()
                 .ok_or("Для карты нужен вход по QR-коду.")?;
-            req["object"] = json!(r.object);
+            req["map"] = json!(profile.map);
+            if profile.actions.contains_key("currentMap") {
+                // The MIoT action returns the file name, so there is no need to read property 4.8 separately.
+                req["currentMap"] = json!(profile.action("currentMap")?);
+            } else if r.object.is_empty() {
+                return Err("В Xiaomi Home пока нет сохранённой карты.".into());
+            } else {
+                req["object"] = json!(r.object);
+            }
             req["model"] = json!(r.model);
             (req, r.did, r.object.clone())
         };
@@ -617,10 +639,32 @@ async fn fetch_map(app: tauri::AppHandle, unit: String) -> Result<Value> {
         let mut scene = decoded["scene"].clone();
         let bounds = serde_json::from_value(scene["bounds"].clone()).map_err(|_| FAILED)?;
         let stamp = rand::random::<u32>();
-        let guard = lock(&state.robot)?;
-        let robot = guard.as_ref().ok_or(EXPIRED)?;
+        let mut guard = lock(&state.robot)?;
+        let robot = guard.as_mut().ok_or(EXPIRED)?;
         if !robot.map_enabled || robot.did != did || robot.object != object {
             return Err("Карта обновляется.".into());
+        }
+        let mut result = json!({"png":decoded["png"]});
+        if robot.profile()?.rooms_from_map() {
+            let rooms = decoded["rooms"].as_array().ok_or(FAILED)?;
+            let floor = decoded["floor"].as_u64().and_then(|id| u8::try_from(id).ok());
+            if robot.pending_floor.is_some() && robot.pending_floor != floor {
+                return Err("Карта обновляется.".into());
+            }
+            robot.pending_floor = None;
+            robot.floor = floor;
+            robot.floor_saved = match decoded["saved"].as_u64() {
+                Some(1) => Some(true),
+                Some(0) => Some(false),
+                _ => None,
+            };
+            result["saved"] = json!(robot.floor_saved);
+            robot.rooms = rooms
+                .iter()
+                .filter_map(|room| room["id"].as_u64()?.try_into().ok())
+                .collect();
+            result["rooms"] = decoded["rooms"].clone();
+            result["floor"] = decoded["floor"].clone();
         }
         *lock(&state.map)? = Some(Frame {
             stamp,
@@ -630,7 +674,8 @@ async fn fetch_map(app: tauri::AppHandle, unit: String) -> Result<Value> {
             at: std::time::Instant::now(),
         });
         scene["stamp"] = json!(stamp);
-        Ok(json!({"scene":scene,"png":decoded["png"]}))
+        result["scene"] = scene;
+        Ok(result)
     })
     .await
 }
@@ -657,6 +702,34 @@ async fn diagnose(app: tauri::AppHandle, unit: String) -> Result<Value> {
     .await
 }
 #[tauri::command]
+async fn deerma_tool(
+    app: tauri::AppHandle,
+    unit: String,
+    op: String,
+    args: Value,
+    stamp: Option<u32>,
+) -> Result<Value> {
+    task(move || {
+        let state = app.state::<State>();
+        let mut guard = lock(&state.robot)?;
+        let robot = guard.as_mut().ok_or(EXPIRED)?;
+        require_unit(robot, &unit)?;
+        let edit = matches!(op.as_str(),
+            "roomOrder" | "roomSettings" | "mapName" | "roomName" | "switchFloor" | "saveFloor"
+        );
+        let room_schedule = op == "schedule" && args["action"] == "add" && args.get("rooms").is_some();
+        if edit || room_schedule {
+            require_map(&state, robot, stamp)?;
+        }
+        let result = robot.deerma_tool(&op, &args)?;
+        if edit {
+            *lock(&state.map)? = None;
+        }
+        Ok(result)
+    })
+    .await
+}
+#[tauri::command]
 async fn roborock_tool(
     app: tauri::AppHandle,
     unit: String,
@@ -676,6 +749,7 @@ async fn device(
     op: String,
     value: u8,
     rooms: Vec<u32>,
+    stamp: Option<u32>,
 ) -> Result<Value> {
     task(move || {
         let state = app.state::<State>();
@@ -700,6 +774,9 @@ async fn device(
             annotate(&mut data, robot, lock(&state.cloud)?.is_some());
             return Ok(data);
         } else {
+            if op == "start" && rooms.is_empty() == false && robot.profile()?.rooms_from_map() {
+                require_map(&state, robot, stamp)?;
+            }
             robot.command(&op, value, &rooms)?
         }
         Ok(Value::Null)
@@ -748,6 +825,7 @@ fn main() {
             vendor::roborock_begin,
             vendor::roborock_verify,
             roborock_tool,
+            deerma_tool,
             qr_begin,
             qr_read,
             cancel,

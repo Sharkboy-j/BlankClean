@@ -33,11 +33,19 @@ roborock_names = dict(a11='T7',a14='T7S',a19='S4 Max',a23='T7S Plus',a26='G10S P
     a27='S7 MaxV',a29='G10',a34='Q5',a38='Q7 Max',a40='Q7',a46='G10S',a51='S8',
     a62='S7 Pro Ultra',a65='S7 MaxV Ultra',a70='S8 Pro Ultra',a72='Q5 Pro',
     a73='Q8 Max',a75='Q Revo / P10')
+# In the a2505 MIoT labels, None and Idle both mean idle. Fast means mapping.
+deerma_values = dict(values,
+    status={**statuses,1:"none idle sleeping",3:"breakcharging pointcharg",5:"paused gobasepaused",
+            6:"gocharging godust gocut goremovmop goattachmop",9:"charged bpcharged",
+            14:"washing drying dusting cuting selfcleaning removingmop attachingmop gowatering nodusting nowashingmop nodrying nocutting nowatering"},
+    job={12:"carpet",11:"aihosting",1:"global",2:"zone",3:"area",4:"edge",6:"point",7:"costum",8:"appointment",10:"fast"},
+    carpet={0:"adaptive",1:"evade",2:"ignore",3:"only"})
+
 def kind(p):
     return p['type'].split(':')[3]
 
-def translate(p, key):
-    labels={word:number for number,words in values[key].items() for word in words.split()}
+def translate(p, choices):
+    labels={word:number for number,words in choices.items() for word in words.split()}
     result={}
     for v in p.get('value-list',[]):
         desc=re.sub('[^a-z0-9]','',v['description'].lower())
@@ -47,6 +55,8 @@ def translate(p, key):
 
 def profile(model, spec):
     brand,_,code=model.split('.')
+    deerma = model == 'deerma.vacuum.a2505' and spec['type'] == 'urn:miot-spec-v2:device:vacuum:0000A006:deerma-a2505:1'
+    choices = deerma_values if deerma else values
     modern = brand=='xiaomi' and code in ('ov71gl','d109gl','e101gb','d102gl','ov81gl','ov51gl','ov31gl','ov21gl')
     read,actions,enum,writes,boolean={},{},{},{},[]
     result=dict(name=brands[brand]+' '+(names.get(code,code.upper()) if brand=='xiaomi' else code.upper()),
@@ -73,11 +83,11 @@ def profile(model, spec):
             si,p=props[option]
             if key.endswith('Hours') and p.get('unit') not in ('hours','hour'):continue
             if key=='time' and p.get('unit') not in ('seconds','minutes'):continue
-            if key=='area' and not (modern or code in ['b108gl','c102gl'] or option.startswith('vacuum-extend.')):continue
+            if key=='area' and not (modern or deerma or code in ['b108gl','c102gl'] or option.startswith('vacuum-extend.')):continue
             if key=='volume' and p.get('value-range')!=[0,100,1]:continue
             allowed=[]
-            if key in values:
-                mapping=translate(p,key)
+            if key in choices:
+                mapping=translate(p,choices[key])
                 if len(mapping)<2:continue
                 enum[key]=mapping
                 if len(mapping)==len(set(mapping.values())):allowed=sorted(mapping.values())
@@ -114,6 +124,7 @@ def profile(model, spec):
     for key,prop in dict(route='sweep-route',avoid='obstacle-avoidance-strategy',carpet='carpet-cleaning-method',
                          boost='carpet-boost',deep='carpet-deep-cleaning',first='sweep-carpet-first',
                          padSwing='mop-outer-swing',brushSwing='brush-outswing').items():
+        if deerma and key=='first':continue  # Carpet cleaning order has three settings.
         field(key,'vacuum.'+prop+' vacuum-extend.'+prop,True)
     def action(key, choices):
         for name in choices.split():
@@ -126,6 +137,76 @@ def profile(model, spec):
     action('pause','vacuum.pause-sweeping vacuum.pause')
     action('resume','vacuum.continue-sweep vacuum-extend.continue-sweep')
     action('locate','identify.identify vacuum-extend.find-vacuum audio.position')
+    if deerma:
+        result['name']='DEERMA X90 Ultra'
+        result['layout']='deerma'
+        field('job','vacuum.sweep-type')
+        result['meters']=True
+        for key,name in dict(autoCut='cut-hair-config',cutDuration='frequency-cut-hair-config',
+                resumeAfter='sweep-break-switch',carpetOrder='sweep-carpet-first',autoDry='auto-mop-dry',
+                dryMinutes='drying-time',washMinutes='frequency-mop-wash',dustFrequency='dust-arrest-frequency',
+                detergentAuto='detergent-self-delivery',washTemp='wash-mop-water-temperature',
+                plumbed='auto-water-change-installed',waterCheck='water-check-status',
+                totalSeconds='statistical-cleaning-duration',totalRuns='statistical-cleaning-times',
+                totalArea='statistical-clean-area').items():
+            path='vacuum.'+name
+            field(key,path,True)
+            if path in props:
+                p=props[path][1]
+                if 'write' in p['access'] and p.get('value-list'):
+                    writes[key]=sorted(v['value'] for v in p['value-list'])
+        for key,name in dict(cleanTank='clean-water-cistern',drainTank='drain-cistern',dustBag='dust-bag',
+                washTray='mop-clean-tank',stationError='station-error',baseWater='base-station-water').items():
+            field(key,'robot-extra.'+name)
+        # The robot-extra properties are read-only. Each toggle has a dedicated action.
+        for key,(name,setter) in dict(volume=('volume','volume'),lock=('child-lock','child-lock'),
+                dnd=('disturb-switch','disturb-switch'),multiFloor=('multifloor-switch','multifloor'),
+                saveMap=('map-saved-switch','saved-switch'),autoMop=('auto-mop-disassembly','auto-mop'),
+                removeMop=('remove-mop-carpet','remove-mop'),brushSwing=('edge-brush-sideout','edge-brush-out'),
+                stain=('stain-clean-switch','stain-clean'),aiAvoid=('ai-avoid-switch','ai-avoid-switch'),
+                pets=('pet-env-switch','pet-env-switch'),aiDetect=('ai-env-detect','ai-env-detect'),
+                autoLight=('auto-light-switch','auto-light'),rewash=('heavy-rewash','heavy-rewash')).items():
+            field(key,'robot-extra.'+name)
+            a=acts.get('robot-extra.set-'+setter)
+            if a and key in read and read[key][0]==a[0] and a[2]==[read[key][1]] and (key=='volume' or key in boolean):
+                actions[key]=list(a[:2])
+                writes[key]=[0,100 if key=='volume' else 1]
+        for key,name in dict(cut='start-cut-hair',stopCut='stop-cut-hair',
+                selfClean='start-self-cleaning-of-the-station',stopSelfClean='stop-self-cleaning-of-the-station',
+                checkWater='start-water-self-check',stopWater='cancel-water-self-check',
+                stopWork='stop-working',enter='enter-remote',exit='exit-remote').items():
+            action(key,'vacuum.'+name)
+        for key,name,idx in [('dust','dust-arrest',18),('wash','mop-wash',19),('dry','dry',20)]:
+            if acts.get('vacuum.start-'+name)==(2,idx,[10]):
+                actions[key]=[2,idx]
+                actions['stop'+key.title()]=[2,idx]
+        action('fastMap','robot-extra.fast-building')
+        action('cleanMap','robot-extra.clean-building')
+        field('checkStep','vacuum.water-check-list')
+        # Actions 2.26 and 2.33 share a name, so check both the action ID and its inputs.
+        vacuum_actions={a['iid']:a.get('in',[]) for s in spec['services'] if s['iid']==2 for a in s.get('actions',[])}
+        if vacuum_actions.get(26)==[39]:
+            actions['drive']=[2,26]
+        for key,name,si,ai,pi in [
+                ('schedule','modify-order-clean',2,24,10),('quietHours','set-disturb-time',4,24,1),
+                ('resetPart','reset-consumable',4,25,5),('mapName','set-map-name',4,10,17),
+                ('roomName','set-room-info',4,11,17),('timeZone','sync-time-zone',4,22,4),
+                ('switchFloor','switch-map',4,7,9),('saveFloor','saved-map',4,4,9)]:
+            if acts.get(('vacuum.' if si==2 else 'robot-extra.')+name)==(si,ai,[pi]):
+                actions[key]=[si,ai]
+        if vacuum_actions.get(33)==[10]:
+            actions['roomOrder']=[2,33]
+            actions['roomSettings']=[2,33]
+        if acts.get('vacuum.start-custom-sweep')==(2,4,[5,28]):
+            for key in ['spot','resume','edgeClean','carpetClean','aiClean','customClean']:
+                actions[key]=[2,4]
+        if acts.get('robot-extra.get-current-map')==(4,1,[]):
+            action('currentMap','robot-extra.get-current-map')
+            result['map']='deerma'
+            result['mapIntervalMs']=5000
+            if acts.get('vacuum.start-custom-sweep')==(2,4,[5,28]):
+                actions['rooms']=[2,4]
+                actions['zone']=[2,4]
     if 'vacuum-extend.stop-clean' in acts and (brand=='dreame' or code=='c102gl'):
         action('stop','vacuum-extend.stop-clean')
         action('pause','vacuum.stop-sweeping')
