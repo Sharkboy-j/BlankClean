@@ -1,20 +1,80 @@
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/hero-dark-ru.png"><img src="docs/art/hero-light-ru.png" width="100%" alt="BlankClean — управление роботами-пылесосами Xiaomi, Dreamehome (бета), MOVAhome (бета) и Roborock (бета) с компьютера"></picture>
+  <picture>
+    <source media="(max-width: 700px)" srcset="docs/art/readme/cover-ru-mobile.png">
+    <img src="docs/art/readme/cover-ru.png" width="100%" alt="BlankClean — управление роботами-пылесосами Xiaomi, Dreame, Roborock и MOVA на macOS, Windows и Linux.">
+  </picture>
 </p>
 
 <p align="center">
-  <a href="https://github.com/tbhworld/BlankClean/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/tbhworld/BlankClean?label=release&amp;style=flat&amp;labelColor=303b4b&amp;color=2272d5"></a>  <a href="https://github.com/tbhworld/BlankClean/releases/latest"><img alt="downloads" src="https://img.shields.io/github/downloads/tbhworld/BlankClean/total?label=downloads&amp;style=flat&amp;labelColor=303b4b&amp;color=187990"></a>  <a href="https://github.com/tbhworld/BlankClean/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/tbhworld/BlankClean?label=stars&amp;style=flat&amp;labelColor=303b4b&amp;color=966716"></a>  <a href="https://github.com/tbhworld/BlankClean/actions/workflows/desktop.yml"><img alt="build" src="https://img.shields.io/github/actions/workflow/status/tbhworld/BlankClean/desktop.yml?label=build&amp;style=flat&amp;labelColor=303b4b&amp;color=238458"></a>
+  <a href="https://github.com/tbhworld/BlankClean/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/tbhworld/BlankClean?label=release&amp;style=flat&amp;labelColor=303b4b&amp;color=2272d5"></a>&nbsp;<a href="https://github.com/tbhworld/BlankClean/releases/latest"><img alt="downloads" src="https://img.shields.io/github/downloads/tbhworld/BlankClean/total?label=downloads&amp;style=flat&amp;labelColor=303b4b&amp;color=187990"></a>  <a href="https://github.com/tbhworld/BlankClean/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/tbhworld/BlankClean?label=stars&amp;style=flat&amp;labelColor=303b4b&amp;color=966716"></a>&nbsp;<a href="https://github.com/tbhworld/BlankClean/actions/workflows/desktop.yml"><img alt="build" src="https://img.shields.io/github/actions/workflow/status/tbhworld/BlankClean/desktop.yml?label=build&amp;style=flat&amp;labelColor=303b4b&amp;color=238458"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.4.3/BlankClean-macOS-arm64.zip"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/mac-dark.png"><img src="docs/art/mac-light.png" width="31.3%" alt="Скачать для macOS · Apple silicon"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.4.3/BlankClean_1.4.3_x64-setup.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/win-dark.png"><img src="docs/art/win-light.png" width="31.3%" alt="Скачать для Windows · x64"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.4.3/BlankClean_1.4.3_amd64.AppImage"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/art/linux-dark.png"><img src="docs/art/linux-light.png" width="31.3%" alt="Скачать для Linux · AppImage"></picture></a>
+  <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.4.3/BlankClean-macOS-arm64.zip"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/mac-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/mac-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/mac-dark.png"><img src="docs/art/mac-light.png" width="31.3%" alt="Скачать для macOS · Apple silicon"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.4.3/BlankClean_1.4.3_x64-setup.exe"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/win-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/win-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/win-dark.png"><img src="docs/art/win-light.png" width="31.3%" alt="Скачать для Windows · x64"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.4.3/BlankClean_1.4.3_amd64.AppImage"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/linux-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/linux-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/linux-dark.png"><img src="docs/art/linux-light.png" width="31.3%" alt="Скачать для Linux · AppImage"></picture></a>
 </p>
 
 <p align="center">
-  <a href="README.md"><strong>English</strong></a> &nbsp; · &nbsp; <a href="https://tbhworld.github.io/BlankClean/ru/">Сайт проекта</a> &nbsp; · &nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/latest">Все версии</a> &nbsp; · &nbsp; <a href="#подключение">Подключение</a> &nbsp; · &nbsp; <a href="https://github.com/tbhworld/BlankClean/issues/new">Сообщить об ошибке</a>
+  <a href="README.md"><strong>English</strong></a> &nbsp; · &nbsp; <a href="https://tbhworld.github.io/BlankClean/ru/">Сайт</a> &nbsp; · &nbsp; <a href="https://tbhworld.github.io/BlankClean/ru/#models">Найти&nbsp;модель</a> &nbsp; · &nbsp; <a href="#подключение">Подключение</a> &nbsp; · &nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/latest">Все&nbsp;сборки</a>
 </p>
 
-## [BlankClean 1.4.3 · MOVAhome, карты и обновления](https://github.com/tbhworld/BlankClean/releases/tag/v1.4.3)
+<p align="center">
+  <picture>
+    <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/metrics-ru-dark-mobile.png">
+    <source media="(max-width: 700px)" srcset="docs/art/readme/metrics-ru-light-mobile.png">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/art/readme/metrics-ru-dark.png">
+    <img src="docs/art/readme/metrics-ru-light.png" width="100%" alt="335 профилей · 4 экосистемы · 3 платформы · лицензия MIT">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/art/readme/still-ru.png">
+    <img src="docs/art/readme/tour-ru.gif" width="100%" alt="Деморежим BlankClean. Поворот 3D-карты, повтор маршрута и выделение участка для уборки.">
+  </picture>
+</p>
+
+<p align="center">
+  Откройте <strong>Демо</strong>, чтобы изучить карту без подключения робота.
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/features-ru-dark-mobile.png">
+    <source media="(max-width: 700px)" srcset="docs/art/readme/features-ru-light-mobile.png">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/art/readme/features-ru-dark.png">
+    <img src="docs/art/readme/features-ru-light.png" width="100%" alt="Поворот карты и уборка зон, цели на неделю, управление по Wi-Fi, ресурс щёток и фильтра, проверка подписи обновлений и отключение облака.">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="docs/overview-ru.png">Обзор</a> &nbsp; · &nbsp; <a href="docs/art/readme/still-ru.png">Карта</a> &nbsp; · &nbsp; <a href="docs/activity-ru.png">Активность</a> &nbsp; · &nbsp; <a href="docs/health-ru.png">Состояние&nbsp;робота</a>
+</p>
+
+## Совместимость
+
+[Найдите робота по названию или коду модели](https://tbhworld.github.io/BlankClean/ru/#models). Для входа выберите приложение, к которому уже привязан робот.
+
+| Подключение | Как войти | Возможности |
+| --- | --- | --- |
+| **Xiaomi Home / miIO** | QR-код или IP и токен | Управление в домашней сети, диагностика и выбор комнат на совместимых моделях |
+| [**Dreamehome**](docs/dreamehome.md#русский) · Бета | Регион и аккаунт Dreamehome | Карты, комнаты и зоны. Пульт доступен на L50s Pro Ultra и Complete |
+| [**MOVAhome**](docs/dreamehome.md#русский) · Бета | Регион и аккаунт MOVAhome | Управление, карты и выбор комнат на поддерживаемых моделях |
+| [**Roborock**](docs/roborock.md#русский) · Бета | Код из письма | Управление и история. Для карт нужен протокол V1 |
+
+В каталоге 173 локальных профиля, 43 профиля Dreamehome и 119 профилей MOVA. У одной модели бывает несколько региональных кодов. Для Roborock совместимость определяется после входа. Функции зависят от прошивки.
+
+## Подключение
+
+1. Установите [BlankClean для своей системы](https://github.com/tbhworld/BlankClean/releases/latest). Для перехода с версии 1.3 или ниже обновитесь вручную один раз.
+2. Нажмите **Подключить**. Для локального управления подключите компьютер и робота к одной сети Wi-Fi. Выберите найденного робота или введите IP вручную. Понадобится токен miIO из 32 шестнадцатеричных символов. Для входа через облако выберите свой сервис в том же окне.
+3. Оставьте включённым сохранение подключения для автовхода. В **Обзор → Возможности** проверьте, какие команды доступны вашему роботу.
+
+Язык можно сменить в настройках по значку монитора. В режиме **Только локальная сеть** отключены вход через облако, загрузка карт из облака и проверка обновлений.
+
+## Подробнее
+
+<details>
+<summary><strong>Что нового в 1.4.3</strong></summary>
 
 **Переход с 1.3 и более ранних версий.** Скачайте и установите 1.4.3 вручную один раз. Дальше приложение проверяет GitHub при запуске и каждые 30 минут, пока открыто. В разделе **Настройки → Обновления** можно включить фоновую загрузку. BlankClean проверит подпись пакета и запросит подтверждение установки. [Как работают обновления](docs/updates.md)
 
@@ -22,44 +82,9 @@
 
 **Карта и управление.** Поворачивайте план в 2D и следите за движением робота в 3D. На поддерживаемых картах можно выделить зону уборки. Исправили продолжение уборки комнат после паузы и добавили проверку статуса после команды «Стоп». Для L50s Pro Ultra и Complete уточнили масштаб робота и базы и добавили экспериментальный пульт. [Возможности и ограничения](docs/dreamehome.md#русский)
 
-## Что умеет BlankClean
+[Список изменений и загрузки](https://github.com/tbhworld/BlankClean/releases/tag/v1.4.3)
 
-<p align="center">
-  <a href="docs/overview-ru.png"><img width="48.5%" src="docs/overview-ru.png" alt="Управление роботом"></a>&nbsp; <a href="docs/map-ru.png"><img width="48.5%" src="docs/map-ru.png" alt="Карта квартиры"></a>
-</p>
-
-**Управление по Wi-Fi.** Найдите робота в домашней сети, проверьте заряд и выберите комнаты. Если включён автовход, BlankClean попробует найти сохранённого робота даже после смены IP-адреса.
-
-**Карта и маршруты.** Вращайте 3D-план, смотрите повтор уборки и проверяйте, где робот проехал несколько раз. Для свежей карты нужна совместимая модель и вход в Xiaomi Home, Dreamehome, MOVAhome или Roborock. Сохранённый план доступен без облака.
-
-**Возможности робота.** На экране «Обзор» откройте «Возможности». Можно узнать, какие команды доступны по профилю, какие показания пришли от пылесоса и для чего требуется облако.
-
-## [Что нового в v1.1](https://github.com/tbhworld/BlankClean/releases/tag/v1.1.0)
-
-<p align="center">
-  <a href="docs/activity-ru.png"><img width="48.5%" src="docs/activity-ru.png" alt="Недельные цели и календарь уборок"></a>&nbsp; <a href="docs/health-ru.png"><img width="48.5%" src="docs/health-ru.png" alt="Паспорт здоровья робота"></a>
-</p>
-
-- **Аналитика → Активность.** Задайте цели на неделю, выберите день в календаре и сохраните итоги месяца в PNG. В отчёт входят общие цифры без карты и названий комнат.
-- **Аналитика → Здоровье.** Сравнивайте расход заряда и следите за ресурсом щёток, фильтра и салфеток. Если робот передаёт остаток в часах, приложение сможет оценить дату замены по истории уборок.
-- **Карта → Разбор карты.** Сравнивайте маршруты, смотрите частоту проходов за период до 30 дней, отмечайте мебель и привязывайте комнаты. Пробел означает, что проход не записан.
-- **Настройки → Основные.** Включите предупреждения о возможном застревании и низком ресурсе деталей. Напоминание проверить пылесборник срабатывает после выбранного числа уборок.
-- **Настройки → Конфиденциальность.** Режим «Только локальная сеть» завершает сеансы Dreamehome, MOVAhome и Roborock, блокирует вход в облако, запросы карт и проверку обновлений. Счётчик показывает число облачных запросов с запуска приложения.
-
-## Подключение
-
-**Roborock** · [Вход по коду из письма](docs/roborock.md#русский). Для подключения нужен интернет. На совместимых Q7 и Q10 с протоколом B01 доступны облачное управление и история уборок. Карты поддерживают только модели V1.
-
-**Dreamehome / MOVAhome** · [Вход и выбор робота](docs/dreamehome.md#русский)
-
-**Локальное подключение и Xiaomi Home**
-
-1. Подключите настроенного робота и компьютер к одной домашней сети. Если система запросит доступ к локальной сети, разрешите его для BlankClean.
-2. Нажмите **Подключить** и выберите найденного робота. Если роутер блокирует поиск, нажмите **Подключить вручную · IP и токен**.
-3. Для локального управления без входа в Xiaomi Home введите токен miIO из 32 шестнадцатеричных символов. Автопоиск определяет только адрес робота. На совместимых моделях также можно войти по QR-коду на вкладке **Xiaomi Home**.
-4. Сохраните подключение и включите **Автовход при запуске**, чтобы восстановить связь после перезапуска. Команды уборки автоматически не повторяются.
-
-В режиме **Демо** можно всё посмотреть без робота. Чтобы сменить язык, нажмите **значок монитора → Язык интерфейса**. Если смена языка может прервать временное подключение или текущую задачу, выбор применится при следующем запуске.
+</details>
 
 <details>
 <summary><strong>Скачать и установить</strong></summary>
@@ -77,9 +102,20 @@
 </details>
 
 <details>
-<summary><strong>Совместимые модели и работа без облака</strong></summary>
+<summary><strong>Активность, обслуживание и уведомления</strong></summary>
 
-В каталоге 1.4.3 есть 173 локальных профиля, 43 профиля Dreamehome и 119 профилей MOVA. У одной модели бывает несколько региональных кодов. Новые облачные функции проверены на симуляторе. Набор функций зависит от модели, прошивки и локального протокола. На настоящем S40 Pro с Mac проверено обнаружение и чтение состояния. Сборки для Windows и Linux прошли тесты с имитатором. На скриншотах показаны демоданные.
+- **Аналитика → Активность.** Задайте цели на неделю, выберите день в календаре и сохраните итоги месяца в PNG. В отчёт входят общие цифры без карты и названий комнат.
+- **Аналитика → Здоровье.** Сравнивайте расход заряда и следите за ресурсом щёток, фильтра и салфеток. Если робот передаёт остаток в часах, приложение сможет оценить дату замены по истории уборок.
+- **Карта → Разбор карты.** Сравнивайте маршруты, смотрите частоту проходов за период до 30 дней, отмечайте мебель и привязывайте комнаты. Пробел означает, что проход не записан.
+- **Настройки → Основные.** Включите предупреждения о возможном застревании и низком ресурсе деталей. Напоминание проверить пылесборник срабатывает после выбранного числа уборок.
+- **Настройки → Конфиденциальность.** Режим «Только локальная сеть» завершает сеансы Dreamehome, MOVAhome и Roborock, блокирует вход в облако, запросы карт и проверку обновлений. Счётчик показывает число облачных запросов с запуска приложения.
+
+</details>
+
+<details>
+<summary><strong>Карты, работа без облака и тестирование</strong></summary>
+
+Новые облачные функции проверены на симуляторе. Набор функций зависит от модели, прошивки и локального протокола. На настоящем S40 Pro с Mac проверено обнаружение и чтение состояния. Сборки для Windows и Linux прошли тесты с имитатором. На скриншотах показаны демоданные.
 
 Для уборки по комнатам через Dreamehome, MOVAhome и Roborock нужна карта с комнатами. При локальном подключении достаточно списка комнат от робота. Чтобы отключить загрузку карты из облака, откройте **Подключение** и выключите загрузку карты своего сервиса. Настройки самого робота при этом сохраняются. Откройте **Карта → План на Mac** или **План на компьютере**, чтобы импортировать снимок экрана или сохранить карту. BlankClean также может взять план из записанного маршрута. На статичном плане выделение зон отключено.
 
@@ -97,6 +133,8 @@
 Проверяйте отчёт перед отправкой. Не публикуйте токены, QR-коды, адреса, планы квартиры или личные журналы.
 
 </details>
+
+[Сообщить об ошибке](https://github.com/tbhworld/BlankClean/issues/new) · [Обсуждения](https://github.com/tbhworld/BlankClean/discussions)
 
 ## Разработка
 
