@@ -42,10 +42,7 @@ one('header').addEventListener('focusout', (e) => {
 
 function platform() {
   const ua = navigator.userAgent
-  if (
-    /android|mobile|iphone|ipad|ipod|CrOS/i.test(ua) ||
-    (/Mac/i.test(ua) && navigator.maxTouchPoints > 1)
-  )
+  if (/android|mobile|iphone|ipad|ipod|CrOS/i.test(ua) || (/Mac/i.test(ua) && navigator.maxTouchPoints > 1))
     return null
   if (/Macintosh|Mac OS X/.test(ua)) return 'mac'
   if (/Windows/.test(ua)) return 'win'
@@ -86,12 +83,16 @@ const normalize = (s) =>
     .replace(/сяоми|ксяоми|ксиаоми/g, 'xiaomi')
     .replace(/дрими|дрим/g, 'dreame')
     .replace(/мова/g, 'mova')
+    .replace(/трувер|тровер/g, 'trouver')
+    .replace(/эковакс/g, 'ecovacs')
+    .replace(/туя/g, 'tuya')
     .replace(/robot vacuum|робот-пылесос/g, '')
     .replace(/[^a-z0-9+а-яё]/g, '')
-const entries = JSON.parse(one('#catalog').textContent).map(([name, id, type]) => ({
+const entries = JSON.parse(one('#catalog').textContent).map(([name, id, type, basic]) => ({
   name,
   id,
   type,
+  basic,
   label: normalize(name),
   key: normalize(id),
 }))
@@ -99,6 +100,7 @@ const examples = all('.examples button')
 const local = t('Local Wi-Fi · IP and miIO token', 'Локальная сеть · IP и токен miIO')
 const beta = t('Beta', 'Бета')
 const accountGuide = one('#models .inline').href
+const newGuide = one('#accounts').href
 const homeGuide = one('.guides a').href
 
 function element(tag, value) {
@@ -123,17 +125,37 @@ function renderResults() {
     const count = (type) => entries.filter((e) => e.type === type).length
     results.append(
       element('p', t('Local profiles', 'Локальные профили') + ' · ' + count('local')),
-      element('p', 'Dreamehome · ' + count('dreame') + t(' profiles', ' профиля') + ' · ' + beta),
-      element('p', 'MOVAhome · ' + count('mova') + t(' profiles', ' профилей') + ' · ' + beta),
+      element('p', 'Dreamehome · ' + count('dreame') + ' · ' + beta),
+      element('p', 'MOVAhome · ' + count('mova') + ' · ' + beta),
+      element('p', 'TROUVER · ' + count('trouver') + ' · ' + beta),
       element(
         'p',
-        t(
-          'Roborock checks compatibility after sign-in.',
-          'Совместимость с Roborock проверяется после входа.',
-        ),
+        t('Checked after sign-in', 'Проверка после входа') +
+          ' — Roborock, ECOVACS HOME, Eufy Clean, Smart Life / Tuya.',
       ),
     )
     return
+  }
+  for (const [pattern, name, details] of [
+    [
+      /^(ecovacs|deebot)/,
+      'ECOVACS HOME',
+      t('Compatible DEEBOT models with MQTT.', 'Совместимые DEEBOT с MQTT.'),
+    ],
+    [/^eufy/, 'Eufy Clean', t('Requires the newer MQTT protocol.', 'Нужен новый протокол MQTT.')],
+    [
+      /^(tuya|smartlife)/,
+      'Smart Life / Tuya',
+      t('User code and QR sign-in.', 'Вход по коду пользователя и QR-коду.'),
+    ],
+  ]) {
+    if (pattern.test(q))
+      row(
+        name + ' · ' + beta,
+        details + t(' Check after sign-in. No maps.', ' Проверка после входа. Без карт.'),
+        t('How to connect', 'Как подключить'),
+        newGuide,
+      )
   }
   const exact = entries.filter((e) => e.label === q || e.key === q)
   const found = exact.length ? exact : entries.filter((e) => e.label.includes(q) || e.key.includes(q))
@@ -154,21 +176,28 @@ function renderResults() {
   }
   const groups = new Map()
   for (const e of found) {
-    const key = e.type + '/' + e.name
+    const key = e.type + '/' + e.name + '/' + e.basic
     if (!groups.has(key)) groups.set(key, { ...e, ids: [] })
     groups.get(key).ids.push(e.id)
   }
   for (const e of groups.values()) {
-    const cloud = { dreame: 'Dreamehome', mova: 'MOVAhome' }[e.type]
-    row(e.name, e.ids.join(' · '), cloud ? cloud + ' · ' + beta : local, cloud ? homeGuide : '#help')
+    const cloud = { dreame: 'Dreamehome', mova: 'MOVAhome', trouver: 'TROUVER' }[e.type]
+    const details =
+      (e.basic ? t('Basic controls only · ', 'Только базовые команды · ') : '') + e.ids.join(' · ')
+    row(
+      e.name,
+      details,
+      cloud ? cloud + ' · ' + beta : local,
+      e.type === 'trouver' ? newGuide : cloud ? homeGuide : '#help',
+    )
   }
   if (!results.childElementCount)
     results.append(
       element(
         'p',
         t(
-          'No profile found. Try the model ID from your vacuum’s mobile app. Roborock accounts are checked separately after sign-in.',
-          'Профиль не найден. Попробуйте код модели из мобильного приложения. Роботы из аккаунта Roborock проверяются отдельно после входа.',
+          'No profile found. Try the model ID from your vacuum’s mobile app. Roborock, ECOVACS, Eufy and Tuya are checked after sign-in.',
+          'Профиль не найден. Попробуйте код модели из мобильного приложения. Roborock, ECOVACS, Eufy и Tuya проверяются после входа.',
         ),
       ),
     )

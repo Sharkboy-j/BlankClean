@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(max-width: 700px)" srcset="docs/art/readme/cover-ru-mobile.png">
-    <img src="docs/art/readme/cover-ru.png" width="100%" alt="BlankClean — управление роботами-пылесосами Xiaomi, Dreame, Roborock и MOVA на macOS, Windows и Linux.">
+    <img src="docs/art/readme/cover-ru.png" width="100%" alt="BlankClean — управление роботами-пылесосами Xiaomi, Dreame, Roborock, MOVA, TROUVER, ECOVACS, Eufy и Tuya на macOS, Windows и Linux.">
   </picture>
 </p>
 
@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.4.3/BlankClean-macOS-arm64.zip"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/mac-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/mac-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/mac-dark.png"><img src="docs/art/mac-light.png" width="31.3%" alt="Скачать для macOS · Apple silicon"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.4.3/BlankClean_1.4.3_x64-setup.exe"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/win-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/win-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/win-dark.png"><img src="docs/art/win-light.png" width="31.3%" alt="Скачать для Windows · x64"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.4.3/BlankClean_1.4.3_amd64.AppImage"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/linux-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/linux-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/linux-dark.png"><img src="docs/art/linux-light.png" width="31.3%" alt="Скачать для Linux · AppImage"></picture></a>
+  <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.5.0/BlankClean-macOS-arm64.zip"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/mac-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/mac-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/mac-dark.png"><img src="docs/art/mac-light.png" width="31.3%" alt="Скачать для macOS · Apple silicon"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.5.0/BlankClean_1.5.0_x64-setup.exe"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/win-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/win-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/win-dark.png"><img src="docs/art/win-light.png" width="31.3%" alt="Скачать для Windows · x64"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.5.0/BlankClean_1.5.0_amd64.AppImage"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/linux-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/linux-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/linux-dark.png"><img src="docs/art/linux-light.png" width="31.3%" alt="Скачать для Linux · AppImage"></picture></a>
 </p>
 
 <p align="center">
@@ -22,7 +22,7 @@
     <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/metrics-ru-dark-mobile.png">
     <source media="(max-width: 700px)" srcset="docs/art/readme/metrics-ru-light-mobile.png">
     <source media="(prefers-color-scheme: dark)" srcset="docs/art/readme/metrics-ru-dark.png">
-    <img src="docs/art/readme/metrics-ru-light.png" width="100%" alt="335 профилей · 4 экосистемы · 3 платформы · лицензия MIT">
+    <img src="docs/art/readme/metrics-ru-light.png" width="100%" alt="1 004 профиля · 8 сервисов · 3 платформы · лицензия MIT">
   </picture>
 </p>
 
@@ -60,8 +60,14 @@
 | [**Dreamehome**](docs/dreamehome.md#русский) · Бета | Регион и аккаунт Dreamehome | Карты, комнаты и зоны. Пульт доступен на L50s Pro Ultra и Complete |
 | [**MOVAhome**](docs/dreamehome.md#русский) · Бета | Регион и аккаунт MOVAhome | Управление, карты и выбор комнат на поддерживаемых моделях |
 | [**Roborock**](docs/roborock.md#русский) · Бета | Код из письма | Управление и история. Для карт нужен протокол V1 |
+| [**TROUVER**](docs/accounts.md#русский) · Бета | Регион и аккаунт TROUVER | Базовые команды, на совместимых моделях карты и уборка комнат |
+| [**ECOVACS HOME**](docs/accounts.md#русский) · Бета | Страна, почта, пароль и код при запросе | Состояние и базовые команды для совместимых DEEBOT с MQTT |
+| [**Eufy Clean**](docs/accounts.md#русский) · Бета | Почта и пароль | Управление моделями с новым протоколом MQTT |
+| [**Smart Life / Tuya**](docs/accounts.md#русский) · Бета | Код пользователя и QR-код | Команды, которые поддерживает выбранный робот |
 
-В каталоге 173 локальных профиля, 43 профиля Dreamehome и 119 профилей MOVA. У одной модели бывает несколько региональных кодов. Для Roborock совместимость определяется после входа. Функции зависят от прошивки.
+**1 004 профиля** включают 268 локальных, 560 Dreamehome, 149 MOVAhome и 27 TROUVER. Региональные варианты считаются отдельно. У 202 профилей доступны только базовые команды. Для облачных подключений Roborock, ECOVACS, Eufy и Tuya совместимость проверяется после входа.
+
+Четыре новых подключения проверены на симуляторе. У ECOVACS, Eufy и Tuya пока нет карт. При входе в Tuya проверьте разрешения. Подтверждение может отображаться от имени **Home Assistant** и предоставлять доступ **ко всем устройствам дома**.
 
 ## Подключение
 
@@ -74,15 +80,13 @@
 ## Подробнее
 
 <details>
-<summary><strong>Что нового в 1.4.3</strong></summary>
+<summary><strong>Что нового в 1.5.0</strong></summary>
 
-**Переход с 1.3 и более ранних версий.** Скачайте и установите 1.4.3 вручную один раз. Дальше приложение проверяет GitHub при запуске и каждые 30 минут, пока открыто. В разделе **Настройки → Обновления** можно включить фоновую загрузку. BlankClean проверит подпись пакета и запросит подтверждение установки. [Как работают обновления](docs/updates.md)
+В окне **«Добавить робота»** теперь восемь сервисов, поиск по сети и вход по IP и токену. Добавлены TROUVER, ECOVACS HOME, Eufy Clean и Smart Life / Tuya. Можно выбрать робота и сохранить сеанс. В каталог вошли 669 новых профилей, в том числе модели Narwal, Viomi, Smartmi и Deerma.
 
-**MOVAhome и Dreamehome (бета).** Добавили отдельный вход в MOVAhome, 119 профилей MOVA и шесть профилей Dreame D9 Max. Выбирайте сервис, к которому уже привязан пылесос. В окне подключения появятся найденные роботы и подсказки при ошибках. Каждому роботу можно дать имя.
+**Обновление с 1.4.3.** Откройте **Настройки → Обновления**. Приложение проверяет GitHub при запуске и каждые 30 минут. Установка требует подтверждения. Для версии 1.3 и более ранних нужна ручная установка. [Как работают обновления](docs/updates.md)
 
-**Карта и управление.** Поворачивайте план в 2D и следите за движением робота в 3D. На поддерживаемых картах можно выделить зону уборки. Исправили продолжение уборки комнат после паузы и добавили проверку статуса после команды «Стоп». Для L50s Pro Ultra и Complete уточнили масштаб робота и базы и добавили экспериментальный пульт. [Возможности и ограничения](docs/dreamehome.md#русский)
-
-[Список изменений и загрузки](https://github.com/tbhworld/BlankClean/releases/tag/v1.4.3)
+[Список изменений и загрузки](https://github.com/tbhworld/BlankClean/releases/tag/v1.5.0)
 
 </details>
 
@@ -91,9 +95,9 @@
 
 | Система | Пакет | Где хранится подключение |
 | --- | --- | --- |
-| macOS 14+ · Apple silicon | [ZIP](https://github.com/tbhworld/BlankClean/releases/download/v1.4.3/BlankClean-macOS-arm64.zip) | Связка ключей |
-| Windows x64 · WebView2 | [EXE](https://github.com/tbhworld/BlankClean/releases/download/v1.4.3/BlankClean_1.4.3_x64-setup.exe) или [MSI](https://github.com/tbhworld/BlankClean/releases/download/v1.4.3/BlankClean_1.4.3_x64_en-US.msi) | Диспетчер учётных данных |
-| Linux x86-64 | [AppImage](https://github.com/tbhworld/BlankClean/releases/download/v1.4.3/BlankClean_1.4.3_amd64.AppImage), [DEB](https://github.com/tbhworld/BlankClean/releases/download/v1.4.3/BlankClean_1.4.3_amd64.deb) или [RPM](https://github.com/tbhworld/BlankClean/releases/download/v1.4.3/BlankClean-1.4.3-1.x86_64.rpm) | Secret Service |
+| macOS 14+ · Apple silicon | [ZIP](https://github.com/tbhworld/BlankClean/releases/download/v1.5.0/BlankClean-macOS-arm64.zip) | Связка ключей |
+| Windows x64 · WebView2 | [EXE](https://github.com/tbhworld/BlankClean/releases/download/v1.5.0/BlankClean_1.5.0_x64-setup.exe) или [MSI](https://github.com/tbhworld/BlankClean/releases/download/v1.5.0/BlankClean_1.5.0_x64_en-US.msi) | Диспетчер учётных данных |
+| Linux x86-64 | [AppImage](https://github.com/tbhworld/BlankClean/releases/download/v1.5.0/BlankClean_1.5.0_amd64.AppImage), [DEB](https://github.com/tbhworld/BlankClean/releases/download/v1.5.0/BlankClean_1.5.0_amd64.deb) или [RPM](https://github.com/tbhworld/BlankClean/releases/download/v1.5.0/BlankClean-1.5.0-1.x86_64.rpm) | Secret Service |
 
 Версия для Mac подписана локально без нотариализации Apple. Установщики для Windows без подписи издателя. В Linux для сохранения входа разблокируйте Secret Service. Если хранилище недоступно, подключение работает в текущем сеансе.
 
@@ -108,7 +112,7 @@
 - **Аналитика → Здоровье.** Сравнивайте расход заряда и следите за ресурсом щёток, фильтра и салфеток. Если робот передаёт остаток в часах, приложение сможет оценить дату замены по истории уборок.
 - **Карта → Разбор карты.** Сравнивайте маршруты, смотрите частоту проходов за период до 30 дней, отмечайте мебель и привязывайте комнаты. Пробел означает, что проход не записан.
 - **Настройки → Основные.** Включите предупреждения о возможном застревании и низком ресурсе деталей. Напоминание проверить пылесборник срабатывает после выбранного числа уборок.
-- **Настройки → Конфиденциальность.** Режим «Только локальная сеть» завершает сеансы Dreamehome, MOVAhome и Roborock, блокирует вход в облако, запросы карт и проверку обновлений. Счётчик показывает число облачных запросов с запуска приложения.
+- **Настройки → Конфиденциальность.** Режим «Только локальная сеть» завершает облачные сеансы, блокирует вход в облако, запросы карт и проверку обновлений. Счётчик показывает число облачных запросов с запуска приложения.
 
 </details>
 
@@ -117,7 +121,7 @@
 
 Новые облачные функции проверены на симуляторе. Набор функций зависит от модели, прошивки и локального протокола. На настоящем S40 Pro с Mac проверено обнаружение и чтение состояния. Сборки для Windows и Linux прошли тесты с имитатором. На скриншотах показаны демоданные.
 
-Для уборки по комнатам через Dreamehome, MOVAhome и Roborock нужна карта с комнатами. При локальном подключении достаточно списка комнат от робота. Чтобы отключить загрузку карты из облака, откройте **Подключение** и выключите загрузку карты своего сервиса. Настройки самого робота при этом сохраняются. Откройте **Карта → План на Mac** или **План на компьютере**, чтобы импортировать снимок экрана или сохранить карту. BlankClean также может взять план из записанного маршрута. На статичном плане выделение зон отключено.
+Для уборки по комнатам через Dreamehome, MOVAhome, TROUVER и Roborock нужна карта с комнатами. При локальном подключении достаточно списка комнат от робота. Чтобы отключить загрузку карты из облака, откройте **Подключение** и выключите загрузку карты своего сервиса. Настройки самого робота при этом сохраняются. Откройте **Карта → План на Mac** или **План на компьютере**, чтобы импортировать снимок экрана или сохранить карту. BlankClean также может взять план из записанного маршрута. На статичном плане выделение зон отключено.
 
 Меню в строке состояния, виджет, голосовое управление и «Быстрые команды» доступны только в macOS. Пульт экспериментальный. Держите робота в поле зрения и проверяйте его остановку.
 
@@ -140,10 +144,12 @@
 
 [Сборка из исходников](docs/build.md) · [Проверки](https://github.com/tbhworld/BlankClean/actions/workflows/desktop.yml) · [Лицензии сторонних компонентов](licenses/)
 
-BlankClean — независимый проект, не связанный с Xiaomi, Dreame, MOVA или Roborock. В приложении использованы Rust, Tauri, Swift, Python, Three.js, открытые профили [MIoT](https://miot-spec.org/miot-spec-v2/instances?status=all) и код [ha-xiaomi-vacuum](https://github.com/roquerodrigo/ha-xiaomi-vacuum) и [xiaomi-vacuum-sdk](https://github.com/roquerodrigo/xiaomi-vacuum-sdk).
+BlankClean — независимый проект, не связанный с производителями роботов. В приложении использованы Rust, Tauri, Swift, Python, Three.js, открытые профили [MIoT](https://miot-spec.org/miot-spec-v2/instances?status=all) и код [ha-xiaomi-vacuum](https://github.com/roquerodrigo/ha-xiaomi-vacuum) и [xiaomi-vacuum-sdk](https://github.com/roquerodrigo/xiaomi-vacuum-sdk).
 
 [Лицензия MIT](LICENSE) · [Как помочь](CONTRIBUTING.md#как-помочь-проекту) · [Правила поведения](CODE_OF_CONDUCT.md) · [Безопасность](SECURITY.md#безопасность) · [Доступность](ACCESSIBILITY.md#доступность)
 
-В основе подключения Dreamehome и MOVAhome лежит [dreame-vacuum](https://github.com/Tasshack/dreame-vacuum) от Tasshack. Для MQTT используется [Eclipse Paho](https://github.com/eclipse-paho/paho.mqtt.python).
+В основе подключения Dreamehome, MOVAhome и TROUVER лежит [dreame-vacuum](https://github.com/Tasshack/dreame-vacuum) от Tasshack. Для MQTT используется [Eclipse Paho](https://github.com/eclipse-paho/paho.mqtt.python).
 
 Для Roborock используется [python-roborock](https://github.com/Python-roborock/python-roborock). [Лицензии зависимостей](licenses/roborock-dependencies.txt).
+
+Код BlankClean опубликован под MIT. В состав отдельного модуля CloudBridge входит deebot-client. Собранный модуль распространяется под GPLv3. [Исходники и сборка](licenses/cloud-sources.txt) · [Лицензии](licenses/cloud-adapters.txt) · [Код Eufy](licenses/eufy.txt)

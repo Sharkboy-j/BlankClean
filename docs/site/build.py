@@ -43,9 +43,9 @@ for path in ["ui/vacuum.svg", "ui/mark.png", "icons/icon.png", "docs/art/hero-da
     shutil.copy(repo / path, output / Path(path).name)
 models = []
 for provider, source in [("local", "src/models.json"), ("dreame", "bridge/dreame_models.json"),
-                         ("mova", "bridge/mova_models.json")]:
+                         ("mova", "bridge/mova_models.json"), ("trouver", "bridge/trouver_models.json")]:
     for model, info in json.loads((repo / source).read_text()).items():
-        models.append([info["name"], model, provider])
+        models.append([info["name"], model, provider, info.get("layout") == "basic"])
 models.sort(key=lambda entry: (entry[0].lower(), entry[1]))
 for lang in ["en", "ru"]:
     ru = lang == "ru"

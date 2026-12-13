@@ -32,7 +32,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/release.json"
           tag=$(jq -r '.tag_name' "$RUNNER_TEMP/release.json")
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          for file in src/models.json bridge/dreame_models.json bridge/mova_models.json; do
+          for file in src/models.json bridge/dreame_models.json bridge/mova_models.json bridge/trouver_models.json; do
             gh api "repos/$GITHUB_REPOSITORY/contents/$file?ref=$tag" -H "Accept: application/vnd.github.raw+json" > "$file"
           done
           python3 docs/site/build.py "$RUNNER_TEMP/release.json" _site

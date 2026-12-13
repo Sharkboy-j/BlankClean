@@ -16,3 +16,14 @@ ECOVACS HOME, Eufy Clean and Smart Life support status and basic cleaning contro
 The searchable directory contains local profiles in `src/models.json` and cloud profiles from `bridge/{dreame,mova,trouver}_models.json`. A regional device ID and a different connection method can each have their own entry. The count excludes devices learned at sign-in by Roborock, ECOVACS, Eufy and Tuya. See [the MIoT spec catalog](https://miot-spec.org/) and [the Dreame device list](https://dv.tasshack.com/guide/more/supported-devices) for model identifiers. BlankClean applies its own feature checks. Directory entries and simulator tests do not establish hardware compatibility.
 
 See [build checks](build.md), [Eufy attribution](../licenses/eufy.txt) and [cloud dependency notices](../licenses/cloud-adapters.txt). The adapter tests use simulated responses. See [source archives and build instructions](../licenses/cloud-sources.txt) for the packaged helper and its dependencies.
+
+## Русский
+
+В окне «Добавить робота» выберите приложение, в котором уже зарегистрирован пылесос. Для подключения по локальной сети через IP и токен miIO вход в облако не нужен. Режим «Только локальная сеть» отключает вход в облачные сервисы.
+
+- **TROUVER.** Выберите регион аккаунта и войдите. Для моделей с базовым профилем недоступны карты, выбор комнат, настройки станции и пульт.
+- **ECOVACS HOME.** Выберите страну регистрации и войдите с помощью почты и пароля. Если сервис запросит подтверждение, введите код из письма. Поддерживаются совместимые DEEBOT с MQTT.
+- **Eufy Clean.** Нужны почта и пароль от аккаунта. Поддерживаются модели с новым протоколом MQTT. Роботы Eufy, которые работают только через Tuya, пока недоступны.
+- **Smart Life / Tuya.** В мобильном приложении откройте «Я → Настройки → Учётная запись и безопасность». Введите код пользователя в BlankClean и отсканируйте QR-код телефоном. Подтверждение может отображаться от имени **Home Assistant** и открывать доступ ко всем устройствам дома. Перед подтверждением проверьте разрешения. BlankClean показывает только пылесосы.
+
+У ECOVACS, Eufy и Tuya пока нет карт. Доступные команды зависят от модели. Если включить сохранение подключения, BlankClean запишет данные сеанса в системное хранилище без пароля. После отзыва или истечения срока доступа нужно будет войти заново.
