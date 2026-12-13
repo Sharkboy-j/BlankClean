@@ -840,6 +840,7 @@ async function refreshMap(manual = false) {
     atlas.load(scene)
     window.brain?.track(scene)
     mapView()
+    return scene
   } catch (err) {
     if (version !== epoch) return
     msg = String(err)

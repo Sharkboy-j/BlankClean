@@ -375,6 +375,14 @@ const atlas = (() => {
       [frame.zones, '#167ffd'],
     ])
       for (const pts of group || []) polygon(pts, color)
+    for (const carpet of frame.carpets || []) polygon(carpet.points, markings.colors.carpets)
+    for (const points of frame.thresholds || []) {
+      const [[x, z], [a, b]] = points
+      if (markings.isLine(points)) {
+        const sill = cub((x + a) / 2, (z + b) / 2, Math.hypot(a - x, b - z), 1.6, 2 * u, markings.colors.thresholds)
+        sill.rotation.y = -Math.atan2(b - z, a - x)
+      } else polygon(points, markings.colors.thresholds)
+    }
     sampleWall = null
     for (const [[x, z], [a, b]] of window.worldUI?.walls(frame) || frame.walls || []) {
       const wall = cub((x + a) / 2, (z + b) / 2, Math.hypot(a - x, b - z), 3 * u, 17 * u, '#fd4c4a')
@@ -651,7 +659,7 @@ const atlas = (() => {
       const pin = pins.children[index]
       let x, y
       if (show) {
-        const point = new T.Vector3(item.x, 0, item.y).project(cam)
+        const point = new T.Vector3(item.x, 0, item.y).project(camera)
         x = w * (1 + point.x) / 2
         y = h * (1 - point.y) / 2
       } else {
@@ -861,6 +869,7 @@ const atlas = (() => {
       return
     }
     window.worldUI?.sync(show, mode, !!archive)
+    markings.sync(real, show, mode === 'live' && !archive && !demo)
     syncObstacles(show)
     if (!show) return
     const key = [night(), some, selected.join(','), JSON.stringify(data.rooms)].join('/')
@@ -1249,7 +1258,7 @@ const atlas = (() => {
         Number.isInteger(g.stamp) &&
         Number.isInteger(g.floor) &&
         g.floor === data.floor &&
-        ['floor', 'mm', 'width', 'height', 'bounds', 'blocks', 'walls', 'restricted', 'dry'].every(
+        ['floor', 'mm', 'width', 'height', 'bounds', 'blocks', 'walls', 'restricted', 'dry', 'carpets', 'thresholds'].every(
           (key) => JSON.stringify(g[key]) === JSON.stringify(real[key]),
         )
       loadedAt = performance.now()
@@ -1311,6 +1320,7 @@ const atlas = (() => {
       beforeZone = null
       motion = lastPose = null
       pause()
+      markings.reset()
       archive = real = frame = null
       syncObstacles(false)
       dispose(scene)

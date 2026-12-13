@@ -124,3 +124,28 @@ with patch.object(cloud, "output") as write, patch.object(cloud.requests, "Sessi
     assert client.call_action.call_count == 3
 assert not deerma_map.decode(json.dumps({**x90, "mapExt":dict(mapId=1, saved=0)}))[0].segments
 print("PASS · X90 Xiaomi Home map, room IDs, path, obstacles, invalid bounds and device isolation")
+
+from deerma_map import decode as decode_deerma
+from lz4.block import compress
+
+grid = dict(width=160, height=100, resolution=5, xMin=400, yMax=200,
+            totalWidth=800, totalHeight=800,
+            map=base64.b64encode(compress(bytes([3])*16000, store_size=False)).decode())
+floor = dict(mapData=base64.b64encode(json.dumps(grid).encode()).decode(),
+             mapExt=dict(saved=1, mapId=2), roomInfos=[dict(id=3)],
+             carpets="210,310,250,310,250,340,210,340,0_1_0_0;260,360,290,360,290,385,260,385",
+             thresholds="282,320,319,320,319,320,282,320;272,350,291,350",
+             unSweepWalls="230,360,240,380", unSweepAreas="", unMopAreas="")
+decoded, _, _, _, _, layers = decode_deerma(json.dumps(floor))
+assert layers["carpets"][0] == dict(points=[[10,10],[50,10],[50,40],[10,40]], prefer=[0,1,0,0])
+assert layers["carpets"][1]["prefer"] is None
+assert layers["thresholds"] == [[[82,20],[119,20],[119,20],[82,20]], [[72,50],[91,50]]]
+assert set(layers["editable"]) == {"carpets", "thresholds", "walls", "restricted", "dry"}
+scene = cloud.geometry(cloud.render_data(decoded), room_offset=0)
+assert scene["walls"] == layers["walls"] == [[[30,60],[40,80]]]
+assert type(layers["walls"][0][0][0]) is int
+assert scene["bounds"] == [10000,-19950,17950,-15000]
+partial = dict(floor, carpets=floor["carpets"]+";invalid", thresholds=None)
+del partial["unSweepAreas"]
+assert decode_deerma(json.dumps(partial))[-1]["editable"] == ["walls", "dry"]
+print("X90 carpet policies, thresholds and partial map layers OK")

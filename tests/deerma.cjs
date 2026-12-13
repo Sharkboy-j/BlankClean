@@ -82,7 +82,30 @@ const { pathToFileURL } = require('node:url')
                       [0, 0, 50, 80, 3],
                       [50, 0, 50, 80, 4],
                     ],
-                    walls: [],
+                    editable: ['walls', 'restricted', 'dry', 'carpets', 'thresholds'],
+                    carpets: [
+                      {
+                        points: [
+                          [45, 12],
+                          [80, 12],
+                          [80, 42],
+                          [45, 42],
+                        ],
+                        prefer: window.changed ? [1, 0, 0, 0] : null,
+                      },
+                    ],
+                    thresholds: [
+                      [
+                        [20, 44],
+                        [44, 44],
+                      ],
+                    ],
+                    walls: [
+                      [
+                        [48, 58],
+                        [67, 58],
+                      ],
+                    ],
                     path: [],
                     restricted: [],
                     dry: [],
@@ -128,6 +151,7 @@ const { pathToFileURL } = require('node:url')
       assert.equal(await p.locator('#dockReadings dd').count(), 5)
       assert.equal(await p.locator('[data-dock=checkWater]').count(), 0)
       await shot('station')
+      assert(await p.locator('#stationPanel').evaluate((d) => d.scrollHeight <= d.clientHeight + 1))
       await click('[data-dock=wash]')
       await click('#cancelAction')
       await p.keyboard.press('Escape')
@@ -198,6 +222,44 @@ const { pathToFileURL } = require('node:url')
       assert(
         await p.evaluate(() => !atlas.editing && data.floor === 2 && !selected.length && sent.length === 2),
       )
+      await click('#editMarkings')
+      assert.equal(await p.locator('#markingLayer option').count(), 5)
+      await p.selectOption('#carpetMode', '0')
+      await shot('markings')
+      assert(await p.locator('#markingDialog').evaluate((d) => d.scrollHeight <= d.clientHeight + 1))
+      await click('#markingUndo')
+      assert(await p.isDisabled('#markingSave'))
+      await p.selectOption('#carpetMode', '2')
+      await click('#markingSave')
+      await click('#cancelAction')
+      assert.equal(await p.evaluate(() => sent.length), 2)
+      // A newer layer from the phone must never be overwritten by this draft.
+      await p.evaluate(() => {
+        window.changed = true
+      })
+      await click('#markingSave')
+      await click('#doAction')
+      await p.waitForFunction(
+        () => !busy && /сверить слой|verify this layer/.test($('#markingNote').textContent),
+      )
+      assert.equal(await p.evaluate(() => sent.length), 2)
+      await click('#markingUndo')
+      await click('#markingClose')
+      await click('#editMarkings')
+      await p.selectOption('#carpetMode', '2')
+      await click('#markingSave')
+      await click('#doAction')
+      await p.waitForFunction(() => !busy && !$('#markingDialog').open && data.mapStamp != null)
+      assert.deepEqual(
+        await p.evaluate(() => [
+          sent[2].op,
+          sent[2].args.layer,
+          sent[2].args.floor,
+          sent[2].args.before[0].prefer[0],
+          sent[2].args.items[0].prefer[0],
+        ]),
+        ['markings', 'carpets', 2, 1, 2],
+      )
       // Verify that the X90 can refresh in the background without any motion command.
       await click('[data-page=overview]')
       const before = await p.evaluate(async () => {
@@ -206,7 +268,7 @@ const { pathToFileURL } = require('node:url')
         return ticket
       })
       await p.waitForFunction((old) => ticket >= old + 2, before, { timeout: 9500 })
-      assert(await p.evaluate(() => sent.length === 2))
+      assert(await p.evaluate(() => sent.length === 3))
       assert.deepEqual(errors, [])
       await p.close()
       console.log(

@@ -26,7 +26,7 @@ if model=="deerma.vacuum.a2505":
              (2,40):"1_Main,2_Upper", (4,10):False, (4,13):0,
              (4,5):'[{"type":"filter","used":17}]', (4,4):180,
              (4,1):'{"startHour":23,"startMin":15,"endHour":7,"endMin":0,"notDry":1}'}
-    expected = [(4,20),(2,19),(2,19),(2,4),(2,4),(2,24),(4,7)]
+    expected = [(4,20),(2,19),(2,19),(2,4),(2,4),(2,24),(4,17),(4,7)]
     x90_inputs = [
         [dict(piid=10,value=True)],
         [dict(piid=10,value="true")],
@@ -34,6 +34,7 @@ if model=="deerma.vacuum.a2505":
         [dict(piid=5,value=3),dict(piid=28,value="4,3")],
         [dict(piid=5,value=2),dict(piid=28,value="102,161,122,161,122,181,102,181")],
         "timer",
+        "carpets",
         [dict(piid=9,value=2)],
     ]
 if model=="roborock.vacuum.s5":expected=["get_status","find_me","app_charge"]
@@ -73,7 +74,11 @@ while expected:
         assert (p["siid"],p["aiid"])==expected.pop(0)
         if model=="deerma.vacuum.a2505":
             inputs = x90_inputs.pop(0)
-            if inputs=="timer":
+            if inputs=="carpets":
+                assert p["in"][0]["piid"] == 17
+                assert json.loads(p["in"][0]["value"]) == dict(
+                    mapId=1, virtualList="145,172,180,172,180,202,145,202,2_0_0_0")
+            elif inputs=="timer":
                 assert p["in"][0]["piid"] == 10
                 timer = json.loads(p["in"][0]["value"])
                 assert timer["action"]=="add" and timer["type"]==2

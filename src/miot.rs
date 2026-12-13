@@ -974,6 +974,13 @@ mod tests {
                     assert!(robot.deerma_tool("schedule", &timer).is_err());
                     timer["floor"] = json!(1);
                     robot.deerma_tool("schedule", &timer).unwrap();
+                    let scene = json!({"carpets":[]});
+                    let mut edit = json!({"layer":"carpets","floor":1,"before":[{}],"items":[{
+                        "points":[[45,12],[80,12],[80,42],[45,42]],"prefer":[2,0,0,0]}]});
+                    let bounds = [5000, -11950, 9950, -8000];
+                    assert!(robot.save_markings(&edit, bounds, &scene).is_err());
+                    edit["before"] = json!([]);
+                    robot.save_markings(&edit, bounds, &scene).unwrap();
                     assert!(robot.deerma_tool("switchFloor", &json!(3)).is_err());
                     robot.deerma_tool("switchFloor", &json!(2)).unwrap();
                     assert!(robot.rooms.is_empty());

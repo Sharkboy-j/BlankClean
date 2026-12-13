@@ -535,13 +535,18 @@ fn require_unit(robot: &Robot, unit: &str) -> Result<()> {
     }
     Ok(())
 }
-fn require_map(state: &State, robot: &Robot, stamp: Option<u32>) -> Result<()> {
-    let map = lock(&state.map)?;
+fn require_map<'a>(
+    current: &'a Mutex<Option<Frame>>,
+    robot: &Robot,
+    stamp: Option<u32>,
+) -> Result<MutexGuard<'a, Option<Frame>>> {
+    let map = lock(current)?;
     let frame = map.as_ref().ok_or("Сначала загрузите карту.")?;
     if !robot.map_enabled || robot.did != frame.did || robot.object != frame.object {
         return Err("Карта изменилась.".into());
     }
-    frame.check_stamp(stamp.ok_or("Карта изменилась.")?)
+    frame.check_stamp(stamp.ok_or("Карта изменилась.")?)?;
+    Ok(map)
 }
 struct Frame {
     stamp: u32,
@@ -549,6 +554,7 @@ struct Frame {
     did: [u8; 4],
     at: std::time::Instant,
     bounds: [i32; 4],
+    markings: Value,
 }
 impl Frame {
     fn check_stamp(&self, stamp: u32) -> Result<()> {
@@ -672,7 +678,15 @@ async fn fetch_map(app: tauri::AppHandle, unit: String) -> Result<Value> {
             result["floor"] = json!(floor);
             scene["floor"] = json!(floor);
         }
+        let mut markings = Value::Null;
+        if let Some(keys) = scene["editable"].as_array() {
+            markings = json!({"dock":scene["dock"], "bot":scene["bot"]});
+            for key in keys.iter().filter_map(Value::as_str) {
+                markings[key] = scene[key].clone();
+            }
+        }
         *lock(&state.map)? = Some(Frame {
+            markings,
             stamp,
             bounds,
             object,
@@ -720,6 +734,13 @@ async fn deerma_tool(
         let mut guard = lock(&state.robot)?;
         let robot = guard.as_mut().ok_or(EXPIRED)?;
         require_unit(robot, &unit)?;
+        if op == "markings" {
+            let mut map = require_map(&state.map, robot, stamp)?;
+            let frame = map.as_ref().ok_or("Карта изменилась.")?;
+            let result = robot.save_markings(&args, frame.bounds, &frame.markings)?;
+            *map = None;
+            return Ok(result);
+        }
         let edit = matches!(
             op.as_str(),
             "roomOrder" | "roomSettings" | "mapName" | "roomName" | "switchFloor" | "saveFloor"
@@ -727,7 +748,7 @@ async fn deerma_tool(
         let room_schedule =
             op == "schedule" && args["action"] == "add" && args.get("rooms").is_some();
         if edit || room_schedule {
-            require_map(&state, robot, stamp)?;
+            drop(require_map(&state.map, robot, stamp)?);
         }
         let result = robot.deerma_tool(&op, &args)?;
         if edit {
@@ -783,7 +804,7 @@ async fn device(
             return Ok(data);
         } else {
             if op == "start" && rooms.is_empty() == false && robot.profile()?.rooms_from_map() {
-                require_map(&state, robot, stamp)?;
+                drop(require_map(&state.map, robot, stamp)?);
             }
             robot.command(&op, value, &rooms)?
         }
@@ -903,6 +924,7 @@ mod profile_tests {
     fn zone_matches_map() {
         let f = Frame {
             stamp: 71,
+            markings: Value::Null,
             object: "map".into(),
             did: [0; 4],
             at: std::time::Instant::now(),

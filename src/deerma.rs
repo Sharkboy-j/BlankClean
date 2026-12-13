@@ -115,6 +115,107 @@ fn read(link: &mut Link<'_>, ids: &[(u8, u8)]) -> Result<Vec<Value>> {
         .collect())
 }
 
+fn virtual_list(layer: &str, items: &Value, bounds: [i32; 4], scene: &Value) -> Result<String> {
+    let rows = items.as_array().ok_or(UNAVAILABLE)?;
+    let limit = if layer == "carpets" { 20 } else { 10 };
+    if rows.len() > limit {
+        return Err(UNAVAILABLE.into());
+    }
+    let [left, bottom, right, top] = bounds;
+    let mut list = Vec::new();
+    let mut carpets: Vec<Vec<[i32; 2]>> = Vec::new();
+    for row in rows {
+        let coords = if layer == "carpets" {
+            &row["points"]
+        } else {
+            row
+        };
+        let points: Vec<[i32; 2]> =
+            serde_json::from_value(coords.clone()).map_err(|_| UNAVAILABLE)?;
+        let line = layer == "walls" || (layer == "thresholds" && points.len() == 2);
+        let count = if line { 2 } else { 4 };
+        if points.len() != count || points[0] == points[1] {
+            return Err(UNAVAILABLE.into());
+        }
+        let mut fields = Vec::new();
+        for &[x, y] in &points {
+            if x < 0 || y < 0 || x > (right - left) / 50 || y > (top - bottom) / 50 {
+                return Err(CHANGED.into());
+            }
+            fields.push((left / 50 + x).to_string());
+            fields.push((-top / 50 + y).to_string());
+        }
+        // Порог может быть отрезком с продублированными концами.
+        if let [a, b, c, d] = points.as_slice()
+            && (layer != "thresholds" || a != d || b != c)
+        {
+            let first = cross(points[0], points[1], points[2]).signum();
+            if first == 0
+                || (1..4).any(|i| {
+                    cross(points[i], points[(i + 1) % 4], points[(i + 2) % 4]).signum() != first
+                })
+            {
+                return Err(UNAVAILABLE.into());
+            }
+        }
+        if layer == "carpets" {
+            if carpets.iter().any(|other| intersects(other, &points)) {
+                return Err("Ковры не должны пересекаться.".into());
+            }
+            if row["prefer"] != Value::Null {
+                let [mode, boost, twice, first]: [u8; 4] =
+                    serde_json::from_value(row["prefer"].clone()).map_err(|_| UNAVAILABLE)?;
+                if mode > 3 || boost > 1 || twice > 1 || first > 1 {
+                    return Err(UNAVAILABLE.into());
+                }
+                fields.push(format!("{mode}_{boost}_{twice}_{first}"));
+            }
+            carpets.push(points);
+        } else if layer != "thresholds" {
+            for marker in [&scene["dock"], &scene["bot"]] {
+                if let (Some(x), Some(y)) = (marker[0].as_f64(), marker[1].as_f64())
+                    && covers(&points, [x.round() as i32, y.round() as i32])
+                {
+                    return Err("Ограничение перекрывает робота или станцию.".into());
+                }
+            }
+        }
+        list.push(fields.join(","));
+    }
+    Ok(list.join(";"))
+}
+
+fn cross([x, y]: [i32; 2], [a, b]: [i32; 2], [u, v]: [i32; 2]) -> i32 {
+    (a - x) * (v - y) - (b - y) * (u - x)
+}
+
+fn intersects(a: &[[i32; 2]], b: &[[i32; 2]]) -> bool {
+    // Разделяющая ось допускает общую границу соседних ковров.
+    for (polygon, other) in [(a, b), (b, a)] {
+        for i in 0..4 {
+            let side = |p| cross(polygon[i], polygon[(i + 1) % 4], p);
+            let inside = side(polygon[(i + 2) % 4]).signum();
+            if other.iter().all(|&point| side(point) * inside <= 0) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn covers(points: &[[i32; 2]], point: [i32; 2]) -> bool {
+    if points.len() == 2 {
+        let [x, y] = point;
+        let [a, b] = points[0];
+        let [c, d] = points[1];
+        return cross(points[0], points[1], point) == 0
+            && (a.min(c)..=a.max(c)).contains(&x)
+            && (b.min(d)..=b.max(d)).contains(&y);
+    }
+    let mut sides = (0..4).map(|i| cross(points[i], points[(i + 1) % 4], point));
+    sides.clone().all(|n| n >= 0) || sides.all(|n| n <= 0)
+}
+
 impl Robot {
     // An X90 may still report "docked" while it is checking the water supply.
     // Read again after the user has selected rooms or confirmed a zone.
@@ -131,6 +232,40 @@ impl Robot {
         Ok(())
     }
 
+    pub fn save_markings(
+        &mut self,
+        args: &Value,
+        bounds: [i32; 4],
+        scene: &Value,
+    ) -> Result<Value> {
+        let profile = self.profile()?;
+        let floor = self.floor.filter(|id| *id <= 99).ok_or(CHANGED)?;
+        let layer = args["layer"].as_str().ok_or(UNAVAILABLE)?;
+        let op = match layer {
+            "walls" => "setWalls",
+            "restricted" => "setRestricted",
+            "dry" => "setDry",
+            "carpets" => "setCarpets",
+            "thresholds" => "setThresholds",
+            _ => return Err(UNAVAILABLE.into()),
+        };
+        let (s, a) = profile.action(op)?;
+        if profile.layout != Layout::Deerma
+            || self.remote
+            || self.floor_saved != Some(true)
+            || args["floor"] != floor
+            || scene[layer].as_array().is_none()
+            || scene[layer] != args["before"]
+        {
+            return Err(CHANGED.into());
+        }
+        let list = virtual_list(layer, &args["items"], bounds, scene)?;
+        let parameter = json!({"mapId":floor,"virtualList":list}).to_string();
+        self.deerma_check_start()?;
+        self.link()?
+            .action(s, a, json!([{"piid":17,"value":parameter}]))?;
+        Ok(Value::Null)
+    }
     pub(super) fn deerma_command(&mut self, op: &str) -> Result<()> {
         let profile = self.profile()?;
         let (s, a) = profile.action(op)?;
@@ -561,5 +696,47 @@ mod tests {
         assert!(schedule(profile, &args, &rows).is_err());
         assert!(timers(&compressed(&vec![b' '; 65537])).is_none());
         assert!(timers(&json!("invalid")).is_none());
+    }
+
+    #[test]
+    fn markings_round_trip() {
+        let bounds = [10000, -19950, 17950, -15000];
+        let scene = json!({"bot":[11,11,null],"dock":[39,48]});
+        let carpet = json!({"points":[[10,10],[50,10],[50,40],[10,40]],"prefer":[0,1,0,0]});
+        let other = json!({"points":[[60,60],[90,60],[90,85],[60,85]],"prefer":null});
+        assert_eq!(
+            virtual_list("carpets", &json!([carpet, other]), bounds, &scene).unwrap(),
+            "210,310,250,310,250,340,210,340,0_1_0_0;260,360,290,360,290,385,260,385"
+        );
+        assert_eq!(
+            virtual_list(
+                "thresholds",
+                &json!([
+                    [[82, 20], [119, 20], [119, 20], [82, 20]],
+                    [[72, 50], [91, 50]]
+                ]),
+                bounds,
+                &scene
+            )
+            .unwrap(),
+            "282,320,319,320,319,320,282,320;272,350,291,350"
+        );
+        assert_eq!(
+            virtual_list("walls", &json!([]), bounds, &scene).unwrap(),
+            ""
+        );
+        assert!(virtual_list("carpets", &json!([carpet, carpet]), bounds, &scene).is_err());
+        assert!(virtual_list("restricted", &json!([carpet["points"]]), bounds, &scene).is_err());
+        assert!(virtual_list("walls", &json!([[[2, 48], [80, 48]]]), bounds, &scene).is_err());
+        assert!(virtual_list("walls", &json!([[[2, 48], [160, 47]]]), bounds, &scene).is_err());
+        assert!(
+            virtual_list(
+                "dry",
+                &json!([[[10, 2], [50, 5], [10, 30], [50, 30]]]),
+                bounds,
+                &scene
+            )
+            .is_err()
+        );
     }
 }

@@ -587,6 +587,8 @@ const english = {
   "Обновите карту и снова выделите зону.": "Refresh the map and select the zone again.",
   "Зона должна быть в пределах карты и не меньше 50 × 50 см.": "The zone must be inside the map and at least 50 × 50 cm.",
   "Сначала загрузите карту.": "Load a map first.",
+  "Ковры не должны пересекаться.": "Carpets must not overlap.",
+  "Ограничение перекрывает робота или станцию.": "The restriction covers the robot or dock.",
   "Карта изменилась.": "The map has changed.",
   "Загрузка карты из Xiaomi Home выключена.": "Map updates from Xiaomi Home are off.",
   "Нет декодера карты для этой модели.": "No map decoder for this model.",
