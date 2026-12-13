@@ -191,6 +191,9 @@ def profile(model, spec):
                 ('schedule','modify-order-clean',2,24,10),('quietHours','set-disturb-time',4,24,1),
                 ('resetPart','reset-consumable',4,25,5),('mapName','set-map-name',4,10,17),
                 ('roomName','set-room-info',4,11,17),('timeZone','sync-time-zone',4,22,4),
+                ('setWalls','set-virtual-walls',4,12,17),('setRestricted','set-virtual-sweep',4,13,17),
+                ('setDry','set-virtual-mop',4,15,17),('setThresholds','set-virtual-sill',4,16,17),
+                ('setCarpets','set-virtual-carpet',4,17,17),
                 ('switchFloor','switch-map',4,7,9),('saveFloor','saved-map',4,4,9)]:
             if acts.get(('vacuum.' if si==2 else 'robot-extra.')+name)==(si,ai,[pi]):
                 actions[key]=[si,ai]

@@ -158,12 +158,13 @@ def fetch(c, req):
     if req.get("map") == "deerma":
         from deerma_map import decode
         try:
-            floor_map, floor, settings, saved, obstacles = decode(data)
+            floor_map, floor, settings, saved, obstacles, layers = decode(data)
         except (ValueError, KeyError, TypeError, RuntimeError, OverflowError):
             return output(error="Не удалось разобрать карту X90 Ultra. Обновите карту в Xiaomi Home.")
         result = render_data(floor_map)
         rooms = [dict(id=room.id, number=room.id - 2, name=room.name, **settings[room.id]) for room in floor_map.segments]
         scene = geometry(result, model, room_offset=0)
+        scene.update(layers)
         scene["obstacles"] = obstacles
         scene["pngPadding"] = result.coordinates.offset / result.coordinates.scale
         return output(png=image(result.png), scene=scene, rooms=rooms, floor=floor, saved=saved)

@@ -51,17 +51,45 @@ def _position(pose, mm, robot=False):
     return MapPoint(pose["x"] * mm, -pose["y"] * mm, angle)
 
 
-def _regions(text, mm, shape):
-    for group in (text or "").split(";"):
-        fields = group.split(",")
-        if len(fields) != (4 if shape is VirtualWall else 8):
+def _markings(payload, left, top, width, height):
+    layers = {"editable": []}
+    for key, field, sizes in (
+        ("walls", "unSweepWalls", (4,)),
+        ("restricted", "unSweepAreas", (8,)),
+        ("dry", "unMopAreas", (8,)),
+        ("carpets", "carpets", (8,)),
+        ("thresholds", "thresholds", (4, 8)),
+    ):
+        text = payload.get(field)
+        items = layers[key] = []
+        if not isinstance(text, str) or len(text) > 8192:
             continue
-        try:
-            coords = [int(n) for n in fields]
-        except ValueError:
-            continue
-        if all(0 <= n <= CANVAS for n in coords):
-            yield shape(*(n * (mm if i % 2 == 0 else -mm) for i, n in enumerate(coords)))
+        complete = True
+        for group in filter(None, text.split(";")):
+            fields = group.split(",")
+            prefer = None
+            try:
+                if key == "carpets" and len(fields) == 9:
+                    prefer = [int(n) for n in fields.pop().split("_")]
+                    if (len(prefer) != 4 or prefer[0] not in range(4)
+                            or any(n not in (0, 1) for n in prefer[1:])):
+                        complete = False
+                        prefer = None
+                coords = [int(n) for n in fields]
+            except ValueError:
+                complete = False
+                continue
+            if len(coords) not in sizes or any(not 0 <= n < CANVAS for n in coords):
+                complete = False
+                continue
+            points = [[x - left, y - top] for x, y in zip(coords[::2], coords[1::2])]
+            if any(not (0 <= x < width and 0 <= y < height) for x, y in points):
+                complete = False
+            items.append(dict(points=points, prefer=prefer) if key == "carpets" else points)
+        # Робот заменяет весь слой, поэтому неполный список доступен только для просмотра.
+        if complete and len(items) <= (20 if key == "carpets" else 10):
+            layers["editable"].append(key)
+    return layers
 
 
 def _obstacles(items, left, top, width, height):
@@ -121,6 +149,12 @@ def decode(blob):
                 })
                 labels[room_id] = MapSegment(room_id, str(room.get("name") or "").strip()[:80])
     obstacles = list(_obstacles(payload.get("aiInfos"), left, top, width, height))
+    layers = _markings(payload, left, top, width, height)
+
+    def regions(key, shape):
+        return tuple(shape(*(v for x, y in points for v in ((left + x) * mm, -(top + y) * mm)))
+                     for points in layers[key])
+
     return MapData(
         width=width, height=height, resolution=mm, pixels=pixels,
         origin_x=left * mm, origin_y=-(top + height - 1) * mm,
@@ -128,8 +162,8 @@ def decode(blob):
         vacuum=_position(payload.get("robotPos"), mm, robot=True),
         path=_trace(payload.get("mapTraceData"), mm),
         segments=tuple(labels.values()),
-        virtual_walls=tuple(_regions(payload.get("unSweepWalls"), mm, VirtualWall)),
-        no_go_zones=tuple(_regions(payload.get("unSweepAreas"), mm, Quadrilateral)),
-        no_mop_zones=tuple(_regions(payload.get("unMopAreas"), mm, Quadrilateral)),
+        virtual_walls=regions("walls", VirtualWall),
+        no_go_zones=regions("restricted", Quadrilateral),
+        no_mop_zones=regions("dry", Quadrilateral),
         zones=(),
-    ), payload["mapExt"]["mapId"], settings, payload["mapExt"].get("saved"), obstacles
+    ), payload["mapExt"]["mapId"], settings, payload["mapExt"].get("saved"), obstacles, layers

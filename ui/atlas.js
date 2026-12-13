@@ -367,6 +367,14 @@ const atlas = (() => {
       [frame.zones, '#167ffd'],
     ])
       for (const pts of group || []) polygon(pts, color)
+    for (const carpet of frame.carpets || []) polygon(carpet.points, markings.colors.carpets)
+    for (const points of frame.thresholds || []) {
+      const [[x, z], [a, b]] = points
+      if (markings.isLine(points)) {
+        const sill = cub((x + a) / 2, (z + b) / 2, Math.hypot(a - x, b - z), 1.6, 2 * u, markings.colors.thresholds)
+        sill.rotation.y = -Math.atan2(b - z, a - x)
+      } else polygon(points, markings.colors.thresholds)
+    }
     sampleWall = null
     for (const [[x, z], [a, b]] of window.worldUI?.walls(frame) || frame.walls || []) {
       const wall = cub((x + a) / 2, (z + b) / 2, Math.hypot(a - x, b - z), 3 * u, 17 * u, '#fd4c4a')
@@ -816,6 +824,7 @@ const atlas = (() => {
       return
     }
     window.worldUI?.sync(show, mode, !!archive)
+    markings.sync(real, show, mode === 'live' && !archive && !demo)
     syncObstacles(show)
     if (!show) return
     const key = [night(), some, selected.join(','), JSON.stringify(data.rooms)].join('/')
@@ -1187,6 +1196,7 @@ const atlas = (() => {
       flatAngle = 0
       motion = lastPose = null
       pause()
+      markings.reset()
       archive = real = frame = null
       syncObstacles(false)
       dispose(scene)

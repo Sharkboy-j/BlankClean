@@ -17,7 +17,7 @@ const offline = (() => {
       hour: '2-digit',
       minute: '2-digit',
     })
-  function geometry({ width, height, mm, blocks, walls, restricted, dry, dock, bounds }) {
+  function geometry({ width, height, mm, blocks, walls, restricted, dry, carpets, thresholds, dock, bounds }) {
     return {
       width,
       height,
@@ -26,6 +26,8 @@ const offline = (() => {
       walls,
       restricted,
       dry,
+      carpets,
+      thresholds,
       dock,
       bounds,
       offline: true,
@@ -224,6 +226,7 @@ const offline = (() => {
   }
   return {
     init,
+    flat,
     restore,
     reset,
     paint,
