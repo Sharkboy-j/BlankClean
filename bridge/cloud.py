@@ -145,11 +145,19 @@ def map_object(c, req, action, params):
     if (result.get("code") != 0 or str(result.get("did")) != req["did"]
             or result.get("siid") != 4 or result.get("aiid") != action):
         return None
-    for item in result.get("out") or []:
+    items = result.get("out")
+    if not isinstance(items, list):
+        return None
+    # Для списка этажей пустой ответ с кодом успеха означает отсутствие карт.
+    if action == 2 and not items:
+        return ""
+    for item in items:
         if isinstance(item, dict):
             if item.get("piid") != 8:
                 continue
             item = item.get("value")
+        if action == 2 and item == "" and len(items) == 1:
+            return ""
         if isinstance(item, str) and 0 < len(item) <= 2048:
             return item
     return None
@@ -184,6 +192,10 @@ def archive(c, req):
             return output(error="Запись недоступна. Обновите историю уборок.")
     elif request == "floors" and req.get("action") == [4, 2]:
         name = map_object(c, req, 2, [])
+        if name == "":
+            return output(floors=[])
+        if name is None:
+            return output(error="Не удалось получить список этажей Xiaomi Home. Повторите запрос.")
     elif request == "floor" and req.get("action") == [4, 3] and 0 <= int(key) <= 99:
         name = map_object(c, req, 3, [int(key)])
     else:

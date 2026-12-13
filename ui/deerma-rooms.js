@@ -72,16 +72,31 @@
     node.append(row)
     return select
   }
-  function maps(root, floors, edit, { section, element, button }) {
+  function maps(root, floors, edit, { section, element, button, live }) {
     const floor = data.floor
-    if (data.expandedMap === true) {
+    if (live && data.expandedMap === true) {
       for (const op of ['acceptExpansion', 'rejectExpansion']) {
         if (supports(op)) root.append(button(tools[op], () => edit(op, { floor },
           t('Текущая карта №', 'Current map #') + floor)))
       }
     }
-    if (floors.length === 0) return
+    if (floors == null) {
+      root.append(element('p', t('Не удалось прочитать список карт с робота. Откройте «Сервис» ещё раз.',
+        'Could not read the robot’s map list. Reopen Service to retry.')))
+      return
+    }
+    if (floors.length === 0) {
+      root.append(element('p', t('На роботе нет сохранённых карт.', 'No maps are saved on the robot.')))
+      if (live === false) {
+        root.append(element('p', t('Локальный план доступен только для просмотра. Для уборки по комнатам постройте новую карту.',
+          'A local plan is for viewing only. Create a new map for room cleaning.')))
+        if (supports('fastMap')) root.append(button(t('Перейти к заданиям', 'Open tasks'),
+          () => $('[data-pane=jobs]').click()))
+      }
+      return
+    }
     const box = section(root, t('Сохранённые карты робота', 'Maps saved on the robot'))
+    box.open = live === false
     const target = element('select')
     const title = map => (map.name || t('Карта', 'Map')) + ' · #' + map.id
     target.setAttribute('aria-label', t('Сохранённая карта', 'Saved map'))
@@ -94,10 +109,13 @@
       const map = floors.find(m => String(m.id) === target.value)
       if (map == null) return
       const args = { floor, target: map.id, floors }
-      if (data.floorSaved && map.id === floor && supports('switchFloor'))
-        actions.append(button(restore, () => edit('switchFloor', { restore: true, floor },
-          title(map) + ' · ' + t('Робот заново загрузит свою сохранённую карту. Несохранённые изменения могут пропасть.',
-            'The robot will reload its saved map. Unsaved changes may be lost.'))))
+      if (supports('switchFloor') && (live ? data.floorSaved && map.id === floor : data.cloud && data.mapStamp == null)) {
+        const load = { restore: true, floor: map.id, floors }
+        actions.append(button(restore, () => edit('switchFloor', load,
+          title(map) + ' · ' + t('Убедитесь, что робот на этом этаже. Он загрузит карту из своей памяти. Несохранённые изменения могут пропасть.',
+            'Make sure the robot is on this floor. It will load the map from its memory. Unsaved changes may be lost.'))))
+      }
+      if (live === false) return
       if (data.floorSaved === false && floor !== map.id && supports('replaceMap'))
         actions.append(button(tools.replaceMap, () => edit('replaceMap', args,
           title(map) + ' · ' + t('Эта карта будет перезаписана текущей картой №', 'Overwrite this map with the current map #') + floor)))

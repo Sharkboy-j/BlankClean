@@ -79,7 +79,9 @@ const deermaCloud = (() => {
 
     function showList(entries, history) {
       list.replaceChildren()
-      if (entries.length === 0) status.textContent = tr('Нет данных')
+      if (entries.length === 0) status.textContent = history
+        ? t('История уборок пуста.', 'No cleaning records.')
+        : t('В Xiaomi Home нет сохранённых этажей для этого робота.', 'Xiaomi Home lists no saved floors for this robot.')
       for (const entry of entries) {
         const label = history ? recordLabel(entry) : entry.name || t('Этаж ', 'Floor ') + entry.id
         const row = element('div'), key = history ? entry.key : String(entry.id)

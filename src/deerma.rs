@@ -132,17 +132,19 @@ pub(super) fn handles(op: &str) -> bool {
     )
 }
 
-fn floors(raw: &Value) -> Vec<Value> {
-    raw.as_str()
-        .unwrap_or_default()
-        .split(',')
-        .filter_map(|item| {
-            let (id, name) = item.split_once('_').unwrap_or((item, ""));
-            let id = id.parse::<u8>().ok().filter(|n| *n <= 99)?;
-            Some(json!({"id":id,"name":name.chars().take(80).collect::<String>()}))
-        })
-        .take(20)
-        .collect()
+fn floors(raw: &Value) -> Option<Vec<Value>> {
+    let mut saved = Vec::new();
+    let mut ids = Vec::new();
+    for item in raw.as_str()?.split(',').filter(|item| !item.is_empty()) {
+        let (id, name) = item.split_once('_').unwrap_or((item, ""));
+        let id = id.parse::<u8>().ok().filter(|n| *n <= 99)?;
+        if ids.contains(&id) || saved.len() >= 20 {
+            return None;
+        }
+        ids.push(id);
+        saved.push(json!({"id":id,"name":name.chars().take(80).collect::<String>()}));
+    }
+    Some(saved)
 }
 
 fn read(link: &mut Link<'_>, ids: &[(u8, u8)]) -> Result<Vec<Value>> {
@@ -646,15 +648,8 @@ impl Robot {
                 let target = number(&args["target"], 99)?;
                 self.deerma_check_start()?;
                 let rows = read(&mut self.link()?, &[(2, 40)])?;
-                let saved = floors(&rows[0]);
-                let count = rows[0]
-                    .as_str()
-                    .ok_or(CHANGED)?
-                    .split(',')
-                    .filter(|item| !item.is_empty())
-                    .count();
-                if saved.len() != count
-                    || args["floor"] != current
+                let saved = floors(&rows[0]).ok_or(CHANGED)?;
+                if args["floor"] != current
                     || args["floors"].as_array() != Some(&saved)
                     || saved.iter().filter(|m| m["id"] == target).count() != 1
                     || (op == "clearMapsExcept" && saved.len() < 2)
@@ -672,21 +667,31 @@ impl Robot {
                 }
             }
             "switchFloor" | "saveFloor" => {
-                let current = self.floor.filter(|id| *id <= 99).ok_or(CHANGED)?;
+                let current = self.floor.filter(|id| *id <= 99);
                 let restore = op == "switchFloor" && args["restore"] == true;
                 let target = number(if restore { &args["floor"] } else { args }, 99)?;
-                let rows = read(&mut self.link()?, &[(2, 2), (2, 40)])?;
-                if matches!(rows[0].as_u64(), Some(0 | 1 | 9 | 13 | 14)) == false {
+                let rows = read(&mut self.link()?, &[(2, 2), (2, 40), (2, 34)])?;
+                if self.pending_floor.is_some()
+                    || !matches!(rows[0].as_u64(), Some(0 | 1 | 9 | 13 | 14))
+                    || water_step(&rows[2]).is_some()
+                {
                     return Err(CHANGED.into());
                 }
                 if op == "switchFloor" {
-                    if self.floor_saved != Some(true)
-                        || (target == current) != restore
-                        || floors(&rows[1]).iter().all(|floor| floor["id"] != target)
+                    let saved = floors(&rows[1]).ok_or(CHANGED)?;
+                    if saved.iter().all(|floor| floor["id"] != target)
+                        || (restore && args["floors"].as_array() != Some(&saved))
                     {
                         return Err(CHANGED.into());
                     }
-                } else if target != current || self.floor_saved != Some(false) {
+                    if let Some(active) = current {
+                        if self.floor_saved != Some(true) || (target == active) != restore {
+                            return Err(CHANGED.into());
+                        }
+                    } else if !restore || !self.map_enabled {
+                        return Err(CHANGED.into());
+                    }
+                } else if Some(target) != current || self.floor_saved != Some(false) {
                     return Err(CHANGED.into());
                 }
                 self.link()?

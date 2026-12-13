@@ -1,5 +1,6 @@
 // English UI strings keyed by the Russian source. Device and user data stay unchanged.
 const english = {
+  "Не удалось получить список этажей Xiaomi Home. Повторите запрос.": "Could not read the Xiaomi Home floor list. Try again.",
   "Зоны не должны повторяться.": "Each zone must be different.",
   "Можно выбрать до пяти зон.": "Select up to five zones.",
   "Состояние изменилось. Обновите данные робота.": "State changed. Refresh robot readings.",

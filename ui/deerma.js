@@ -396,19 +396,25 @@
   }
   function rooms(root, floors, send) {
     const box = section(root, t('Карта и комнаты', 'Map and rooms'))
-    if (!data.cloud || offline.active || data.mapStamp == null || data.floorSaved == null)
-      return box.append(element('p', t('Загрузите сохранённую карту Xiaomi Home.', 'Load the saved Xiaomi Home map.')))
-    const floor = data.floor, ids = data.rooms.map(room => room.id).sort().join(',')
     const scene = atlas.floorPlan
+    const live = Boolean(data.cloud && !offline.active && data.mapStamp != null && data.floorSaved != null && scene)
+    const controls = { section, element, button, input, live }
+    if (live === false) {
+      deermaRooms.maps(box, floors, send, controls)
+      if (floors?.length && (data.cloud !== true || data.mapStamp != null))
+        box.append(element('p', t('Для загрузки этажа включите карты Xiaomi Home и обновите карту.',
+          'Enable Xiaomi Home maps and refresh the map to load a floor.')))
+      return
+    }
+    const floor = data.floor, ids = data.rooms.map(room => room.id).sort().join(',')
     const saved = data.floorSaved
-    const controls = { section, element, button, input }
     const edit = (op, args, label) => send(op, args, label, { floor, ids, scene, saved })
     deermaRooms.maps(box, floors, edit, controls)
     if (data.floorSaved === false) {
       if (supports('saveFloor')) box.append(button(tools.saveFloor, () => edit('saveFloor', floor, t('Карта будет записана на робот.', 'Save this map on the robot.'))))
       return
     }
-    for (const target of floors) {
+    for (const target of floors ?? []) {
       if (target.id === floor || supports('switchFloor') === false) continue
       const title = target.name || t('Этаж ', 'Floor ') + target.id
       box.append(button(tools.switchFloor + ' · ' + title, () => edit('switchFloor', target.id,
@@ -477,6 +483,10 @@
       const title = op === 'switchFloor' && args.restore ? deermaRooms.restore : tools[op]
       if (!(await confirmAction(title + '?', label))) return
       if (!valid() || busy || !online || awaiting || authBusy) return
+      if (op === 'switchFloor' && map == null && (data.cloud !== true || data.mapStamp != null || mapBusy)) {
+        msg.textContent = tr('Карта изменилась.')
+        return
+      }
       if (map && (!data.cloud || data.mapStamp == null || data.floor !== map.floor || data.rooms.map(r => r.id).sort().join(',') !== map.ids || offline.active)) {
         msg.textContent = tr('Карта изменилась.')
         return
@@ -504,7 +514,7 @@
           : tr('Команда принята. Проверьте состояние пылесоса.')
         if (version !== epoch || data.unit !== unit) return
         msg.textContent = status
-        if (map && op !== 'schedule') {
+        if (op === 'switchFloor' || (map && op !== 'schedule')) {
           delete data.mapStamp
           if (op === 'switchFloor' || Object.hasOwn(deermaRooms.tools, op)) {
             selected = []

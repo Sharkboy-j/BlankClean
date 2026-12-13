@@ -12,7 +12,7 @@ This experimental profile targets `deerma.vacuum.a2505`. It builds on [Sharkboy-
 
 Select **Zone** and draw up to five rectangles in sequence. The undo button removes the most recent one. While cleaning, the 3D view can highlight the rooms or zones reported by the robot. Choose m² or ft² in general settings.
 
-In **Service**, edit schedules, change room types, merge adjoining rooms or split a room by marking two ends of a line. Check the floor and names before confirming changes. Deletion and replacement can permanently remove maps. Reloading a saved floor uses the robot's copy. A local plan cannot be uploaded.
+In **Service**, edit schedules, change room types, merge adjoining rooms or split a room by marking two ends of a line. Check the floor and names before confirming changes. Deletion and replacement can permanently remove maps. The saved floor list comes from the robot, even when no current map loads. With Xiaomi Home maps enabled, choose a saved floor to reload it. If the robot has no saved maps, use **Tasks → Quick mapping**. A local plan cannot be uploaded.
 
 With Xiaomi Home linked, request messages and firmware information. Map access also enables cleaning history and floor previews without switching floors. Install firmware and manage sharing in Xiaomi Home. The robot downloads voice packs and sends diagnostic logs directly to the manufacturer, only after confirmation. Local network only mode blocks both requests. These additions still need hardware verification.
 
@@ -30,7 +30,7 @@ For an initial check, open the panels without confirming actions. If the floor, 
 
 В режиме **Зона** нарисуйте по очереди до пяти прямоугольников. Кнопка отмены убирает последний. Во время уборки 3D-карта выделяет комнаты или зоны, если робот передаёт их координаты или номера. В общих настройках можно выбрать м² или ft².
 
-В разделе **Сервис** можно изменить расписание и тип комнаты, объединить смежные комнаты или разделить комнату, отметив два конца линии. Сверяйте этаж и названия перед подтверждением. Удаление и замена карт необратимы. Восстановить можно только карту, сохранённую на самом роботе. Загрузить локальный план в робот нельзя.
+В разделе **Сервис** можно изменить расписание и тип комнаты, объединить смежные комнаты или разделить комнату, отметив два конца линии. Сверяйте этаж и названия перед подтверждением. Удаление и замена карт необратимы. Список сохранённых этажей читается с робота даже без текущей карты. Для повторной загрузки этажа включите карты Xiaomi Home и выберите сохранённый этаж. Если список пуст, откройте **Задания → Быстро построить карту**. Загрузить локальный план в робот нельзя.
 
 После входа в Xiaomi Home можно запросить сообщения робота и проверить наличие прошивки. При включённой загрузке карт также доступны история уборок и просмотр этажей без переключения. Для установки прошивки и общего доступа используйте Xiaomi Home. Робот сам загружает голосовые пакеты и отправляет диагностические журналы производителю после подтверждения. Режим «Только локальная сеть» блокирует обе команды. Новые функции требуют проверки на реальном устройстве.
 

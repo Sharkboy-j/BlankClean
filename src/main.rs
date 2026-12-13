@@ -859,7 +859,13 @@ async fn deerma_tool(
         let room_schedule = op == "schedule"
             && matches!(args["action"].as_str(), Some("add" | "edit"))
             && (args.get("rooms").is_some() || args["previous"]["type"] == 2);
-        if edit || room_schedule {
+        // Если активной карты нет, загрузка с робота проверяется по списку 2.40.
+        let load_saved = op == "switchFloor"
+            && args["restore"] == true
+            && robot.floor.is_none()
+            && stamp.is_none()
+            && lock(&state.map)?.is_none();
+        if (edit && !load_saved) || room_schedule {
             drop(require_map(&state.map, robot, stamp)?);
         }
         let result = robot.deerma_tool(&op, &args)?;
