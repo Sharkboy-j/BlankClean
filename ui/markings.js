@@ -35,7 +35,7 @@ const markings = (() => {
   const flat = svg('svg', { class: 'floorMarkings', 'aria-hidden': true })
   let source, unit, epoch, floor, key, items, selectedIndex, adding, drag, saving = false
   let rooms, geometry, chosen, pan
-  let pending = false, retriesLeft = 0
+  let pending = false, retriesLeft = 0, quickPending = null
   const history = []
   const title = t('Редактор карты', 'Map editor')
   el('markingTitle').textContent = launcher.title = title
@@ -135,8 +135,8 @@ const markings = (() => {
   let drafts, identity
   const changedRooms = () => rooms.filter(room => same(drafts[room.id], roomFields().read(room)) === false)
   const missing = (setting, n) => profile().writes[setting]?.includes(n) !== true
-  const incomplete = () => rooms.filter(room =>
-    Object.entries(drafts[room.id]).some(([setting, n]) => missing(setting, n)))
+  const incomplete = (list = rooms, settings = drafts) => list.filter(room =>
+    Object.entries(settings[room.id]).some(([setting, n]) => missing(setting, n)))
   const dirty = () => {
     if (key === 'roomSettings') return changedRooms().length > 0
     if (key === 'roomName') {
@@ -170,15 +170,18 @@ const markings = (() => {
       if (tab.dataset.tool !== key) changeDetails(tab.dataset.tool, chosen[0])
     }
   }
-  fill.onclick = () => {
-    remember()
-    for (const room of incomplete()) {
+  function fillMissing(list, settings) {
+    for (const room of list) {
       const defaults = roomFields().recommended(Number(room.category))
-      const current = drafts[room.id]
+      const current = settings[room.id]
       for (const [setting, n] of Object.entries(current)) {
         if (missing(setting, n)) current[setting] = defaults[setting]
       }
     }
+  }
+  fill.onclick = () => {
+    remember()
+    fillMissing(incomplete(), drafts)
     showDetails()
     render()
   }
@@ -577,6 +580,8 @@ const markings = (() => {
     }
   })
   function reset() {
+    quickPending = null
+    el('roomPicker').close()
     panel.hidden = el('markingPan').hidden = true
     el('map').classList.remove('marking')
     canvas.remove()
@@ -656,6 +661,23 @@ const markings = (() => {
     return true
   }
   function retryDelay() {
+    if (quickPending) {
+      const edit = quickPending
+      const scene = atlas.floorPlan
+      if (edit.epoch !== version || edit.unit !== data.unit || edit.floor !== data.floor || offline.active || demo) {
+        quickPending = null
+      } else if (data.floorSaved && data.mapStamp != null && scene?.stamp === data.mapStamp &&
+          scene.floor === edit.floor && same(preferences(data.rooms), edit.settings)) {
+        quickPending = null
+        toast(edit.summary)
+      } else if (edit.retries > 0) {
+        edit.retries--
+        return 1800
+      } else {
+        quickPending = null
+        toast(t('Карта пока не подтвердила изменение. Обновите карту.', 'Change not confirmed yet. Refresh the map.'))
+      }
+    }
     if (pending === false) return
     if (retriesLeft > 0) {
       retriesLeft--
@@ -665,16 +687,24 @@ const markings = (() => {
       'The updated map is not available yet. Refresh without sending the command again.')
     save.disabled = false
   }
-  function open(preferred, roomId, setting) {
+  function beginEdit(preferred) {
     const scene = atlas.floorPlan
     if (active()) return
-    if (demo || mapSrc === '' || atlas.showingHistory || atlas.editing || scene?.offline || scene?.blocks == null || data.floorSaved !== true || scene.stamp !== data.mapStamp ||
+    if (quickPending) return toast(t('Жду обновлённую карту Xiaomi Home…', 'Waiting for the updated Xiaomi Home map…'))
+    if (demo || mapSrc === '' || atlas.showingHistory || atlas.editing || scene?.offline || scene?.blocks == null ||
+        data.floorSaved !== true || data.mapStamp == null || scene.stamp !== data.mapStamp ||
         data.cloud === false || offline.active || scene.floor !== data.floor) return toast(tr('Карта изменилась.'))
     if (mapBusy || busy || saving || armed || awaiting || authBusy || data.dockTask || data.pausedJob || online === false || [1, 2, 9].includes(data.status) === false) {
       return toast(t('Дождитесь обновления карты и окончания работы робота.', 'Wait for the map to load and the robot to finish.'))
     }
     const tools = availableTools(scene)
     if (tools.length === 0 || (preferred && tools.includes(preferred) === false)) return toast(tr('Карта изменилась.'))
+    return { scene, tools }
+  }
+  function open(preferred, roomId) {
+    const edit = beginEdit(preferred)
+    if (edit == null) return
+    const { scene, tools } = edit
     epoch = version
     unit = data.unit
     floor = data.floor
@@ -688,22 +718,75 @@ const markings = (() => {
     layer.scrollLeft = roomList.scrollLeft = 0
     loadScene(scene, tools, preferred, roomId)
     transform()
-    const row = setting && fields.querySelector('[data-setting="' + setting + '"]')
-    if (row) {
-      fields.scrollTop += row.getBoundingClientRect().top - fields.getBoundingClientRect().top -
-        (fields.clientHeight - row.offsetHeight) / 2
-      const option = row.querySelector('[aria-pressed="true"]') ?? row.firstElementChild
-      option.focus({ preventScroll: true })
-    } else {
-      const focus = layer.hidden ? back : layer.querySelector('[aria-pressed="true"]')
-      focus.focus({ preventScroll: true })
-    }
+    const focus = layer.hidden ? back : layer.querySelector('[aria-pressed="true"]')
+    focus.focus({ preventScroll: true })
   }
   launcher.onclick = () => open()
-  function available() {
-    return active() && version === epoch && unit === data.unit && data.cloud && data.floorSaved &&
+  function writableMap(op, session, robot, level) {
+    return version === session && robot === data.unit && data.cloud && data.floorSaved &&
       online && !demo && !offline.active && !data.dockTask && !data.pausedJob && !armed && !awaiting && !authBusy && !mapBusy &&
-      [1, 2, 9].includes(data.status) && floor === data.floor && supports(action(key))
+      [1, 2, 9].includes(data.status) && level === data.floor && supports(op)
+  }
+  function available() {
+    return active() && writableMap(action(key), epoch, unit, floor)
+  }
+  function samePlan(fresh, original) {
+    return fresh?.stamp != null && fresh.stamp === data.mapStamp && fresh.floor === original.floor &&
+      same(fresh.bounds, original.bounds) && same(fresh.blocks, original.blocks)
+  }
+  function settingsRows(list, settings) {
+    const order = savedOrder(list)
+    const ids = order.length ? order : list.map(room => room.id)
+    return ids.map(id => ({ id, ...settings[id] }))
+  }
+  function quickSetting(roomId, setting) {
+    const op = 'roomSettings'
+    const edit = beginEdit(op)
+    if (edit == null) return
+    const session = version, robot = data.unit, level = data.floor
+    const list = roomSnapshot()
+    const settings = preferences(list)
+    const valid = () => current === 'map' && active() === false && atlas.editing === false &&
+      atlas.showingHistory === false && writableMap(op, session, robot, level)
+    return async (choice, summary) => {
+      if (busy || quickPending || valid() === false || settings[roomId] == null || missing(setting, choice))
+        return toast(tr('Карта изменилась.'))
+      if (settings[roomId][setting] === choice) return
+      settings[roomId][setting] = choice
+      const gaps = incomplete(list, settings)
+      if (gaps.length) {
+        const question = t('Заполнить пропуски и сохранить?', 'Fill gaps and save?')
+        const detail = t('Роботу нужны настройки всех комнат. Заполнить пропуски по типу для следующих комнат — ',
+          'The robot needs settings for every room. Fill gaps by room type for ')
+        if (await confirmAction(question, summary + '\n' + detail + gaps.map(room => room.name).join(', ') + '?') === false) return
+        if (busy || quickPending || valid() === false) return toast(tr('Карта изменилась.'))
+        fillMissing(gaps, settings)
+      }
+      busy = true
+      update()
+      try {
+        const fresh = await refreshMap(true)
+        if (valid() === false || samePlan(fresh, edit.scene) === false || same(list, roomSnapshot()) === false)
+          return toast(tr('Карта изменилась.'))
+        const args = settingsRows(list, settings)
+        await invoke('deerma_tool', { unit: robot, op, args, stamp: fresh.stamp })
+        if (session !== version || data.unit !== robot) return
+        engineering.ack(op, [], true)
+        delete data.mapStamp
+        quickPending = { epoch: session, unit: robot, floor: level, settings, summary, retries: 2 }
+        toast(t('Сохраняю настройки комнаты…', 'Saving room settings…'))
+        scheduleMap(1200)
+      } catch (error) {
+        if (session !== version || data.unit !== robot) return
+        engineering.ack(op, [], false)
+        toast(localizedError(error))
+      } finally {
+        if (session === version) {
+          busy = false
+          update()
+        }
+      }
+    }
   }
   function editRequest() {
     if (key === 'roomOrder') return { args: chosen.map(id => ({ id })), msg: roomNames() }
@@ -712,10 +795,8 @@ const markings = (() => {
       return { args, msg: roomNames() + ' → ' + args.name + ' · ' + label }
     }
     if (key === 'roomSettings') {
-      const order = savedOrder(rooms)
-      const ids = order.length ? order : rooms.map(room => room.id)
       return {
-        args: ids.map(id => ({ id, ...drafts[id] })),
+        args: settingsRows(rooms, drafts),
         msg: t('Изменить параметры уборки для комнат · ', 'Change cleaning settings for · ') +
           changedRooms().map(room => room.name).join(', '),
       }
@@ -755,9 +836,7 @@ const markings = (() => {
     update()
     try {
       const fresh = await refreshMap(true)
-      if (session !== version || available() === false || fresh == null || fresh.stamp !== data.mapStamp ||
-          fresh.floor !== floor || same(fresh.bounds, source.bounds) === false ||
-          same(fresh.blocks, source.blocks) === false) {
+      if (session !== version || available() === false || samePlan(fresh, source) === false) {
         if (active()) note.textContent = tr('Карта изменилась.')
         return
       }
@@ -807,7 +886,7 @@ const markings = (() => {
     }
   }
   return {
-    sync, reset, colors, isLine, open, leave, roomTools, receive, retryDelay,
+    sync, reset, colors, isLine, open, leave, quickSetting, roomTools, receive, retryDelay,
     get active() { return active() },
     get panning() { return active() && pan },
   }

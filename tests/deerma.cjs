@@ -542,10 +542,16 @@ const { pathToFileURL } = require('node:url')
           assert.equal(await control.locator('.roomHint').textContent(), caption)
         }
         await controls.last().click()
-        assert.equal(await p.getAttribute('#markingRooms [data-room="7"]', 'aria-pressed'), 'true')
-        assert(await p.locator('#markingFields [data-setting=route] button:focus').count())
-        assert(await p.isDisabled('#markingSave'))
-        await click('#markingClose')
+        assert.equal(await p.textContent('#roomPickerName'), 'Left')
+        assert.equal(await p.getAttribute('#roomPickerOptions [aria-pressed=true]', 'data-value'), '2')
+        assert(await p.locator('#markingPanel').isHidden())
+        await p.keyboard.press('Escape')
+        await controls.first().click()
+        await p.mouse.click(10, 10)
+        assert(await p.locator('#roomPicker').isHidden())
+        await controls.first().click()
+        await click('#roomPickerOptions [aria-pressed=true]')
+        assert(await p.locator('#roomPicker').isHidden())
       }
       if (await p.locator('#arena').isVisible() === false) await click('#tilt')
       await quickSettings('#sceneLabels')
@@ -611,6 +617,46 @@ const { pathToFileURL } = require('node:url')
       assert.equal(await p.isDisabled('#markingSave'), false)
       await click('#markingUndo')
       assert(await p.isDisabled('#markingSave'))
+      await click('#markingClose')
+      const chooseSetting = async (container, setting, choice) => {
+        await click(container + ' [data-room="7"] [data-setting=' + setting + ']')
+        assert.equal(await p.textContent('#roomPickerName'), 'Office')
+        await click('#roomPickerOptions [data-value="' + choice + '"]')
+      }
+      await chooseSetting('#flatRooms', 'fan', 1)
+      await click('#cancelAction')
+      assert.equal(await p.evaluate(() => sent.length), 10)
+      await p.evaluate(async () => { splitRooms[1].drag = 3; await refreshMap(true) })
+      await click('#flatRooms [data-room="7"] [data-setting=fan]')
+      await p.evaluate(() => { splitRooms[1].wind = 1 })
+      await click('#roomPickerOptions [data-value="1"]')
+      await p.waitForFunction(() => busy === false && $('#toast').textContent === tr('Карта изменилась.'))
+      assert.equal(await p.evaluate(() => sent.length), 10)
+      const expected = [
+        { id: 8, mode: 1, fan: 2, water: 1, times: 2, route: 3 },
+        { id: 7, mode: 3, fan: 4, water: 2, times: 1, route: 2 },
+      ]
+      for (const [setting, choice] of Object.entries({ mode: 4, fan: 3, water: 3, times: 2, route: 1 })) {
+        if (setting === 'water') await click('#tilt')
+        const container = await p.locator('#arena').isVisible() ? '#sceneLabels' : '#flatRooms'
+        const beforeEdit = await p.evaluate(() => [sent.length, data.mapStamp, flatAngle, zoom, selected])
+        await chooseSetting(container, setting, choice)
+        await p.waitForFunction(([count, stamp]) => sent.length > count && busy === false && mapBusy === false &&
+          data.mapStamp > stamp && $('#toast').textContent.startsWith('Office · '), beforeEdit)
+        expected[1][setting] = choice
+        assert.deepEqual(await p.evaluate(() => [sent.length, sent.at(-1).op, sent.at(-1).args]),
+          [beforeEdit[0] + 1, 'roomSettings', expected])
+        assert.deepEqual(await p.evaluate(() => [flatAngle, zoom, selected]), beforeEdit.slice(2))
+        assert(await p.locator(container + ' [data-room="7"] .roomQuick').isVisible())
+        assert(await p.locator('#markingPanel').isHidden())
+      }
+      await p.evaluate(async () => { delete splitRooms[1].drag; await refreshMap(true) })
+      await chooseSetting('#sceneLabels', 'times', 1)
+      assert.match(await p.textContent('#confirmBody'), /Right/)
+      await click('#doAction')
+      await p.waitForFunction(() => sent.length === 16 && busy === false && data.mapStamp != null)
+      expected[1].times = 1
+      assert.deepEqual(await p.evaluate(() => sent.at(-1).args), expected)
       assert.deepEqual(errors, [])
       await p.close()
       console.log(

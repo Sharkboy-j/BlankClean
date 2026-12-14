@@ -103,9 +103,70 @@
   top: auto;
   bottom: calc(100% + 28px);
 }
-#markingFields .seg[data-setting]:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+#roomPicker {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: 202px;
+  padding: 7px;
+  border-radius: 17px;
+  box-shadow: 0 6px 24px #08182c38, var(--smallShadow);
+  background: var(--surface);
+}
+#roomPicker::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+#roomPicker .between {
+  padding: 3px 3px 8px 8px;
+  gap: 6px;
+}
+#roomPicker .between div {
+  min-width: 0;
+  font-size: 14px;
+}
+#roomPickerName {
+  display: block;
+  color: var(--off);
+  font-size: 12px;
+  margin-bottom: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#roomPicker .dismiss {
+  width: 29px;
+  min-height: 29px;
+  height: 29px;
+}
+#roomPickerOptions button {
+  justify-content: flex-start;
+  padding: 0 9px;
+  border-radius: 10px;
+  font-size: 13px;
+  margin: 0;
+  background: transparent;
+}
+#roomPickerOptions button:hover {
+  background: var(--hover);
+}
+#roomPickerOptions button[aria-pressed=true] {
+  background: var(--select);
+  color: var(--accent);
+  font-weight: 600;
+}
+#roomPickerOptions button[aria-pressed=true] .ico:last-child {
+  margin-left: auto;
+}
+#roomPickerOptions .ico {
+  width: 16px;
+  height: 16px;
+}
+@media (pointer: coarse) {
+  #roomPickerOptions button {
+    min-height: 41px;
+  }
 }
 @media (max-width: 360px) {
   .roomTag .roomTitle {

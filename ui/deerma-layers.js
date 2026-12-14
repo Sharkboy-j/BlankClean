@@ -47,6 +47,65 @@ const deermaLayers = (() => {
     hint.classList.toggle('above', anchor.top - 30 - hint.offsetHeight >= bounds.top)
   }
 
+  const picker = document.getElementById('roomPicker')
+  const choices = document.getElementById('roomPickerOptions')
+  picker.onclose = () => {
+    if (picker.open) return
+    choices.replaceChildren()
+    document.getElementById('roomPickerName').textContent = ''
+  }
+  picker.onclick = event => {
+    if (event.target !== picker) return
+    const box = picker.getBoundingClientRect()
+    if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)
+      picker.close()
+  }
+  picker.onkeydown = event => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+    event.preventDefault()
+    const buttons = Array.from(choices.children)
+    const index = buttons.indexOf(document.activeElement)
+    buttons[(index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length].focus()
+  }
+  window.addEventListener('resize', () => {
+    if (picker.open) picker.close()
+  })
+
+  function pickSetting(button, room, title, options, current) {
+    const setting = button.dataset.setting
+    const apply = markings.quickSetting(room.id, setting)
+    if (apply == null) return
+    window.worldUI?.close()
+    document.getElementById('roomPickerName').textContent = room.name
+    document.getElementById('roomPickerTitle').textContent = title
+    choices.replaceChildren()
+    options.forEach((name, index) => {
+      const option = document.createElement('button')
+      const choice = index + 1
+      option.dataset.value = choice
+      option.setAttribute('aria-pressed', choice === current)
+      if (setting === 'mode') option.innerHTML = icon(modes[index][0])
+      option.append(name)
+      if (choice === current) option.insertAdjacentHTML('beforeend', icon('check'))
+      option.onclick = () => {
+        picker.close()
+        if (choice !== current) apply(choice, room.name + ' · ' + title + ' · ' + name)
+      }
+      choices.append(option)
+    })
+    const anchor = button.closest('.roomTag').getBoundingClientRect()
+    const map = document.getElementById('map').getBoundingClientRect()
+    picker.showModal()
+    const { width, height } = picker.getBoundingClientRect()
+    const clamp = (n, min, max) => Math.max(min, Math.min(n, max))
+    const left = clamp(anchor.left + (anchor.width - width) / 2, map.left + 6, map.right - width - 6)
+    const top = anchor.bottom + height + 12 < map.bottom ? anchor.bottom + 6 : anchor.top - height - 6
+    picker.style.left = left + 'px'
+    picker.style.top = clamp(top, Math.max(6, map.top + 6), Math.min(innerHeight, map.bottom) - height - 6) + 'px'
+    const selected = choices.querySelector('[aria-pressed=true]') ?? choices.firstElementChild
+    selected.focus({ preventScroll: true })
+  }
+
   function roomTag(room) {
     const tag = document.createElement('div')
     tag.className = 'roomTag'
@@ -79,6 +138,7 @@ const deermaLayers = (() => {
       const title = setting === 'mode' ? tr('Режим уборки') : label
       const description = inactive ? tr('Выкл.') : choice ?? tr('Нет данных')
       button.dataset.setting = setting
+      button.setAttribute('aria-haspopup', 'dialog')
       button.setAttribute('aria-label', title + ' · ' + description)
       button.classList.toggle('mutedSetting', inactive || choice == null)
       if (setting === 'times' && choice) button.textContent = choice
@@ -95,7 +155,7 @@ const deermaLayers = (() => {
       button.onclick = event => {
         event.stopPropagation()
         hint.hidden = true
-        markings.open('roomSettings', room.id, setting)
+        pickSetting(button, room, title, options, current[setting])
       }
       quick.append(button)
     }
