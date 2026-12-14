@@ -10,10 +10,14 @@ const markings = (() => {
   const roomList = el('markingRooms')
   const toolsRow = panel.querySelector('.markingTools')
   const icons = {
+    roomSettings: 'settings-2', roomOrder: 'list-checks',
     mergeRooms: 'layers-2', splitRoom: 'panels-top-left', carpets: 'grid-2x2', thresholds: 'scan-line',
     walls: 'route', restricted: 'square-dashed', dry: 'droplet-off',
   }
   const names = {
+    roomSettings: t('Настройки комнат', 'Room settings'),
+    roomName: t('Имя и тип', 'Name and type'),
+    roomOrder: t('Порядок уборки', 'Cleaning order'),
     mergeRooms: t('Объединить', 'Merge rooms'),
     splitRoom: t('Разделить', 'Split room'),
     carpets: t('Ковры', 'Carpets'),
@@ -88,7 +92,7 @@ const markings = (() => {
         return
       }
     }
-    const editable = roomTools(scene).length > 0 || scene?.editable?.some((k) => names[k] && supports(action(k)))
+    const editable = roomOptions(scene).length > 0 || roomTools(scene).length > 0 || scene?.editable?.some((k) => names[k] && supports(action(k)))
     launcher.hidden = !(live && editable && data.floorSaved && data.cloud && !scene.offline)
     if (tilted || live === false || (ground === false && scene?.vectorMarkings !== true) || (scene?.carpets == null && scene?.thresholds == null)) {
       flat.remove()
@@ -113,20 +117,115 @@ const markings = (() => {
     }
     return []
   }
-  const roomMode = () => key === 'mergeRooms' || key === 'splitRoom'
-  const roomSnapshot = () => (data.rooms || []).map(({ id, name, neighbors }) => ({ id, name, neighbors }))
-  const roomNames = () => chosen.map(id => geometry.regions.get(id).name).join(' + ')
-  const ready = () => key === 'mergeRooms' ? geometry.connected(chosen)
-    : key === 'splitRoom' ? items.length === 1 && geometry.crosses(chosen[0], items[0])
-    : dirty()
+  const details = el('markingDetails'), fields = el('markingFields'), fill = el('markingFill')
+  const tabs = el('markingTabs'), back = el('markingBack')
+  const settingsMode = () => key === 'roomSettings' || key === 'roomName'
+  const reshaping = () => key === 'mergeRooms' || key === 'splitRoom'
+  const roomMode = () => settingsMode() || key === 'roomOrder' || reshaping()
+  const roomSnapshot = () => (data.rooms || []).map(({ id, name, neighbors, category, count, mode, wind, water, drag, order }) =>
+    ({ id, name, neighbors, category, count, mode, wind, water, drag, order })).sort((a, b) => a.id - b.id)
+  const roomNames = () => chosen.map(id => geometry.regions.get(id).name).join(' → ')
+  const roomFields = () => profile().controls.roomFields
+  const preferences = list => Object.fromEntries(list.map(room => [room.id, roomFields().read(room)]))
+  function savedOrder(list) {
+    const positions = list.map(room => room.order)
+    if (positions.some(n => Number.isInteger(n) === false || n < 0) || new Set(positions).size !== list.length) return []
+    return [...list].sort((a, b) => a.order - b.order).map(room => room.id)
+  }
+  let drafts, identity
+  const changedRooms = () => rooms.filter(room => same(drafts[room.id], roomFields().read(room)) === false)
+  const missing = (setting, n) => profile().writes[setting]?.includes(n) !== true
+  const incomplete = () => rooms.filter(room =>
+    Object.entries(drafts[room.id]).some(([setting, n]) => missing(setting, n)))
+  const dirty = () => {
+    if (key === 'roomSettings') return changedRooms().length > 0
+    if (key === 'roomName') {
+      if (identity == null) return false
+      const room = geometry.regions.get(chosen[0])
+      const { name, category } = identity()
+      return name !== room.name || category !== Number(room.category ?? 0)
+    }
+    if (key === 'roomOrder') return chosen.length > 0 && same(chosen, savedOrder(rooms)) === false
+    return roomMode() ? chosen.length > 0 : same(items, source[key]) === false
+  }
+  function ready() {
+    if (key === 'mergeRooms') return geometry.connected(chosen)
+    if (key === 'splitRoom') return items.length === 1 && geometry.crosses(chosen[0], items[0])
+    if (key === 'roomOrder') return chosen.length === rooms.length && dirty()
+    if (key === 'roomSettings') return dirty() && incomplete().length === 0
+    if (key === 'roomName') return dirty() && identity().name.length > 0 && identity().category != null
+    return dirty()
+  }
+  back.querySelector('span').textContent = t('Инструменты', 'Tools')
+  fill.textContent = t('Заполнить пропуски по типу комнат', 'Fill missing settings by room type')
+  tabs.children[0].textContent = t('Уборка', 'Cleaning')
+  tabs.children[1].textContent = t('Имя и тип', 'Name and type')
+  async function changeDetails(next, id) {
+    if (pending || saving || await discard() === false || active() === false) return
+    loadLayer(next, id)
+  }
+  back.onclick = () => changeDetails('roomSettings')
+  for (const tab of tabs.children) {
+    tab.onclick = () => {
+      if (tab.dataset.tool !== key) changeDetails(tab.dataset.tool, chosen[0])
+    }
+  }
+  fill.onclick = () => {
+    remember()
+    for (const room of incomplete()) {
+      const defaults = roomFields().recommended(Number(room.category))
+      const current = drafts[room.id]
+      for (const [setting, n] of Object.entries(current)) {
+        if (missing(setting, n)) current[setting] = defaults[setting]
+      }
+    }
+    showDetails()
+    render()
+  }
+  function showDetails() {
+    fields.replaceChildren()
+    fields.oninput = fields.onchange = identity = null
+    const visible = settingsMode() && chosen.length > 0
+    details.hidden = back.hidden = visible === false
+    layer.hidden = el('markingTitle').hidden = visible
+    if (visible === false) return
+    const room = geometry.regions.get(chosen[0])
+    for (const tab of tabs.children) {
+      tab.hidden = supports(tab.dataset.tool) === false
+      tab.classList.toggle('selected', key === tab.dataset.tool)
+      tab.setAttribute('aria-pressed', key === tab.dataset.tool)
+    }
+    if (key === 'roomName') {
+      identity = roomFields().identity(fields, room)
+      fields.oninput = fields.onchange = render
+    } else {
+      const read = roomFields().preferences(fields, drafts[room.id])
+      fields.onchange = () => {
+        const next = read()
+        if (same(drafts[room.id], next)) return
+        remember()
+        drafts[room.id] = next
+        render()
+      }
+    }
+    fields.scrollTop = 0
+  }
   function choose(id) {
-    if (saving || drag) return
+    if (saving || drag || pending) return
     if (pan) {
       pan = false
       syncPan()
     }
+    if (settingsMode()) {
+      if (chosen[0] === id) return
+      if (key === 'roomName') return changeDetails(key, id)
+      chosen = [id]
+      showDetails()
+      render()
+      return
+    }
     remember()
-    if (key === 'mergeRooms') {
+    if (key === 'mergeRooms' || key === 'roomOrder') {
       chosen = chosen.includes(id) ? chosen.filter(other => other !== id) : [...chosen, id]
     } else {
       chosen = chosen.includes(id) ? [] : [id]
@@ -139,6 +238,7 @@ const markings = (() => {
   function drawRooms(scale) {
     const labels = svg('g', { 'pointer-events': 'none' })
     const occupied = []
+    const order = key === 'roomOrder' && chosen.length === 0 ? savedOrder(rooms) : chosen
     for (const room of geometry.regions.values()) {
       if (room.area === 0) continue
       const active = chosen.includes(room.id)
@@ -147,6 +247,16 @@ const markings = (() => {
       canvas.append(room.shape)
       if (items.length) continue
       const [x, y] = room.center
+      if (key === 'roomOrder' && order.includes(room.id)) {
+        const badge = svg('g', { transform: `translate(${x} ${y}) rotate(${-flatAngle}) scale(${1 / scale})` })
+        badge.append(svg('circle', { r: 13, fill: active ? '#096ce0' : '#485e77', stroke: 'white', 'stroke-width': 2 }))
+        const number = svg('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central',
+          'font-size': 14, 'font-weight': 700, fill: 'white', 'data-position': room.id })
+        number.textContent = order.indexOf(room.id) + 1
+        badge.append(number)
+        labels.append(badge)
+        continue
+      }
       const name = room.name.length > 18 ? room.name.slice(0, 17) + '…' : room.name
       const radius = (name.length * 4 + 10) / scale
       if (occupied.some(label => Math.abs(x - label.x) < radius + label.radius && Math.abs(y - label.y) < 20 / scale)) continue
@@ -200,8 +310,23 @@ const markings = (() => {
       'vector-effect': 'non-scaling-stroke', 'data-index': selectedIndex, 'data-handle': i,
     })))
   }
-  const dirty = () => roomMode() ? chosen.length > 0 : same(items, source[key]) === false
   function roomHint() {
+    if (key === 'roomOrder') {
+      if (chosen.length === 0) return t('Нажимайте на комнаты в нужном порядке. Первое нажатие начнёт новую очередь.',
+        'Tap rooms in cleaning order. The first tap starts a new sequence.')
+      if (chosen.length === rooms.length) return dirty() ? roomNames() : t('Этот порядок уже сохранён.', 'This order is already saved.')
+      return chosen.length + ' / ' + rooms.length + t(' · Выберите остальные комнаты. Повторное нажатие убирает номер.',
+        ' · Choose the remaining rooms. Tap again to remove a number.')
+    }
+    if (settingsMode()) {
+      if (chosen.length === 0) return t('Выберите комнату на карте, чтобы изменить её настройки.', 'Select a room on the map to edit its settings.')
+      if (key === 'roomName') return t('Имя и тип сохраняются отдельно от режима уборки.', 'Name and type are saved separately from cleaning settings.')
+      const count = incomplete().length
+      if (count) return t('Неполные настройки комнат · ', 'Rooms with missing settings · ') + count
+      const changed = changedRooms()
+      return changed.length ? t('Изменено комнат · ', 'Rooms changed · ') + changed.length
+        : t('Выберите параметры уборки для этой комнаты.', 'Choose cleaning settings for this room.')
+    }
     if (key === 'mergeRooms') {
       if (rooms.some(r => chosen.includes(r.id) && Array.isArray(r.neighbors) === false))
         return t('На карте нет данных о смежности комнат.', 'Room adjacency is missing from the map.')
@@ -215,16 +340,26 @@ const markings = (() => {
       : t('Линия должна пересекать всю выбранную комнату.', 'The line must cross the whole selected room.')
   }
   function render() {
-    undo.disabled = history.length === 0
+    undo.disabled = key === 'roomName' ? dirty() === false : history.length === 0
+    fill.hidden = key !== 'roomSettings' || incomplete().length === 0
     save.disabled = ready() === false
     save.textContent = roomMode() ? profile().controls.tools[key] : t('Сохранить на роботе', 'Save to robot')
     select.hidden = add.hidden = remove.hidden = roomMode()
     roomList.hidden = roomMode() === false
     el('carpetSettings').hidden = key !== 'carpets' || selectedIndex < 0 || adding
-    canvas.classList.toggle('picking', roomMode() && (key === 'mergeRooms' || chosen.length === 0))
+    canvas.classList.toggle('picking', roomMode() && (key !== 'splitRoom' || chosen.length === 0))
     if (roomMode()) {
-      for (const button of roomList.children)
-        button.setAttribute('aria-pressed', chosen.includes(Number(button.dataset.room)))
+      const order = key === 'roomOrder' && chosen.length === 0 ? savedOrder(rooms) : chosen
+      for (const button of roomList.children) {
+        const id = Number(button.dataset.room)
+        const position = key === 'roomOrder' ? order.indexOf(id) + 1 : 0
+        button.textContent = (position ? position + '. ' : '') + geometry.regions.get(id).name
+        button.setAttribute('aria-pressed', chosen.includes(id))
+      }
+      if (settingsMode() && chosen.length) {
+        const current = roomList.querySelector('[aria-pressed=true]')
+        if (current) roomList.scrollLeft = current.offsetLeft - roomList.offsetLeft - (roomList.clientWidth - current.offsetWidth) / 2
+      }
       note.textContent = roomHint()
       draw()
       return
@@ -250,10 +385,12 @@ const markings = (() => {
         items.length + ' / ' + max()
     draw()
   }
-  function loadLayer(next) {
+  function loadLayer(next, roomId) {
     key = next
     for (const button of layer.children) button.setAttribute('aria-pressed', button.dataset.layer === key)
-    chosen = []
+    chosen = settingsMode() && geometry.regions.has(roomId) ? [roomId] : []
+    drafts = key === 'roomSettings' ? preferences(rooms) : null
+    showDetails()
     items = roomMode() ? [] : structuredClone(source[key])
     history.length = 0
     selectedIndex = items.length ? 0 : -1
@@ -271,7 +408,7 @@ const markings = (() => {
     syncPan()
   }
   function remember() {
-    history.push({ items: structuredClone(items), selectedIndex, chosen, adding })
+    history.push({ items: structuredClone(items), selectedIndex, chosen, adding, drafts: structuredClone(drafts) })
     if (history.length > 50) history.shift()
   }
   function revert() {
@@ -280,10 +417,15 @@ const markings = (() => {
     items = last.items
     selectedIndex = last.selectedIndex
     adding = last.adding
+    drafts = last.drafts
+    if (settingsMode()) showDetails()
     render()
   }
   undo.onclick = () => {
-    if (drag == null && history.length) revert()
+    if (key === 'roomName') {
+      showDetails()
+      render()
+    } else if (drag == null && history.length) revert()
   }
   select.onchange = () => {
     selectedIndex = select.selectedIndex
@@ -355,7 +497,7 @@ const markings = (() => {
     if (event.button !== 0 || drag || saving || pending) return
     if (pan || event.shiftKey) return
     event.stopPropagation()
-    if (roomMode() && (key === 'mergeRooms' || chosen.length === 0)) {
+    if (roomMode() && (key !== 'splitRoom' || chosen.length === 0)) {
       if (event.target.dataset.room != null) choose(Number(event.target.dataset.room))
       return
     }
@@ -439,18 +581,27 @@ const markings = (() => {
     el('map').classList.remove('marking')
     canvas.remove()
     canvas.replaceChildren()
-    pending = layer.inert = toolsRow.inert = el('carpetSettings').inert = false
-    source = items = drag = geometry = rooms = chosen = null
+    pending = details.inert = layer.inert = toolsRow.inert = el('carpetSettings').inert = false
+    source = items = drag = geometry = rooms = chosen = drafts = identity = null
+    fields.oninput = fields.onchange = null
+    fields.replaceChildren()
     roomList.replaceChildren()
     history.length = 0
     flat.replaceChildren()
     flat.remove()
   }
+  function roomOptions(scene) {
+    if (scene?.blocks?.length > 0 && data.rooms?.length > 0 && profile()?.controls?.roomEditor && profile().controls.roomFields) {
+      return ['roomSettings', 'roomOrder'].filter(op =>
+        supports(op) && (op !== 'roomOrder' || data.rooms.length > 1))
+    }
+    return []
+  }
   function availableTools(scene) {
     const layers = Object.keys(colors).filter(k => scene.editable?.includes(k) && supports(action(k)))
-    return [...roomTools(scene), ...layers]
+    return [...roomOptions(scene), ...roomTools(scene), ...layers]
   }
-  function loadScene(scene, tools, preferred) {
+  function loadScene(scene, tools, preferred, roomId) {
     source = scene
     rooms = roomSnapshot()
     geometry = profile().controls?.roomEditor?.(scene, rooms)
@@ -477,21 +628,31 @@ const markings = (() => {
       layer.append(button)
     }
     canvas.setAttribute('viewBox', viewBox(scene))
-    loadLayer(tools.includes(preferred) ? preferred : tools[0])
+    const keepName = preferred === 'roomName' && tools.includes('roomSettings') && supports('roomName')
+    const fallback = preferred === 'mergeRooms' && tools.includes('splitRoom') ? 'splitRoom' : tools[0]
+    loadLayer(keepName || tools.includes(preferred) ? preferred : fallback, roomId)
   }
   function receive(scene) {
     if (pending === false || epoch !== version || unit !== data.unit || scene?.offline || offline.active || demo ||
         scene?.blocks == null || floor !== data.floor || scene.floor !== floor || data.floorSaved !== true ||
         data.mapStamp == null || scene.stamp !== data.mapStamp) return false
     // Xiaomi Home может ещё несколько раз вернуть старую карту с новой меткой кадра.
-    if (roomMode()) {
+    if (key === 'roomOrder') {
+      if (same(savedOrder(data.rooms), chosen) === false) return false
+    } else if (key === 'roomSettings') {
+      if (same(preferences(data.rooms), drafts) === false) return false
+    } else if (key === 'roomName') {
+      const expected = identity()
+      const current = data.rooms.find(room => room.id === expected.room)
+      if (current?.name !== expected.name || Number(current.category ?? 0) !== expected.category) return false
+    } else if (roomMode()) {
       const expected = key === 'mergeRooms' ? rooms.length - chosen.length + 1 : rooms.length + 1
       if (data.rooms?.length !== expected || same(scene.blocks, source.blocks)) return false
     } else if (scene.editable?.includes(key) !== true || same(scene[key], source[key])) return false
     const tools = availableTools(scene)
     if (tools.length === 0) return false
-    pending = layer.inert = toolsRow.inert = el('carpetSettings').inert = false
-    loadScene(scene, tools, key)
+    pending = details.inert = layer.inert = toolsRow.inert = el('carpetSettings').inert = false
+    loadScene(scene, tools, key, settingsMode() ? chosen[0] : null)
     return true
   }
   function retryDelay() {
@@ -504,7 +665,7 @@ const markings = (() => {
       'The updated map is not available yet. Refresh without sending the command again.')
     save.disabled = false
   }
-  function open(preferred) {
+  function open(preferred, roomId) {
     const scene = atlas.floorPlan
     if (active()) return
     if (demo || mapSrc === '' || atlas.showingHistory || atlas.editing || scene?.offline || scene?.blocks == null || data.floorSaved !== true || scene.stamp !== data.mapStamp ||
@@ -525,15 +686,38 @@ const markings = (() => {
     panel.hidden = el('markingPan').hidden = false
     el('map').classList.add('marking')
     layer.scrollLeft = roomList.scrollLeft = 0
-    loadScene(scene, tools, preferred)
+    loadScene(scene, tools, preferred, roomId)
     transform()
-    layer.querySelector('[aria-pressed="true"]').focus({ preventScroll: true })
+    const focus = layer.hidden ? back : layer.querySelector('[aria-pressed="true"]')
+    focus.focus({ preventScroll: true })
   }
   launcher.onclick = () => open()
   function available() {
     return active() && version === epoch && unit === data.unit && data.cloud && data.floorSaved &&
       online && !demo && !offline.active && !data.dockTask && !data.pausedJob && !armed && !awaiting && !authBusy && !mapBusy &&
       [1, 2, 9].includes(data.status) && floor === data.floor && supports(action(key))
+  }
+  function editRequest() {
+    if (key === 'roomOrder') return { args: chosen.map(id => ({ id })), msg: roomNames() }
+    if (key === 'roomName') {
+      const { label, ...args } = identity()
+      return { args, msg: roomNames() + ' → ' + args.name + ' · ' + label }
+    }
+    if (key === 'roomSettings') {
+      const order = savedOrder(rooms)
+      const ids = order.length ? order : rooms.map(room => room.id)
+      return {
+        args: ids.map(id => ({ id, ...drafts[id] })),
+        msg: t('Изменить параметры уборки для комнат · ', 'Change cleaning settings for · ') +
+          changedRooms().map(room => room.name).join(', '),
+      }
+    }
+    if (key === 'mergeRooms') return { args: { floor, rooms: chosen }, msg: roomNames() }
+    if (key === 'splitRoom') return { args: { floor, room: chosen[0], points: items[0] }, msg: roomNames() }
+    const msg = items.length
+      ? t('Заменить слой на роботе? Объектов после записи — ', 'Replace this layer on the robot? Final item count — ') + items.length
+      : t('Удалить все объекты этого слоя с карты робота?', 'Delete all items in this layer from the robot map?')
+    return { args: { layer: key, floor, before: source[key], items }, msg }
   }
   save.onclick = async () => {
     if (saving || drag) return
@@ -546,9 +730,7 @@ const markings = (() => {
       return
     }
     if (ready() === false) return
-    const msg = roomMode() ? roomNames() : items.length
-      ? t('Заменить слой на роботе? Объектов после записи — ', 'Replace this layer on the robot? Final item count — ') + items.length
-      : t('Удалить все объекты этого слоя с карты робота?', 'Delete all items in this layer from the robot map?')
+    const { args, msg } = editRequest()
     if (available() === false || busy) {
       note.textContent = tr('Карта изменилась.')
       return
@@ -577,16 +759,13 @@ const markings = (() => {
           : t('Не удалось сверить слой. Откройте редактор заново.', 'Could not verify this layer. Reopen the editor.')
         return
       }
-      const args = key === 'mergeRooms' ? { floor, rooms: chosen }
-        : key === 'splitRoom' ? { floor, room: chosen[0], points: items[0] }
-        : { layer: key, floor, before: source[key], items }
       const call = (op, args) => invoke('deerma_tool', { unit, op, args, stamp: fresh.stamp })
       const valid = () => version === session && active() && data.unit === unit
       const response = await call(roomMode() ? key : 'markings', args)
       if (valid() === false) return
       engineering.ack(action(key), [], true)
       note.textContent = t('Жду ответа робота…', 'Waiting for the robot…')
-      const result = roomMode() && response?.timestamp
+      const result = reshaping() && response?.timestamp
         ? await profile().controls.roomResult(key, response.timestamp, call, valid)
         : { message: tr('Команда принята. Проверьте состояние пылесоса.') }
       if (valid() === false) return
@@ -594,12 +773,12 @@ const markings = (() => {
         note.textContent = result.message
         return
       }
-      if (roomMode()) {
+      if (reshaping()) {
         selected = []
         some = false
       }
       delete data.mapStamp
-      pending = layer.inert = toolsRow.inert = el('carpetSettings').inert = true
+      pending = details.inert = layer.inert = toolsRow.inert = el('carpetSettings').inert = true
       retriesLeft = 2
       save.disabled = true
       save.textContent = tr('Обновить карту')

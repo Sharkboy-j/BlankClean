@@ -296,6 +296,7 @@ window.worldUI = (() => {
   function checkRoom() {
     if (!focus) return
     if (!currentRoom(focus)) return closeCard()
+    $('#roomEdit').disabled = mapBusy || busy || awaiting || online === false
     $('#roomGo').disabled = !ready(focus)
     for (const field of $$('#roomChoices select')) field.disabled = !ready(focus) || !allowed(field.name)
   }
@@ -327,6 +328,10 @@ window.worldUI = (() => {
       row.append(name, sel)
       fields.append(row)
     }
+    const edit = $('#roomEdit')
+    edit.hidden = demo || data.floorSaved !== true || profile()?.controls?.roomFields == null || supports('roomSettings') === false
+    edit.textContent = t('Настройки комнаты', 'Room settings')
+    edit.onclick = () => markings.open('roomSettings', id)
     $('#roomGo').textContent = t('Убрать эту комнату', 'Clean this room')
     const anchor = $('#sceneLabels [data-room="' + id + '"]')?.anchor
     card.classList.toggle('rightSide', (anchor?.x ?? 0) < frame.width / 2)

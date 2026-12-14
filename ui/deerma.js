@@ -471,6 +471,20 @@
         'The robot will send diagnostics to the manufacturer. Logs may contain identifiers, network data and cleaning details. BlankClean cannot inspect or recall them.'))))
     }
   }
+  function roomIdentity(node, room) {
+    const name = input(node, t('Название', 'Name'), 'text', room.name)
+    const category = deermaRooms.categories(node, Number(room.category ?? 0), element)
+    return () => ({
+      room: room.id, name: name.value.trim(), category: category.value === '' ? null : Number(category.value),
+      label: category.selectedOptions[0]?.text,
+    })
+  }
+  function roomPreferences(room) {
+    return {
+      mode: room.mode ?? 0, fan: Number.isInteger(room.wind) ? room.wind + 1 : 0,
+      water: room.water ?? 0, times: room.count ?? 0, route: room.drag ?? 0,
+    }
+  }
   function rooms(root, section, floors, send) {
     const box = section(root, t('Карта и комнаты', 'Map and rooms'), 'maps', 'map')
     box.id = 'deermaMaps'
@@ -506,16 +520,15 @@
     const rows = [...data.rooms].sort((a, b) => a.order - b.order).map(room => {
       const node = section(box, room.name, 'room-' + room.id)
       if (supports('roomName')) {
-        const name = input(node, t('Название', 'Name'), 'text', room.name)
-        const category = deermaRooms.categories(node, Number(room.category ?? 0), element)
-        node.append(button(tools.roomName, () => name.value.trim() && category.value !== '' && edit('roomName',
-          { room: room.id, category: Number(category.value), name: name.value },
-          room.name + ' → ' + name.value + ' · ' + category.selectedOptions[0].text)))
+        const identity = roomIdentity(node, room)
+        node.append(button(tools.roomName, () => {
+          const { label, ...args } = identity()
+          if (args.name && args.category != null)
+            edit('roomName', args, room.name + ' → ' + args.name + ' · ' + label)
+        }))
       }
       if (supports('roomSettings') === false) return { room }
-      const prefs = preferences(node, {
-        times: room.count, mode: room.mode, fan: room.wind + 1, water: room.water, route: room.drag,
-      })
+      const prefs = preferences(node, roomPreferences(room))
       const done = button(t('К списку комнат', 'Back to rooms'), () => node.querySelector('.serviceBack').click())
       node.append(element('p', t('Сохраните режимы для всех комнат в списке.', 'Save the settings for all rooms from the room list.')), done)
       return { room, prefs }
@@ -646,6 +659,7 @@
   const controls = {
     roomLabel: deermaRooms.roomLabel, targets: deermaRooms.targets,
     roomEditor: deermaRooms.editor, roomResult: deermaRooms.result,
+    roomFields: { identity: roomIdentity, preferences, read: roomPreferences, recommended: deermaRooms.recommended },
     layers: deermaLayers, quickScenes: true,
     reading: deermaService.reading,
     refreshService: () => $('#robotService .serviceStatus')?.dispatchEvent(new Event('refresh')),

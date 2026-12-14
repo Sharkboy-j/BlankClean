@@ -218,5 +218,5 @@
     }
     return { regions, connected, crosses, extend }
   }
-  window.deermaRooms = { presets, targets, roomLabel, result, maps, editor, categories, tools, restore }
+  window.deermaRooms = { recommended, presets, targets, roomLabel, result, maps, editor, categories, tools, restore }
 })()

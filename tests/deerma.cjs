@@ -61,6 +61,10 @@ const { pathToFileURL } = require('node:url')
         window.ticket = 120
         window.sent = []
         window.editedLayers = {}
+        window.splitRooms = [
+          { id: 7, name: 'Left', neighbors: [8], category: 4, count: 1, mode: 3, wind: 1, water: 2, drag: 2, order: 1 },
+          { id: 8, name: 'Right', neighbors: [7], category: 2, count: 2, mode: 1, wind: 0, water: 1, drag: 3, order: 2 },
+        ]
         window.staleFrames = 0
         window.__TAURI__ = {
           event: { listen: async () => {} },
@@ -128,9 +132,7 @@ const { pathToFileURL } = require('node:url')
                   png: c.toDataURL().split(',')[1],
                   floor: floorId,
                   saved: true,
-                  rooms: merged ? [{ id: 7, name: 'Living room', neighbors: [] }] : split ? [
-                    { id: 7, name: 'Left', neighbors: [8] }, { id: 8, name: 'Right', neighbors: [7] },
-                  ] : [
+                  rooms: merged ? [{ id: 7, name: 'Living room', neighbors: [] }] : split ? structuredClone(splitRooms) : [
                     { id: 3, neighbors: window.separated ? [] : [4], name: ru ? 'Кухня' : 'Studio' },
                     { id: 4, neighbors: window.separated ? [] : [3], name: '', number: 2 },
                   ],
@@ -151,6 +153,16 @@ const { pathToFileURL } = require('node:url')
                 }
               if (['device', 'deerma_tool', 'clean_zone'].includes(op)) sent.push({ op, ...args })
               if (args.op === 'markings') editedLayers[args.args.layer] = structuredClone(args.args.items)
+              if (args.op === 'roomName') {
+                const { room, name, category } = args.args
+                Object.assign(splitRooms.find(r => r.id === room), { name, category })
+              }
+              if (args.op === 'roomSettings') {
+                for (const { id, mode, fan, times, water, route } of args.args)
+                  Object.assign(splitRooms.find(r => r.id === id), { mode, wind: fan - 1, count: times, water, drag: route })
+              }
+              if (args.op === 'roomOrder')
+                args.args.forEach(({ id }, i) => { splitRooms.find(r => r.id === id).order = i + 1 })
               if (args.op === 'mergeRooms' || args.op === 'splitRoom') {
                 if (window.roomError) return { timestamp: '123' }
                 window.nextRooms = args.op === 'mergeRooms' ? 'merged' : 'split'
@@ -353,7 +365,7 @@ const { pathToFileURL } = require('node:url')
       assert(await p.locator('#plane > img + #markingCanvas').isVisible())
       assert.equal(await p.getAttribute('#markingCanvas', 'viewBox'), '-4 -4 108 88')
       await click('[data-layer=carpets]')
-      assert.equal(await p.locator('#markingLayer button').count(), 7)
+      assert.equal(await p.locator('#markingLayer button').count(), 9)
       await p.selectOption('#carpetMode', '0')
       await shot('markings')
       assert(await p.locator('#markingPanel').evaluate((d) => d.scrollHeight <= d.clientHeight + 1))
@@ -444,6 +456,7 @@ const { pathToFileURL } = require('node:url')
       await click('#markingClose')
       await click('#doAction')
       await click('#editMarkings')
+      await click('[data-layer=mergeRooms]')
       await click('#markingRooms [data-room="3"]')
       await click('#markingRooms [data-room="4"]')
       assert(await p.isDisabled('#markingSave'))
@@ -452,6 +465,7 @@ const { pathToFileURL } = require('node:url')
       await click('#markingClose')
       await p.evaluate(async () => { window.separated = false; await refreshMap(true) })
       await click('#editMarkings')
+      await click('[data-layer=mergeRooms]')
       await click('#markingCanvas [data-room="3"]')
       await click('#markingCanvas [data-room="4"]')
       const beforeMerge = await p.locator('#plane img').getAttribute('src')
@@ -504,6 +518,62 @@ const { pathToFileURL } = require('node:url')
       })
       await p.waitForFunction((old) => ticket >= old + 2, before, { timeout: 9500 })
       assert(await p.evaluate(() => sent.length === 7))
+      await p.evaluate(async () => { x90.status = 9; await poll(); await refreshMap(true) })
+      await click('[data-page=map]')
+      await click('#editMarkings')
+      const pick = id => click('#markingCanvas [data-room="' + id + '"]')
+      const turbo = '#markingFields [data-setting=fan] button:last-child'
+      await pick(7)
+      await click(turbo)
+      await pick(8)
+      assert.equal(await p.getAttribute(turbo, 'aria-pressed'), 'false')
+      await pick(7)
+      assert.equal(await p.getAttribute(turbo, 'aria-pressed'), 'true')
+      await applyEdit()
+      assert.deepEqual(await p.evaluate(() => [sent[7].op, sent[7].args]), ['roomSettings', [
+        { id: 7, mode: 3, fan: 4, water: 2, times: 1, route: 2 },
+        { id: 8, mode: 1, fan: 1, water: 1, times: 2, route: 3 },
+      ]])
+      assert.equal(await p.getAttribute(turbo, 'aria-pressed'), 'true')
+      await click('#markingTabs [data-tool=roomName]')
+      await p.fill('#markingFields input', 'Office')
+      await p.selectOption('#markingFields select', '7')
+      await applyEdit()
+      assert.deepEqual(await p.evaluate(() => [sent[8].op, sent[8].args]),
+        ['roomName', { room: 7, name: 'Office', category: 7 }])
+      assert.equal(await p.inputValue('#markingFields input'), 'Office')
+      await click('#markingBack')
+      await click('[data-layer=roomOrder]')
+      const position = id => p.textContent('#markingCanvas [data-position="' + id + '"]')
+      assert.equal(await position(8), '2')
+      await pick(8)
+      assert(await p.isDisabled('#markingSave'))
+      await pick(7)
+      assert.equal(await position(8), '1')
+      await pick(8)
+      assert.equal(await position(7), '1')
+      await click('#markingUndo')
+      assert.equal(await position(7), '2')
+      await applyEdit()
+      assert.deepEqual(await p.evaluate(() => [sent[9].op, sent[9].args]), ['roomOrder', [{ id: 8 }, { id: 7 }]])
+      assert.equal(await position(8), '1')
+      await click('[data-layer=roomSettings]')
+      await pick(7)
+      await click('#markingFields [data-setting=water] button:last-child')
+      await p.evaluate(() => { delete splitRooms[1].drag })
+      await click('#markingSave')
+      await click('#doAction')
+      await p.waitForFunction(() => busy === false && $('#markingNote').textContent === tr('Карта изменилась.'))
+      assert.equal(await p.evaluate(() => sent.length), 10)
+      await click('#markingUndo')
+      await click('#markingClose')
+      await click('#editMarkings')
+      await pick(8)
+      assert(await p.isDisabled('#markingSave'))
+      await click('#markingFill')
+      assert.equal(await p.isDisabled('#markingSave'), false)
+      await click('#markingUndo')
+      assert(await p.isDisabled('#markingSave'))
       assert.deepEqual(errors, [])
       await p.close()
       console.log(

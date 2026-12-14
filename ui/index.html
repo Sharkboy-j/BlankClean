@@ -222,6 +222,7 @@
           <section class="mapFloat" id="roomCard" hidden>
             <div class="floatHead"><strong></strong><button class="dismiss"><i>x</i></button></div>
             <div id="roomChoices"></div>
+            <button id="roomEdit" hidden></button>
             <button class="primary" id="roomGo"></button>
           </section>
           <div id="arena" hidden><div id="sceneLabels"></div></div>
@@ -549,6 +550,7 @@
       </aside>
       <section id="markingPanel" class="sheet" aria-labelledby="markingTitle" hidden>
         <div class="modalTitle">
+          <button id="markingBack" hidden><i>arrow-left</i><span></span></button>
           <h2 id="markingTitle"></h2>
           <button id="markingClose" aria-label="Закрыть"><i>x</i></button>
         </div>
@@ -559,6 +561,14 @@
           <button id="markingAdd"><i>plus</i><span></span></button>
           <button id="markingDelete"><i>trash-2</i></button>
           <button id="markingUndo"><i>rotate-ccw</i></button>
+        </div>
+        <div id="markingDetails" hidden>
+          <div class="seg" id="markingTabs">
+            <button data-tool="roomSettings"></button>
+            <button data-tool="roomName"></button>
+          </div>
+          <div id="markingFields"></div>
+          <button id="markingFill" hidden></button>
         </div>
         <div id="carpetSettings" hidden>
           <label><span></span><select id="carpetMode"></select></label>
