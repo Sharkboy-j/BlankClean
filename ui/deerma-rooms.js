@@ -163,101 +163,59 @@
       }
     }
   }
-  function merge(root, edit, { section, input, element, button }) {
-    const box = section(root, tools.mergeRooms)
-    const floor = data.floor
-    const rooms = data.rooms
-    if (rooms.some(r => Array.isArray(r.neighbors) === false)) {
-      box.append(element('p', t('Карта не содержит связей комнат.', 'This map has no room adjacency information.')))
-      return
+  function editor(scene, rooms) {
+    const { width, height } = scene
+    const cells = new Int16Array(width * height).fill(-1)
+    const regions = new Map(rooms.map(room => [room.id, { ...room, path: '', area: 0 }]))
+    for (const [x, y, w, h, id] of scene.blocks) {
+      const room = regions.get(id)
+      if (room == null) continue
+      room.path += `M${x} ${y}h${w}v${h}h-${w}Z`
+      if (w * h > room.area) {
+        room.area = w * h
+        room.center = [x + w / 2, y + h / 2]
+      }
+      for (let row = y; row < y + h; row++) {
+        const start = row * width + x
+        cells.fill(id, start, start + w)
+      }
     }
-    const checks = rooms.map(room => input(box, room.name, 'checkbox', false))
-    const chosen = () => rooms.filter((_, n) => checks[n].checked)
-    const apply = button(tools.mergeRooms, () => edit('mergeRooms', { floor, rooms: chosen().map(r => r.id) },
-      chosen().map(r => r.name).join(' + ')))
-    box.onchange = () => {
-      const selected = chosen()
-      const connected = new Set(selected.slice(0, 1))
-      for (const room of connected)
-        for (const other of selected)
-          if (room.neighbors.includes(other.id)) connected.add(other)
-      apply.disabled = selected.length < 2 || connected.size !== selected.length
+    function connected(ids) {
+      if (ids.length < 2 || ids.length > 15) return false
+      const visited = new Set([ids[0]])
+      for (const id of visited) {
+        const neighbors = regions.get(id).neighbors
+        if (Array.isArray(neighbors) === false) return false
+        for (const other of ids) if (neighbors.includes(other)) visited.add(other)
+      }
+      return visited.size === ids.length
     }
-    box.append(element('p', t('Выберите смежные комнаты.', 'Choose adjoining rooms.')), apply)
-    box.onchange()
-  }
-  function split(root, scene, edit, { section, element, button }) {
-    const box = section(root, tools.splitRoom)
-    const floor = data.floor
-    const room = element('select')
-    room.setAttribute('aria-label', t('Комната', 'Room'))
-    for (const item of data.rooms) room.add(new Option(item.name, item.id))
-    const canvas = element('canvas')
-    const scale = Math.max(1, Math.ceil(800 / Math.max(scene.width, scene.height)))
-    canvas.width = scene.width * scale
-    canvas.height = scene.height * scale
-    canvas.style.cssText = 'display:block;width:100%;height:auto;cursor:crosshair;border-radius:12px;background:var(--line)'
-    const context = canvas.getContext('2d')
-    const points = []
-    const hint = element('p')
-    const apply = button(tools.splitRoom, () => edit('splitRoom',
-      { floor, room: Number(room.value), points: points.slice() }, room.selectedOptions[0].text))
-    function draw() {
-      context.clearRect(0, 0, canvas.width, canvas.height)
-      const id = Number(room.value)
-      const mask = new Uint8Array(scene.width * scene.height)
-      for (const [x, y, w, h, area] of scene.blocks) {
-        context.fillStyle = area === id ? '#4098ed' : area < 0 ? '#444c5c' : '#c1cbd9'
-        context.fillRect(x * scale, y * scale, w * scale, h * scale)
-        if (area === id) {
-          for (let row = y; row < y + h; row++) {
-            const start = row * scene.width + x
-            mask.fill(1, start, start + w)
-          }
+    const inside = (id, [x, y]) => cells[y * width + x] === id
+    function crosses(id, [[x, y], [u, v]]) {
+      if (inside(id, [x, y]) || inside(id, [u, v])) return false
+      const steps = Math.max(Math.abs(x - u), Math.abs(y - v))
+      for (let i = 1; i < steps; i++) {
+        const at = (a, b) => Math.round((a * (steps - i) + b * i) / steps)
+        if (inside(id, [at(x, u), at(y, v)])) return true
+      }
+      return false
+    }
+    // Продлеваем штрих до первой ячейки за границей комнаты с каждой стороны.
+    function extend(id, points) {
+      return points.map(([x, y], i) => {
+        const [u, v] = points[1 - i]
+        const length = Math.max(Math.abs(x - u), Math.abs(y - v))
+        let end = [x, y]
+        for (let step = 1; length > 0 && inside(id, end); step++) {
+          const a = Math.round(x + (x - u) * step / length)
+          const b = Math.round(y + (y - v) * step / length)
+          if (a < 0 || b < 0 || a >= width || b >= height) break
+          end = [a, b]
         }
-      }
-      apply.disabled = true
-      hint.textContent = t('Отметьте две точки вне синей комнаты так, чтобы линия пересекла её.', 'Tap two points outside the blue room so the line crosses it.')
-      if (points.length === 2) {
-        const [[x, y], [u, v]] = points
-        const steps = Math.max(Math.abs(x - u), Math.abs(y - v))
-        const inside = (a, b) => mask[b * scene.width + a] === 1
-        if (inside(x, y) === false && inside(u, v) === false) {
-          for (let i = 1; i < steps; i++) {
-            const at = (a, b) => Math.round(a + (b - a) * i / steps)
-            if (inside(at(x, u), at(y, v))) {
-              apply.disabled = false
-              break
-            }
-          }
-        }
-        if (apply.disabled) hint.textContent = t('Линия не разделяет комнату. Нарисуйте её заново.', 'This line does not split the room. Try again.')
-      }
-      context.strokeStyle = '#ff6b28'
-      context.fillStyle = '#ff6b28'
-      context.lineWidth = Math.max(3, canvas.width / 140)
-      context.beginPath()
-      for (const [x, y] of points) context.lineTo((x + 0.5) * scale, (y + 0.5) * scale)
-      context.stroke()
-      for (const [x, y] of points) {
-        context.beginPath()
-        context.arc((x + 0.5) * scale, (y + 0.5) * scale, context.lineWidth * 2, 0, Math.PI * 2)
-        context.fill()
-      }
+        return end
+      })
     }
-    canvas.onclick = event => {
-      const rect = canvas.getBoundingClientRect()
-      const x = Math.floor((event.clientX - rect.left) * scene.width / rect.width)
-      const y = Math.floor((event.clientY - rect.top) * scene.height / rect.height)
-      if (x < 0 || y < 0 || x >= scene.width || y >= scene.height) return
-      if (points.length === 2) points.length = 0
-      points.push([x, y])
-      draw()
-    }
-    const reset = () => { points.length = 0; draw() }
-    room.onchange = reset
-    box.append(room, hint, canvas, button(t('Сбросить линию', 'Reset line'), reset), apply)
-    draw()
+    return { regions, connected, crosses, extend }
   }
-  window.deermaRooms = { presets, targets, roomLabel, result, maps, split, merge, categories, tools, restore }
+  window.deermaRooms = { presets, targets, roomLabel, result, maps, editor, categories, tools, restore }
 })()

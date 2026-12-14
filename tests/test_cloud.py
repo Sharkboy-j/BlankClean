@@ -102,6 +102,9 @@ with patch.object(cloud, "output") as write, patch.object(cloud.requests, "Sessi
     client.get_map_url.assert_called_once_with("ru", "sample.map")
     frame = write.call_args.kwargs
     assert frame["floor"] == 1 and frame["saved"] == 1
+    assert frame["scene"]["vectorMarkings"] and frame["scene"]["walls"] and frame["scene"]["restricted"]
+    plain = deerma_map.decode(json.dumps(dict(x90, unSweepWalls="", unSweepAreas="")))[0]
+    assert frame["png"] == cloud.image(cloud.render_data(plain).png)
     assert base64.b64decode(frame["png"]).startswith(b"\x89PNG")
     assert [r["id"] for r in frame["rooms"]] == [3, 4]
     assert frame["rooms"][0]["order"] == 1 and frame["rooms"][0]["wind"] == 0

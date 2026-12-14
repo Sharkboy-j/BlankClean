@@ -753,63 +753,30 @@ dialog label.inline {
   pointer-events: none;
   filter: none;
 }
-#markingDialog {
-  width: min(760px, 96vw);
-  overflow-y: auto;
+main:has(#map.marking) > aside,
+#map.marking :is(#scope, #atlasTools, #roomlist, #labButton, #planTools, #mapHint, .mapFloat, #flatRooms, #obstaclePins) {
+  display: none;
 }
-#markingDialog button {
-  margin: 0;
-}
-#markingDialog .markingTools,
-#carpetSettings,
-#carpetSettings label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-#markingDialog .markingTools {
-  margin: 12px 0;
-}
-#markingDialog .markingTools button,
-#carpetSettings input {
-  width: auto;
-  flex: none;
-}
-#markingDialog select {
-  min-width: 0;
-  margin: 0;
-}
-#markingAdd[aria-pressed="true"] {
-  background: var(--accent);
-  color: white;
-}
-#markingLayer {
-  border-inline-start: 5px solid var(--marking-color);
-}
-#markingDialog button:disabled {
-  opacity: 0.45;
-}
-#markingDelete {
-  color: var(--danger, #d44444);
-}
-#markingBoard {
-  position: relative;
-  height: clamp(210px, min(45vh, 75vw, 100vh - 390px), 500px);
-  border-radius: 16px;
+#map.marking #viewport {
+  inset: 78px 12px 64px;
   overflow: hidden;
-  background: var(--block);
 }
-#markingBoard > * {
-  position: absolute;
-  inset: 12px;
-  width: calc(100% - 24px);
-  height: calc(100% - 24px);
-  object-fit: contain;
+#map.marking #plane {
+  transition: none;
 }
-#markingCanvas {
-  overflow: visible;
+#plane > #markingCanvas {
+  filter: none;
   touch-action: none;
   cursor: crosshair;
+}
+#markingCanvas.picking [data-room] {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  #markingCanvas.picking [data-room]:hover {
+    fill: var(--blue);
+    fill-opacity: 0.36;
+  }
 }
 #markingCanvas [data-index] {
   cursor: grab;
@@ -817,15 +784,86 @@ dialog label.inline {
 #markingCanvas circle[data-index] {
   cursor: move;
 }
+#plane > #markingCanvas.panning, #markingCanvas.panning * {
+  cursor: grab;
+}
+#markingPanel {
+  min-height: 0;
+  overflow: auto;
+  padding: clamp(14px, 2vw, 24px);
+  gap: 14px;
+}
+#markingPanel > * {
+  flex-shrink: 0;
+}
+#markingLayer {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  padding-block: 12px;
+  border-block: 1px solid var(--line);
+}
+#markingLayer button {
+  background: transparent;
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 46px;
+  padding: 8px;
+  font-size: 13px;
+}
+#markingLayer .ico {
+  flex: none;
+}
+#markingLayer button:hover,
+#markingRooms button:hover {
+  background: var(--hover);
+}
+#markingPanel button[aria-pressed="true"], #map #markingPan[aria-pressed="true"] {
+  background: var(--select);
+  color: var(--accent);
+  font-weight: 600;
+}
+.markingTools, #markingRooms, #carpetSettings, #carpetSettings label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.markingTools button {
+  min-width: 36px;
+  flex: none;
+  padding: 0 9px;
+}
+#markingRooms {
+  flex: 1;
+  flex-wrap: wrap;
+  min-width: 0;
+  padding: 2px;
+}
+#markingRooms button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+#markingPanel select {
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  padding-inline: 8px;
+}
+#markingDelete {
+  color: var(--red);
+}
 #carpetSettings {
   flex-wrap: wrap;
-  gap: 10px 16px;
+  gap: 8px 16px;
 }
-#carpetSettings[hidden], #carpetSettings label[hidden] {
-  display: none;
+#carpetSettings label {
+  margin: 0;
+  font-size: 13px;
+  white-space: nowrap;
 }
 #carpetSettings label:first-child {
-  flex: 1 1 216px;
+  min-width: 0;
+  flex: 1 1 100%;
 }
 #carpetSettings input {
   margin: 0;
@@ -833,23 +871,16 @@ dialog label.inline {
   width: 16px;
   height: 16px;
 }
-#carpetSettings label {
-  margin: 0;
-  white-space: nowrap;
-}
 #markingNote {
-  margin: 12px 0;
+  font-size: 13px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#markingSave {
+  margin-top: auto;
 }
 @media (max-width: 550px) {
   #editMarkings span {
     display: none;
-  }
-  #markingDialog .markingTools button {
-    padding-inline: 9px;
-    font-size: 12px;
-  }
-  #markingDialog select {
-    font-size: 13px;
-    padding-inline: 7px;
   }
 }

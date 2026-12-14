@@ -930,7 +930,7 @@ const atlas = (() => {
     else if (!remoteView && stageEl.parentNode === preview) el('viewport').before(stageEl)
     preview.hidden = !remoteView
     el('remote').classList.toggle('hasView', remoteView)
-    const show = has && (tilted || remoteView) && !broken
+    const show = has && (tilted || remoteView) && !broken && markings.active === false
     el('freeCamera').hidden = !show || mode === 'zone'
     for (const [id, active] of [
       ['pilotTrack', remoteTrack],

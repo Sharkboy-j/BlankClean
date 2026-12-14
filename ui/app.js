@@ -134,6 +134,10 @@ function flatProjection(w, h) {
 }
 function mapView() {
   const plane = $('#plane')
+  if (markings.active) {
+    transform()
+    return
+  }
   if (demo) {
     plane.innerHTML = plan(selected, some)
     paintRobot()
@@ -280,7 +284,7 @@ function rotateFlat() {
   transform()
 }
 new ResizeObserver(() => {
-  if (!tilted && flatAngle) transform()
+  if ((!tilted || markings.active) && flatAngle) transform()
 }).observe($('#plane'))
 function resetView() {
   flatAngle = 0
@@ -316,7 +320,7 @@ let drag = null,
   moved = false
 vp.onpointerdown = (e) => {
   moved = false
-  const pan = e.button === 1 || (e.button === 0 && e.shiftKey)
+  const pan = e.button === 1 || (e.button === 0 && (e.shiftKey || markings.panning))
   if (!pan && (zoom <= 1 || e.button !== 0)) return
   if (pan) {
     e.preventDefault()
@@ -349,7 +353,7 @@ vp.onpointerup =
       $('#plane').style.transition = ''
     }
 $('#map').onclick = (e) => {
-  if (atlas.showingHistory || atlas.editing) return
+  if (atlas.showingHistory || atlas.editing || markings.active) return
   const b = e.target.closest('[data-room]')
   if (!b || !supports('rooms') || (moved && vp.contains(b))) return
   const id = +b.dataset.room
@@ -388,7 +392,10 @@ async function tabTo(name) {
     toast(tr('Дождитесь завершения команды.'))
     return
   }
-  if (current === 'map' && name !== 'map') atlas.leave()
+  if (current === 'map' && name !== 'map') {
+    if (markings.active && await markings.leave() === false) return
+    atlas.leave()
+  }
   current = name
   if (name === 'map' && running() && isHomeCloud(data.provider) && data.cloud && !mapBusy) scheduleMap(400)
   update()

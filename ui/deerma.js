@@ -498,9 +498,8 @@
       rename.append(button(tools.mapName, () => mapName.value.trim() && edit('mapName', { name: mapName.value }, mapName.value)))
     }
     if (!data.rooms.length) return
-    if (supports('mergeRooms') && data.rooms.length > 1) deermaRooms.merge(box, edit, controls)
-    if (supports('splitRoom') && data.rooms.length < 15 && scene?.blocks?.length)
-      deermaRooms.split(box, scene, edit, controls)
+    for (const op of markings.roomTools(scene))
+      box.append(button(tools[op], () => markings.open(op)))
     const presets = element('div')
     if (supports('roomSettings')) { presets.className = 'servicePair'; box.append(presets) }
     box.append(element('h4', t('Настройки комнат', 'Room settings')))
@@ -646,6 +645,7 @@
   }
   const controls = {
     roomLabel: deermaRooms.roomLabel, targets: deermaRooms.targets,
+    roomEditor: deermaRooms.editor, roomResult: deermaRooms.result,
     layers: deermaLayers, quickScenes: true,
     reading: deermaService.reading,
     refreshService: () => $('#robotService .serviceStatus')?.dispatchEvent(new Event('refresh')),

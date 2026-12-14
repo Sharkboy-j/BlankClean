@@ -81,8 +81,8 @@ const { pathToFileURL } = require('node:url')
                     height: 80,
                     pngPadding: 4,
                     blocks: [
-                      [0, 0, 50, 80, 3],
-                      [50, 0, 50, 80, 4],
+                      [4, 4, 46, 72, 3],
+                      [50, 4, 46, 72, 4],
                     ],
                     editable: ['walls', 'restricted', 'dry', 'carpets', 'thresholds'],
                     carpets: [
@@ -120,11 +120,12 @@ const { pathToFileURL } = require('node:url')
                   floor: floorId,
                   saved: true,
                   rooms: [
-                    { id: 3, name: ru ? 'Кухня' : 'Studio' },
-                    { id: 4, name: '', number: 2 },
+                    { id: 3, neighbors: window.separated ? [] : [4], name: ru ? 'Кухня' : 'Studio' },
+                    { id: 4, neighbors: window.separated ? [] : [3], name: '', number: 2 },
                   ],
                 }
               }
+              if (op === 'deerma_tool' && args.op === 'roomResult') return 0
               if (op === 'deerma_tool' && args.op === 'serial') return window.mockSerial ?? null
               if (op === 'deerma_tool' && args.op === 'details')
                 return {
@@ -138,6 +139,7 @@ const { pathToFileURL } = require('node:url')
                   ],
                 }
               if (['device', 'deerma_tool', 'clean_zone'].includes(op)) sent.push({ op, ...args })
+              if (args.op === 'mergeRooms' || args.op === 'splitRoom') return { timestamp: '123' }
             },
           },
         }
@@ -266,7 +268,11 @@ const { pathToFileURL } = require('node:url')
       await click('#cancelAction')
       await click('[data-service=status]')
       await shot('service')
-      await p.keyboard.press('Escape')
+      await click('[data-service=maps]')
+      await p.getByRole('button', { name: ru ? 'Разделить комнату' : 'Split room', exact: true }).click()
+      assert.equal(await p.getAttribute('[data-layer=splitRoom]', 'aria-pressed'), 'true')
+      await click('#markingClose')
+      assert(await p.locator('#map:not(.marking) #arena').isVisible())
       assert.deepEqual(await p.evaluate(() => sent), [])
       await click('[data-page=map]')
       await click('#tilt')
@@ -327,10 +333,13 @@ const { pathToFileURL } = require('node:url')
         await p.evaluate(() => !atlas.editing && data.floor === 2 && !selected.length && sent.length === 2),
       )
       await click('#editMarkings')
-      assert.equal(await p.locator('#markingLayer option').count(), 5)
+      assert(await p.locator('#plane > img + #markingCanvas').isVisible())
+      assert.equal(await p.getAttribute('#markingCanvas', 'viewBox'), '-4 -4 108 88')
+      await click('[data-layer=carpets]')
+      assert.equal(await p.locator('#markingLayer button').count(), 7)
       await p.selectOption('#carpetMode', '0')
       await shot('markings')
-      assert(await p.locator('#markingDialog').evaluate((d) => d.scrollHeight <= d.clientHeight + 1))
+      assert(await p.locator('#markingPanel').evaluate((d) => d.scrollHeight <= d.clientHeight + 1))
       await click('#markingUndo')
       assert(await p.isDisabled('#markingSave'))
       await p.selectOption('#carpetMode', '2')
@@ -350,10 +359,11 @@ const { pathToFileURL } = require('node:url')
       await click('#markingUndo')
       await click('#markingClose')
       await click('#editMarkings')
+      await click('[data-layer=carpets]')
       await p.selectOption('#carpetMode', '2')
       await click('#markingSave')
       await click('#doAction')
-      await p.waitForFunction(() => !busy && !$('#markingDialog').open && data.mapStamp != null)
+      await p.waitForFunction(() => !busy && $('#markingPanel').hidden && data.mapStamp != null)
       assert.deepEqual(
         await p.evaluate(() => [
           sent[2].op,
@@ -364,6 +374,80 @@ const { pathToFileURL } = require('node:url')
         ]),
         ['markings', 'carpets', 2, 1, 2],
       )
+      const stroke = async (x, y, u, v) => {
+        const [a, b, c, d] = await p.locator('#markingCanvas').evaluate((svg, coords) => {
+          const m = svg.getScreenCTM()
+          return [0, 2].flatMap(i => {
+            const point = new DOMPoint(coords[i] + 0.25, coords[i + 1] + 0.25).matrixTransform(m)
+            return [point.x, point.y]
+          })
+        }, [x, y, u, v])
+        await p.mouse.move(a, b)
+        await p.mouse.down()
+        await p.mouse.move(c, d, { steps: 4 })
+        await p.mouse.up()
+      }
+      const applyEdit = async () => {
+        await click('#markingSave')
+        await click('#doAction')
+        await p.waitForFunction(() => !busy && !mapBusy && $('#markingPanel').hidden && data.mapStamp != null)
+      }
+      await click('#editMarkings')
+      for (const layer of ['carpets', 'restricted', 'dry', 'walls']) {
+        await click('[data-layer=' + layer + ']')
+        await click('#markingAdd')
+        await stroke(14, 46, 34, 58)
+        assert.equal(await p.isDisabled('#markingSave'), false)
+        await click('#markingUndo')
+        assert(await p.isDisabled('#markingSave'))
+      }
+      await click('[data-layer=thresholds]')
+      await click('#markingAdd')
+      await stroke(16, 20, 32, 20)
+      await applyEdit()
+      assert.deepEqual(await p.evaluate(() => sent[3].args.items[1]), [[16, 20], [32, 20], [32, 20], [16, 20]])
+      await click('#editMarkings')
+      await click('#markingCanvas [data-room="3"]')
+      assert(await p.isDisabled('#markingSave'))
+      await click('#markingCanvas [data-room="4"]')
+      await shot('merge')
+      await click('[data-page=overview]')
+      await click('#cancelAction')
+      assert(await p.locator('#map.marking #markingCanvas').isVisible())
+      await click('#markingSave')
+      await p.evaluate(() => { window.separated = true })
+      await click('#doAction')
+      await p.waitForFunction(() => !busy && $('#markingNote').textContent === tr('Карта изменилась.'))
+      assert.equal(await p.evaluate(() => sent.length), 4)
+      await click('#markingClose')
+      await click('#doAction')
+      await click('#editMarkings')
+      await click('#markingRooms [data-room="3"]')
+      await click('#markingRooms [data-room="4"]')
+      assert(await p.isDisabled('#markingSave'))
+      await click('#markingUndo')
+      await click('#markingUndo')
+      await click('#markingClose')
+      await p.evaluate(async () => { window.separated = false; await refreshMap(true) })
+      await click('#editMarkings')
+      await click('#markingCanvas [data-room="3"]')
+      await click('#markingCanvas [data-room="4"]')
+      await applyEdit()
+      assert.deepEqual(await p.evaluate(() => [sent[4].op, sent[4].args]), ['mergeRooms', { floor: 2, rooms: [3, 4] }])
+      await click('#editMarkings')
+      await click('[data-layer=splitRoom]')
+      await click('#markingCanvas [data-room="3"]')
+      await stroke(70, 18, 70, 53)
+      assert(await p.isDisabled('#markingSave'))
+      await click('#markingUndo')
+      await p.evaluate(() => rotateFlat())
+      await click('[data-zoom=in]')
+      await stroke(36, 31, 36, 48)
+      await click('#center')
+      await shot('split')
+      await applyEdit()
+      assert.deepEqual(await p.evaluate(() => [sent[5].op, sent[5].args]),
+        ['splitRoom', { floor: 2, room: 3, points: [[36, 3], [36, 76]] }])
       // Verify that the X90 can refresh in the background without any motion command.
       await click('[data-page=overview]')
       const before = await p.evaluate(async () => {
@@ -372,13 +456,13 @@ const { pathToFileURL } = require('node:url')
         return ticket
       })
       await p.waitForFunction((old) => ticket >= old + 2, before, { timeout: 9500 })
-      assert(await p.evaluate(() => sent.length === 3))
+      assert(await p.evaluate(() => sent.length === 6))
       assert.deepEqual(errors, [])
       await p.close()
       console.log(
         'PASS · X90',
         locale,
-        'dock, service, rotated obstacles, rooms, zone renewal and floor change',
+        'dock, service, rotated obstacles, rooms, zone renewal, floor change and map editor',
       )
     }
   } finally {

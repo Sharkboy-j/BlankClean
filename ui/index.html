@@ -203,7 +203,7 @@
             <button id="follow"><i>navigation</i></button>
             <button id="heat" title="Плотность проходов"><i>flame</i></button>
             <button id="replay" title="Повтор маршрута"><i>history</i></button>
-            <button id="editMarkings" hidden aria-haspopup="dialog"><i>grid-2x2</i><span></span></button>
+            <button id="editMarkings" hidden aria-controls="markingPanel"><i>grid-2x2</i><span></span></button>
             <button id="obstacleList" hidden aria-haspopup="dialog"><i>scan-line</i><span></span></button>
             <button id="rrPlan" hidden></button>
             <button id="zone" title="Выделить зону уборки"><i>square-dashed</i>Зона</button>
@@ -248,6 +248,7 @@
               <button id="managePlan"><i>map</i>План на Mac</button>
             </div>
             <div class="cluster">
+              <button id="markingPan" hidden><i>move-3d</i></button>
               <button id="center" title="Центрировать карту"><i>focus</i></button>
             </div>
           </div>
@@ -546,33 +547,28 @@
           </div>
         </div>
       </aside>
+      <section id="markingPanel" class="sheet" aria-labelledby="markingTitle" hidden>
+        <div class="modalTitle">
+          <h2 id="markingTitle"></h2>
+          <button id="markingClose" aria-label="Закрыть"><i>x</i></button>
+        </div>
+        <div id="markingLayer" role="group"></div>
+        <div class="markingTools">
+          <div id="markingRooms"></div>
+          <select id="markingItem"></select>
+          <button id="markingAdd"><i>plus</i><span></span></button>
+          <button id="markingDelete"><i>trash-2</i></button>
+          <button id="markingUndo"><i>rotate-ccw</i></button>
+        </div>
+        <div id="carpetSettings" hidden>
+          <label><span></span><select id="carpetMode"></select></label>
+          <label><input id="carpetBoost" type="checkbox" /><span></span></label>
+          <label><input id="carpetTwice" type="checkbox" /><span></span></label>
+        </div>
+        <p class="note" role="status" id="markingNote"></p>
+        <button class="primary" id="markingSave"></button>
+      </section>
     </main>
-    <dialog id="markingDialog" aria-labelledby="markingTitle">
-      <div class="modalTitle">
-        <h2 id="markingTitle"></h2>
-        <button id="markingClose" aria-label="Закрыть"><i>x</i></button>
-      </div>
-      <div class="markingTools">
-        <select id="markingLayer"></select>
-        <button id="markingAdd"></button>
-        <button id="markingUndo"></button>
-      </div>
-      <div id="markingBoard">
-        <img alt="" draggable="false" />
-        <svg id="markingCanvas" xmlns="http://www.w3.org/2000/svg"></svg>
-      </div>
-      <div class="markingTools">
-        <select id="markingItem"></select>
-        <button id="markingDelete"></button>
-      </div>
-      <div id="carpetSettings" hidden>
-        <label><span></span><select id="carpetMode"></select></label>
-        <label><input id="carpetBoost" type="checkbox" /><span></span></label>
-        <label><input id="carpetTwice" type="checkbox" /><span></span></label>
-      </div>
-      <p class="note" role="status" id="markingNote"></p>
-      <button class="primary" id="markingSave"></button>
-    </dialog>
     <dialog id="obstacleDialog" aria-labelledby="obstacleTitle">
       <div class="modalTitle">
         <h2 id="obstacleTitle"></h2>

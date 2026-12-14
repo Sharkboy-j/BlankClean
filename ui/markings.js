@@ -1,11 +1,21 @@
 const markings = (() => {
   const t = (ru, en) => (bcLanguage === 'ru' ? ru : en)
   const el = (id) => document.getElementById(id)
-  const dialog = el('markingDialog'), canvas = el('markingCanvas'), launcher = el('editMarkings')
+  const panel = el('markingPanel'), launcher = el('editMarkings')
+  const canvas = svg('svg', { id: 'markingCanvas', 'aria-hidden': true })
+  const active = () => panel.hidden === false
   const layer = el('markingLayer'), select = el('markingItem'), mode = el('carpetMode')
   const add = el('markingAdd'), remove = el('markingDelete'), undo = el('markingUndo')
   const note = el('markingNote'), save = el('markingSave')
+  const roomList = el('markingRooms')
+  const toolsRow = panel.querySelector('.markingTools')
+  const icons = {
+    mergeRooms: 'layers-2', splitRoom: 'panels-top-left', carpets: 'grid-2x2', thresholds: 'scan-line',
+    walls: 'route', restricted: 'square-dashed', dry: 'droplet-off',
+  }
   const names = {
+    mergeRooms: t('Объединить', 'Merge rooms'),
+    splitRoom: t('Разделить', 'Split room'),
     carpets: t('Ковры', 'Carpets'),
     thresholds: t('Пороги', 'Thresholds'),
     walls: t('Виртуальные стены', 'Virtual walls'),
@@ -13,23 +23,30 @@ const markings = (() => {
     dry: t('Без влажной уборки', 'No-mop zones'),
   }
   const colors = { carpets: '#7554c8', thresholds: '#008b82', walls: '#ec4644', restricted: '#ec4644', dry: '#e98913' }
-  const action = (key) => 'set' + key[0].toUpperCase() + key.slice(1)
+  const colorFor = kind => kind === 'splitRoom' ? '#f57924' : colors[kind]
+  const action = (key) => colors[key] == null ? key : 'set' + key[0].toUpperCase() + key.slice(1)
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
   const isLine = (pts) => pts.length === 2 || (same(pts[0], pts[3]) && same(pts[1], pts[2]))
-  const max = () => layer.value === 'carpets' ? 20 : 10
+  const max = () => key === 'carpets' ? 20 : 10
   const flat = svg('svg', { class: 'floorMarkings', 'aria-hidden': true })
   let source, unit, epoch, floor, key, items, selectedIndex, adding, drag, saving = false
+  let rooms, geometry, chosen, pan
   const history = []
-  const title = t('Разметка карты', 'Map markings')
+  const title = t('Редактор карты', 'Map editor')
   el('markingTitle').textContent = launcher.title = title
   launcher.setAttribute('aria-label', title)
-  launcher.querySelector('span').textContent = t('Разметка', 'Markings')
-  layer.setAttribute('aria-label', t('Слой', 'Layer'))
+  launcher.querySelector('span').textContent = t('Редактор', 'Edit map')
+  layer.setAttribute('aria-label', t('Инструменты', 'Tools'))
   select.setAttribute('aria-label', t('Объект', 'Object'))
-  add.textContent = t('+ Добавить', '+ Add')
-  undo.textContent = t('Отменить', 'Undo')
-  remove.textContent = t('Удалить', 'Delete')
-  save.textContent = t('Сохранить на роботе', 'Save to robot')
+  add.querySelector('span').textContent = t('Добавить', 'Add')
+  add.setAttribute('aria-label', add.querySelector('span').textContent)
+  for (const [button, label] of [
+    [undo, t('Отменить действие', 'Undo')], [remove, t('Удалить', 'Delete')],
+    [el('markingPan'), t('Перемещать карту', 'Pan map')],
+  ]) {
+    button.title = label
+    button.setAttribute('aria-label', label)
+  }
   const labels = el('carpetSettings').querySelectorAll('span')
   labels[0].textContent = t('Уборка', 'Cleaning')
   labels[1].textContent = t('Усиление', 'Boost')
@@ -44,7 +61,7 @@ const markings = (() => {
     return node
   }
   function shape(root, kind, item, index, active) {
-    const pts = item.points || item, color = colors[kind], line = isLine(pts)
+    const pts = item.points || item, color = colorFor(kind), line = isLine(pts)
     const attrs = {
       points: (line ? pts.slice(0, 2) : pts).join(' '),
       fill: line ? 'none' : color, 'fill-opacity': active ? 0.46 : 0.24,
@@ -58,60 +75,167 @@ const markings = (() => {
       root.append(svg('polyline', { ...attrs, stroke: 'transparent', 'stroke-width': 20 }))
     }
   }
+  function viewBox(scene) {
+    const pad = scene.pngPadding || 0
+    return [-pad, -pad, scene.width + pad * 2, scene.height + pad * 2].join(' ')
+  }
   function sync(scene, tilted, live, ground = true) {
-    const editable = scene?.editable?.some((k) => names[k] && supports(action(k)))
+    if (active()) {
+      if (live === false || data.unit !== unit || version !== epoch || offline.active || demo) reset()
+      else {
+        if (drag == null) draw()
+        return
+      }
+    }
+    const editable = roomTools(scene).length > 0 || scene?.editable?.some((k) => names[k] && supports(action(k)))
     launcher.hidden = !(live && editable && data.floorSaved && data.cloud && !scene.offline)
-    if (tilted || live === false || ground === false || (scene?.carpets == null && scene?.thresholds == null)) {
+    if (tilted || live === false || (ground === false && scene?.vectorMarkings !== true) || (scene?.carpets == null && scene?.thresholds == null)) {
       flat.remove()
       return
     }
-    if (flat.parentNode === el('plane')) return
-    const pad = scene.pngPadding || 0
-    flat.setAttribute('viewBox', [-pad, -pad, scene.width + pad * 2, scene.height + pad * 2].join(' '))
+    if (flat.parentNode === el('plane') && flat.dataset.ground === String(ground)) return
+    flat.dataset.ground = String(ground)
+    flat.setAttribute('viewBox', viewBox(scene))
     flat.replaceChildren()
-    const keys = scene.offline ? Object.keys(names) : ['carpets', 'thresholds']
+    const keys = scene.offline || scene.vectorMarkings ? Object.keys(colors) : ['carpets', 'thresholds']
     for (const kind of keys) {
+      if (ground === false && (kind === 'carpets' || kind === 'thresholds')) continue
       for (const item of scene[kind] || []) shape(flat, kind, item)
     }
     el('plane').append(flat)
   }
 
+  function roomTools(scene) {
+    if (scene?.blocks?.length > 0 && data.rooms?.length > 0 && profile()?.controls?.roomEditor) {
+      return ['mergeRooms', 'splitRoom'].filter(op =>
+        supports(op) && (op === 'mergeRooms' ? data.rooms.length > 1 : data.rooms.length < 15))
+    }
+    return []
+  }
+  const roomMode = () => key === 'mergeRooms' || key === 'splitRoom'
+  const roomSnapshot = () => (data.rooms || []).map(({ id, name, neighbors }) => ({ id, name, neighbors }))
+  const roomNames = () => chosen.map(id => geometry.regions.get(id).name).join(' + ')
+  const ready = () => key === 'mergeRooms' ? geometry.connected(chosen)
+    : key === 'splitRoom' ? items.length === 1 && geometry.crosses(chosen[0], items[0])
+    : dirty()
+  function choose(id) {
+    if (saving || drag) return
+    if (pan) {
+      pan = false
+      syncPan()
+    }
+    remember()
+    if (key === 'mergeRooms') {
+      chosen = chosen.includes(id) ? chosen.filter(other => other !== id) : [...chosen, id]
+    } else {
+      chosen = chosen.includes(id) ? [] : [id]
+      items = []
+      selectedIndex = -1
+      adding = chosen.length > 0
+    }
+    render()
+  }
+  function drawRooms(scale) {
+    const labels = svg('g', { 'pointer-events': 'none' })
+    const occupied = []
+    for (const room of geometry.regions.values()) {
+      if (room.area === 0) continue
+      const active = chosen.includes(room.id)
+      room.shape.setAttribute('fill', active ? '#1275ef' : 'white')
+      room.shape.setAttribute('fill-opacity', active ? 0.55 : 0.04)
+      canvas.append(room.shape)
+      if (items.length) continue
+      const [x, y] = room.center
+      const name = room.name.length > 18 ? room.name.slice(0, 17) + '…' : room.name
+      const radius = (name.length * 4 + 10) / scale
+      if (occupied.some(label => Math.abs(x - label.x) < radius + label.radius && Math.abs(y - label.y) < 20 / scale)) continue
+      occupied.push({ x, y, radius })
+      const text = svg('text', {
+        x, y, transform: `rotate(${-flatAngle} ${x} ${y})`, 'text-anchor': 'middle', 'dominant-baseline': 'central',
+        fill: active ? 'white' : '#203852', 'font-size': 13 / scale, 'font-weight': 600,
+        stroke: active ? '#146bd6' : '#e5eef7', 'stroke-width': 3 / scale, 'paint-order': 'stroke',
+      })
+      text.textContent = (active ? '✓ ' : '') + name
+      labels.append(text)
+    }
+    if (items.length === 0) canvas.append(labels)
+    else if (ready()) {
+      const [[x, y], [u, v]] = items[0]
+      const angle = Math.atan2(v - y, u - x) * 180 / Math.PI
+      const span = source.width + source.height
+      const half = svg('clipPath', { id: 'markingHalf' })
+      half.append(svg('rect', {
+        x: -span, y: 0, width: 2 * span, height: span,
+        transform: `translate(${x + 0.5} ${y + 0.5}) rotate(${angle})`,
+      }))
+      canvas.append(half, svg('path', {
+        d: geometry.regions.get(chosen[0]).path, fill: '#0ca18a', 'fill-opacity': 0.58, 'clip-path': 'url(#markingHalf)',
+      }))
+    }
+  }
   function draw() {
     canvas.replaceChildren()
-    for (const kind of Object.keys(names)) {
-      if (kind === key) continue
-      for (const item of source[kind] || []) shape(canvas, kind, item)
+    const matrix = canvas.getScreenCTM()
+    if (matrix == null) return
+    const scale = Math.hypot(matrix.a, matrix.b)
+    if (scale <= 0) return
+    if (roomMode()) drawRooms(scale)
+    else {
+      for (const kind of Object.keys(colors)) {
+        if (kind === key) continue
+        for (const item of source[kind] || []) shape(canvas, kind, item)
+      }
     }
-    for (const [marker, color] of [[source.dock, '#263543'], [source.bot, '#167ffd']]) {
-      if (marker) canvas.append(svg('circle', { cx: marker[0], cy: marker[1], r: 3, fill: color, stroke: 'white' }))
-    }
-    items.forEach((item, index) => shape(canvas, key, item, index, index === selectedIndex))
+    const overlay = svg('g', { transform: key === 'splitRoom' ? 'translate(.5 .5)' : 'translate(0 0)' })
+    canvas.append(overlay)
+    items.forEach((item, index) => shape(overlay, key, item, index, index === selectedIndex))
     const item = items[selectedIndex]
     if (item == null || adding) return
     const pts = item.points || item
-    const radius = (matchMedia('(pointer: coarse)').matches ? 9 : 7) / canvas.getScreenCTM().a
+    const radius = (matchMedia('(pointer: coarse)').matches ? 9 : 7) / scale
     const handles = isLine(pts) ? pts.slice(0, 2) : pts
-    handles.forEach(([cx, cy], i) => canvas.append(svg('circle', {
-      cx, cy, r: radius, fill: 'white', stroke: colors[key], 'stroke-width': 2,
+    handles.forEach(([cx, cy], i) => overlay.append(svg('circle', {
+      cx, cy, r: radius, fill: 'white', stroke: colorFor(key), 'stroke-width': 2,
       'vector-effect': 'non-scaling-stroke', 'data-index': selectedIndex, 'data-handle': i,
     })))
   }
-  const dirty = () => !same(items, source[key])
+  const dirty = () => roomMode() ? chosen.length > 0 : same(items, source[key]) === false
+  function roomHint() {
+    if (key === 'mergeRooms') {
+      if (rooms.some(r => chosen.includes(r.id) && Array.isArray(r.neighbors) === false))
+        return t('На карте нет данных о смежности комнат.', 'Room adjacency is missing from the map.')
+      if (chosen.length < 2) return t('Нажмите на две или больше соседних комнат.', 'Tap two or more adjoining rooms.')
+      if (ready() === false) return t('Выберите комнаты с общей границей.', 'Choose rooms that share a boundary.')
+      return roomNames()
+    }
+    if (chosen.length === 0) return t('Нажмите на комнату, которую хотите разделить.', 'Tap the room you want to split.')
+    if (items.length === 0) return t('Проведите линию через комнату. Продлим её до стен.', 'Draw a line across the room. It will extend to the walls.')
+    return ready() ? t('Потяните за концы линии, чтобы уточнить границу.', 'Drag the endpoints to adjust the boundary.')
+      : t('Линия должна пересекать всю выбранную комнату.', 'The line must cross the whole selected room.')
+  }
   function render() {
+    undo.disabled = history.length === 0
+    save.disabled = ready() === false
+    save.textContent = roomMode() ? profile().controls.tools[key] : t('Сохранить на роботе', 'Save to robot')
+    select.hidden = add.hidden = remove.hidden = roomMode()
+    roomList.hidden = roomMode() === false
+    el('carpetSettings').hidden = key !== 'carpets' || selectedIndex < 0 || adding
+    canvas.classList.toggle('picking', roomMode() && (key === 'mergeRooms' || chosen.length === 0))
+    if (roomMode()) {
+      for (const button of roomList.children)
+        button.setAttribute('aria-pressed', chosen.includes(Number(button.dataset.room)))
+      note.textContent = roomHint()
+      draw()
+      return
+    }
     const item = items[selectedIndex]
-    select.replaceChildren(...items.map((entry, i) => {
-      const policy = entry.prefer ? ' · ' + modes[entry.prefer[0] + 1] : ''
-      return new Option(names[key] + ' · ' + (i + 1) + policy, i)
-    }))
-    if (items.length === 0) select.add(new Option(t('Пока пусто', 'No items')))
+    select.replaceChildren(...items.map((_, i) => new Option((i + 1) + ' / ' + items.length, i)))
+    if (items.length === 0) select.add(new Option('—'))
     select.disabled = items.length === 0
     select.selectedIndex = Math.max(0, selectedIndex)
     remove.disabled = item == null
     add.setAttribute('aria-pressed', adding)
     add.disabled = items.length >= max()
-    undo.disabled = history.length === 0
-    save.disabled = !dirty()
-    el('carpetSettings').hidden = key !== 'carpets' || item == null || adding
     mode.value = item?.prefer?.[0] ?? -1
     for (const [id, i] of [['carpetBoost', 1], ['carpetTwice', 2]]) {
       el(id).checked = item?.prefer?.[i] === 1
@@ -125,34 +249,48 @@ const markings = (() => {
         items.length + ' / ' + max()
     draw()
   }
-  function loadLayer() {
-    key = layer.value
-    layer.style.setProperty('--marking-color', colors[key])
-    items = structuredClone(source[key])
+  function loadLayer(next) {
+    key = next
+    for (const button of layer.children) button.setAttribute('aria-pressed', button.dataset.layer === key)
+    chosen = []
+    items = roomMode() ? [] : structuredClone(source[key])
     history.length = 0
     selectedIndex = items.length ? 0 : -1
-    adding = items.length === 0
+    adding = roomMode() === false && items.length === 0
+    pan = false
+    syncPan()
     render()
   }
+  function syncPan() {
+    el('markingPan').setAttribute('aria-pressed', pan)
+    canvas.classList.toggle('panning', pan)
+  }
+  el('markingPan').onclick = () => {
+    pan = pan === false
+    syncPan()
+  }
   function remember() {
-    history.push({ items: structuredClone(items), selectedIndex })
+    history.push({ items: structuredClone(items), selectedIndex, chosen, adding })
     if (history.length > 50) history.shift()
   }
   function revert() {
     const last = history.pop()
+    chosen = last.chosen
     items = last.items
     selectedIndex = last.selectedIndex
-    adding = items.length === 0
+    adding = last.adding
     render()
   }
-  undo.onclick = revert
+  undo.onclick = () => {
+    if (drag == null && history.length) revert()
+  }
   select.onchange = () => {
     selectedIndex = select.selectedIndex
     adding = false
     render()
   }
   add.onclick = () => {
-    adding = !adding
+    adding = items.length === 0 || adding === false
     render()
   }
   remove.onclick = () => {
@@ -165,7 +303,7 @@ const markings = (() => {
   mode.onchange = () => {
     remember()
     const n = Number(mode.value)
-    items[selectedIndex].prefer = n < 0 ? null : [n, n === 0 && data.boost ? 1 : 0, n === 0 && data.deep ? 1 : 0, 0]
+    items[selectedIndex].prefer = n < 0 ? null : [n, n === 0 && data.boost ? 1 : 0, n === 0 && data.deep ? 1 : 0, items[selectedIndex].prefer?.[3] ?? 0]
     render()
   }
   for (const [id, i] of [['carpetBoost', 1], ['carpetTwice', 2]]) {
@@ -177,6 +315,7 @@ const markings = (() => {
   }
   function pointer(event) {
     const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(canvas.getScreenCTM().inverse())
+    if (key === 'splitRoom') return [clamp(Math.floor(x), 0, source.width - 1), clamp(Math.floor(y), 0, source.height - 1)]
     return [Math.round(x), Math.round(y)]
   }
   const clamp = (n, low, high) => Math.min(high, Math.max(low, n))
@@ -187,7 +326,7 @@ const markings = (() => {
   function reshape(end) {
     const { start, original, handle } = drag
     if (adding) {
-      if (key === 'walls') return [start, end]
+      if (key === 'walls' || key === 'splitRoom') return [start, end]
       if (key === 'thresholds') return [start, end, end, start]
       return rect(start, end)
     }
@@ -213,18 +352,29 @@ const markings = (() => {
   }
   canvas.onpointerdown = (event) => {
     if (event.button !== 0 || drag || saving) return
+    if (pan || event.shiftKey) return
+    event.stopPropagation()
+    if (roomMode() && (key === 'mergeRooms' || chosen.length === 0)) {
+      if (event.target.dataset.room != null) choose(Number(event.target.dataset.room))
+      return
+    }
     const start = pointer(event)
     if (adding && (start[0] < 0 || start[1] < 0 || start[0] >= source.width || start[1] >= source.height)) return
     const { index, handle } = event.target.dataset
-    if (adding === false && index == null) return
+    if (adding === false && index == null && key !== 'splitRoom') return
     remember()
+    if (key === 'splitRoom' && index == null) {
+      items = []
+      adding = true
+    }
     selectedIndex = adding ? items.length : Number(index)
     const item = items[selectedIndex]
     drag = {
-      start, pointer: event.pointerId, original: item?.points || item,
+      start, pointer: event.pointerId, tappedRoom: event.target.dataset.room, original: item?.points || item,
       handle: handle == null ? null : Number(handle),
     }
     canvas.setPointerCapture(event.pointerId)
+    toolsRow.inert = el('carpetSettings').inert = true
     if (adding) {
       const pts = reshape(start)
       items.push(key === 'carpets' ? { points: pts, prefer: null } : pts)
@@ -242,12 +392,16 @@ const markings = (() => {
   canvas.onpointerup = (event) => {
     if (drag?.pointer !== event.pointerId) return
     canvas.onpointermove(event)
+    const { tappedRoom } = drag
     drag = null
+    toolsRow.inert = el('carpetSettings').inert = false
     const item = items[selectedIndex], pts = item.points || item
     if (same(pts[0], pts[1]) || (key !== 'thresholds' && pts.length === 4 && same(pts[1], pts[2]))) {
       revert()
+      if (key === 'splitRoom' && tappedRoom != null && Number(tappedRoom) !== chosen[0]) choose(Number(tappedRoom))
       return
     }
+    if (key === 'splitRoom') items[0] = geometry.extend(chosen[0], pts)
     if (same(history.at(-1).items, items)) history.pop()
     adding = false
     render()
@@ -255,103 +409,175 @@ const markings = (() => {
   canvas.onlostpointercapture = (event) => {
     if (drag?.pointer === event.pointerId) {
       drag = null
+      toolsRow.inert = el('carpetSettings').inert = false
       revert()
     }
   }
   new ResizeObserver(() => {
-    if (dialog.open && source) draw()
+    if (active() && source) draw()
   }).observe(canvas)
 
-  const discard = () => !dirty() || confirmAction(
+  const discard = () => dirty() === false || confirmAction(
     t('Отменить изменения?', 'Discard changes?'), names[key])
-  layer.onchange = async () => {
-    if (await discard()) loadLayer()
-    else layer.value = key
+  async function leave() {
+    if (saving || drag || await discard() === false) return false
+    reset()
+    mapView()
+    launcher.focus()
+    return true
   }
-  el('markingClose').onclick = async () => {
-    if (saving === false && await discard()) dialog.close()
-  }
-  dialog.oncancel = (event) => {
-    event.preventDefault()
-    el('markingClose').click()
-  }
+  el('markingClose').onclick = leave
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && active() && document.querySelector('dialog[open]') == null) {
+      event.preventDefault()
+      leave()
+    }
+  })
   function reset() {
-    dialog.close()
-    el('markingBoard').querySelector('img').removeAttribute('src')
+    panel.hidden = el('markingPan').hidden = true
+    el('map').classList.remove('marking')
+    canvas.remove()
     canvas.replaceChildren()
+    toolsRow.inert = el('carpetSettings').inert = false
+    source = items = drag = geometry = rooms = chosen = null
+    roomList.replaceChildren()
+    history.length = 0
     flat.replaceChildren()
     flat.remove()
-    source = items = drag = null
-    history.length = 0
   }
-  dialog.onclose = () => {
-    if (dialog.open === false) reset()
-  }
-  launcher.onclick = () => {
+  function open(preferred) {
     const scene = atlas.floorPlan
-    if (demo || scene?.offline || scene?.editable == null || data.floorSaved !== true || scene.stamp !== data.mapStamp) return
-    if (mapBusy || busy || data.dockTask || data.pausedJob || online === false || [1, 2, 9].includes(data.status) === false) {
+    if (active()) return
+    if (demo || mapSrc === '' || atlas.showingHistory || atlas.editing || scene?.offline || scene?.blocks == null || data.floorSaved !== true || scene.stamp !== data.mapStamp ||
+        data.cloud === false || offline.active || scene.floor !== data.floor) return toast(tr('Карта изменилась.'))
+    if (mapBusy || busy || saving || armed || awaiting || authBusy || data.dockTask || data.pausedJob || online === false || [1, 2, 9].includes(data.status) === false) {
       return toast(t('Дождитесь обновления карты и окончания работы робота.', 'Wait for the map to load and the robot to finish.'))
     }
+    const layers = Object.keys(colors).filter(k => scene.editable?.includes(k) && supports(action(k)))
+    const tools = [...roomTools(scene), ...layers]
+    if (tools.length === 0 || (preferred && tools.includes(preferred) === false)) return toast(tr('Карта изменилась.'))
     source = scene
     epoch = version
     unit = data.unit
     floor = data.floor
-    layer.replaceChildren(...Object.keys(names)
-      .filter((k) => scene.editable.includes(k) && supports(action(k)))
-      .map((k) => new Option(names[k], k)))
-    if (layer.options.length === 0) return
-    el('markingBoard').querySelector('img').src = offline.flat(scene)
-    canvas.setAttribute('viewBox', '0 0 ' + scene.width + ' ' + scene.height)
-    dialog.showModal()
-    loadLayer()
+    rooms = roomSnapshot()
+    geometry = profile().controls?.roomEditor?.(scene, rooms)
+    roomList.replaceChildren()
+    for (const room of geometry?.regions.values() || []) {
+      const button = document.createElement('button')
+      room.shape = svg('path', { d: room.path, 'data-room': room.id })
+      button.textContent = room.name
+      button.dataset.room = room.id
+      button.disabled = room.area === 0
+      button.onclick = () => choose(room.id)
+      roomList.append(button)
+    }
+    layer.replaceChildren()
+    for (const tool of tools) {
+      const button = document.createElement('button')
+      button.dataset.layer = tool
+      button.innerHTML = icon(icons[tool])
+      if (colors[tool]) button.firstElementChild.style.color = colors[tool]
+      button.append(names[tool])
+      button.onclick = async () => {
+        if (key !== tool && saving === false && drag == null && await discard() && active()) loadLayer(tool)
+      }
+      layer.append(button)
+    }
+    el('advancedPanel').close()
+    window.worldUI?.close()
+    if (current !== 'map') tabTo('map')
+    flat.remove()
+    canvas.setAttribute('viewBox', viewBox(scene))
+    el('plane').append(canvas)
+    panel.hidden = el('markingPan').hidden = false
+    el('map').classList.add('marking')
+    layer.scrollLeft = roomList.scrollLeft = 0
+    loadLayer(preferred || tools[0])
+    transform()
+    layer.querySelector('[aria-pressed="true"]').focus({ preventScroll: true })
   }
+  launcher.onclick = () => open()
   function available() {
-    return dialog.open && version === epoch && unit === data.unit && data.cloud && data.floorSaved &&
+    return active() && version === epoch && unit === data.unit && data.cloud && data.floorSaved &&
       online && !demo && !offline.active && !data.dockTask && !data.pausedJob && !armed && !awaiting && !authBusy && !mapBusy &&
       [1, 2, 9].includes(data.status) && floor === data.floor && supports(action(key))
   }
   save.onclick = async () => {
-    if (saving || drag || dirty() === false) return
-    const msg = items.length
+    if (saving || drag || ready() === false) return
+    const msg = roomMode() ? roomNames() : items.length
       ? t('Заменить слой на роботе? Объектов после записи — ', 'Replace this layer on the robot? Final item count — ') + items.length
       : t('Удалить все объекты этого слоя с карты робота?', 'Delete all items in this layer from the robot map?')
-    if (!(await confirmAction(names[key], msg))) return
+    if (available() === false || busy) {
+      note.textContent = tr('Карта изменилась.')
+      return
+    }
+    const title = roomMode() ? profile().controls.tools[key] + '?' : names[key]
+    if (await confirmAction(title, msg) === false) return
     if (available() === false || busy) {
       note.textContent = tr('Карта изменилась.')
       return
     }
     const session = epoch
-    saving = busy = dialog.inert = true
+    saving = busy = panel.inert = true
     note.textContent = t('Сверяю карту с роботом…', 'Checking the latest map…')
     update()
     try {
       const fresh = await refreshMap(true)
-      if (session !== version || available() === false || fresh?.editable?.includes(key) !== true ||
-          !same(fresh.bounds, source.bounds) || !same(fresh[key], source[key])) {
-        if (dialog.open) note.textContent = t('Не удалось сверить слой. Откройте разметку заново.', 'Could not verify this layer. Reopen the editor.')
+      if (session !== version || available() === false || fresh == null || fresh.stamp !== data.mapStamp ||
+          fresh.floor !== floor || same(fresh.bounds, source.bounds) === false ||
+          same(fresh.blocks, source.blocks) === false) {
+        if (active()) note.textContent = tr('Карта изменилась.')
         return
       }
-      const args = { layer: key, floor, before: source[key], items }
-      await invoke('deerma_tool', { unit, op: 'markings', args, stamp: fresh.stamp })
-      if (version !== session) return
+      if (roomMode() ? same(rooms, roomSnapshot()) === false
+        : fresh.editable?.includes(key) !== true || same(fresh[key], source[key]) === false) {
+        note.textContent = roomMode() ? tr('Карта изменилась.')
+          : t('Не удалось сверить слой. Откройте редактор заново.', 'Could not verify this layer. Reopen the editor.')
+        return
+      }
+      const args = key === 'mergeRooms' ? { floor, rooms: chosen }
+        : key === 'splitRoom' ? { floor, room: chosen[0], points: items[0] }
+        : { layer: key, floor, before: source[key], items }
+      const call = (op, args) => invoke('deerma_tool', { unit, op, args, stamp: fresh.stamp })
+      const valid = () => version === session && active() && data.unit === unit
+      const response = await call(roomMode() ? key : 'markings', args)
+      if (valid() === false) return
       engineering.ack(action(key), [], true)
+      note.textContent = t('Жду ответа робота…', 'Waiting for the robot…')
+      const status = roomMode() && response?.timestamp
+        ? await profile().controls.roomResult(key, response.timestamp, call, valid)
+        : tr('Команда принята. Проверьте состояние пылесоса.')
+      if (valid() === false) return
       delete data.mapStamp
-      dialog.close()
-      toast(tr('Команда принята. Проверьте состояние пылесоса.'))
+      reset()
+      if (roomMode()) {
+        selected = []
+        some = false
+        data.rooms = []
+        atlas.reset()
+        offline.reset()
+        mapSrc = ''
+      }
+      mapView()
+      toast(status)
       setTimeout(() => version === session && refreshMap(true), 1200)
     } catch (error) {
-      if (version === session && dialog.open) {
+      if (version === session && active()) {
         engineering.ack(action(key), [], false)
         note.textContent = localizedError(error)
       }
     } finally {
-      saving = dialog.inert = false
+      saving = panel.inert = false
       if (session === version) {
         busy = false
         update()
       }
     }
   }
-  return { sync, reset, colors, isLine }
+  return {
+    sync, reset, colors, isLine, open, leave, roomTools,
+    get active() { return active() },
+    get panning() { return active() && pan },
+  }
 })()

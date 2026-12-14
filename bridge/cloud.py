@@ -1,5 +1,6 @@
 """BlankClean cloud adapter. Private pipes only. No local HTTP listener."""
 import base64
+from dataclasses import replace
 import json
 import sys
 import logging
@@ -231,10 +232,15 @@ def map_file(req, url, model):
             return output(error="Не удалось разобрать карту X90 Ultra. Обновите карту в Xiaomi Home.")
         if req.get("request") == "floor" and floor != int(req["key"]):
             return output(error="Карта изменилась. Обновите список этажей.")
+        # На текущей карте разметка рисуется поверх PNG, чтобы при правке не оставались старые границы.
+        vector = req.get("op") != "deerma_cloud"
+        if vector:
+            floor_map = replace(floor_map, virtual_walls=(), no_go_zones=(), no_mop_zones=())
         result = render_data(floor_map)
         rooms = [dict(id=room.id, number=room.id - 2, name=room.name, **settings[room.id]) for room in floor_map.segments]
         scene = geometry(result, model, room_offset=0)
         scene.update(layers)
+        scene["vectorMarkings"] = vector
         scene["obstacles"] = obstacles
         scene["pngPadding"] = result.coordinates.offset / result.coordinates.scale
         if req.get("op") == "deerma_cloud":
