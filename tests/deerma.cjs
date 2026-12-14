@@ -71,6 +71,9 @@ const { pathToFileURL } = require('node:url')
           core: {
             invoke: async (op, args = {}) => {
               if (op === 'discover') return []
+              if (op === 'diagnose') return { rows: [], durationMs: 20 }
+              if (op === 'device' && ['locate', 'stop'].includes(args.op) && window.locateError)
+                throw window.locateError
               if (op === 'pair' || (op === 'device' && args.op === 'poll')) return structuredClone(mock)
               if (op === 'fetch_map') {
                 if (window.staleFrames > 0) window.staleFrames--
@@ -673,12 +676,44 @@ const { pathToFileURL } = require('node:url')
       await p.waitForFunction(() => sent.length === 16 && busy === false && data.mapStamp != null)
       expected[1].times = 1
       assert.deepEqual(await p.evaluate(() => sent.at(-1).args), expected)
+      await p.evaluate(async () => {
+        await command('locate')
+        window.locateError = 'Команда отклонена, код -42.'
+        await command('locate').catch(() => {})
+        window.locateError = 'private-device-detail'
+        await command('stop').catch(() => {})
+      })
+      await p.reload()
+      await p.waitForFunction(() => !demo && online && !mapBusy && data.mapStamp === 121)
+      await click('button[data-page=engineering]')
+      await click('button[data-view=actions]')
+      await shot('commands')
+      const rows = p.locator('#eng-lines tr')
+      const rejected = rows.filter({ hasText: '-42' })
+      assert.equal(await rejected.locator('td').nth(3).textContent(), '2')
+      assert.match(await rejected.locator('td').nth(2).textContent(), /\d+:\d+:\d+/)
+      const maps = rows.filter({ hasText: ru ? 'Карта получена' : 'Map received' })
+      assert(Number(await maps.locator('td').nth(3).textContent()) >= 2)
+      assert.equal(await p.evaluate(() => JSON.stringify(localStorage).includes('private-device-detail')), false)
+      await p.selectOption('#eng-group', { label: ru ? 'Без подтверждения' : 'Unconfirmed' })
+      assert.equal(await rejected.count(), 1)
+      assert.equal(await maps.count(), 0)
+      await click('button[data-view=events]')
+      assert.equal(await rows.filter({ hasText: /пересекать всю комнату|cross the whole room/ }).count(), 1)
+      assert.equal(await rows.filter({ hasText: /Обновить карту|Refresh map/ }).count(), 0)
+      await p.evaluate(() => {
+        data.unit = 'other-robot'
+        engineering.reset()
+      })
+      await click('button[data-view=actions]')
+      await p.selectOption('#eng-group', { label: ru ? 'С историей' : 'With history' })
+      assert.equal(await rows.count(), 0)
       assert.deepEqual(errors, [])
       await p.close()
       console.log(
         'PASS · X90',
         locale,
-        'dock, service, rotated obstacles, rooms, zone renewal, floor change and map editor',
+        'dock, service, rotated obstacles, rooms, zone renewal, floor change, map editor and command history',
       )
     }
   } finally {

@@ -66,6 +66,16 @@
     ]],
   ]
   const labels = {
+    getMapList: t('Загрузить список этажей', 'Load floor list'),
+    getMapData: t('Загрузить карту этажа', 'Load floor map'),
+    setWalls: t('Сохранить виртуальные стены', 'Save virtual walls'),
+    setDry: t('Сохранить зоны без влажной уборки', 'Save no-mop zones'),
+    setRestricted: t('Сохранить запретные зоны', 'Save no-go zones'),
+    setThresholds: t('Сохранить пороги', 'Save thresholds'),
+    setCarpets: t('Сохранить ковры', 'Save carpets'),
+    bitTest: t('Проверить узел', 'Test component'),
+    enterBitMode: t('Войти в BIT', 'Enter BIT'),
+    quitBitMode: t('Выйти из BIT', 'Exit BIT'),
     ...Object.fromEntries(groups.flatMap(([, rows]) => rows.map(([key, title]) => [key, title]))),
     cleanTank: t('Бак чистой воды', 'Clean water tank'),
     drainTank: t('Бак грязной воды', 'Wastewater tank'),
@@ -598,14 +608,13 @@
             return
           }
         }
-        const response = await call(op, args)
-        engineering.ack(op, [], true)
+        const result = await engineering.track(op, async () => {
+          const response = await call(op, args)
+          if (response?.timestamp && valid()) return deermaRooms.result(op, response.timestamp, call, valid)
+        })
         if (version !== epoch || data.unit !== unit) return
-        const status = response?.timestamp
-          ? (await deermaRooms.result(op, response.timestamp, call, valid)).message
-          : tr('Команда принята. Проверьте состояние пылесоса.')
-        if (version !== epoch || data.unit !== unit) return
-        msg.textContent = status
+        msg.textContent = result?.message ?? tr('Команда принята. Проверьте состояние пылесоса.')
+        if (result?.rejected) return
         if (op === 'downloadVoice') return valid()
         if (op === 'switchFloor' || (map && op !== 'schedule')) {
           delete data.mapStamp
@@ -628,7 +637,6 @@
           }, 1000)
         }
       } catch (error) {
-        engineering.ack(op, [], false)
         if (valid()) msg.textContent = localizedError(error)
       } finally {
         busy = false
