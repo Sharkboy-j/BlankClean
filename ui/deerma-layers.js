@@ -71,6 +71,24 @@ const deermaLayers = (() => {
     if (picker.open) picker.close()
   })
 
+  const routes = [
+    'M3 12h18m-6-6 6 6-6 6',
+    'M3 4h14a4 4 0 0 1 0 8H7a4 4 0 0 0 0 8h14',
+    'M3 3h16a2.25 2.25 0 0 1 0 4.5H5A2.25 2.25 0 0 0 5 12h14a2.25 2.25 0 0 1 0 4.5H5A2.25 2.25 0 0 0 5 21h16',
+  ]
+  function settingIcon(setting, level) {
+    if (level == null) {
+      const fallback = { mode: 'circle-help', fan: 'fan', water: 'droplet', times: 'refresh-cw', route: 'route' }
+      return icon(fallback[setting])
+    }
+    if (setting === 'mode') return icon(modes[level - 1][0])
+    if (setting === 'times') return level + '×'
+    if (setting === 'route')
+      return '<svg class="ico routeLines" viewBox="0 0 24 24" aria-hidden="true"><path d="' + routes[level - 1] + '"/></svg>'
+    if (setting === 'water' && level > 0) return '<span class="waterLevel">' + levelIcon(setting, level) + '</span>'
+    return levelIcon(setting, level)
+  }
+
   function pickSetting(button, room, title, options, current) {
     const setting = button.dataset.setting
     const apply = markings.quickSetting(room.id, setting)
@@ -84,7 +102,8 @@ const deermaLayers = (() => {
       const choice = index + 1
       option.dataset.value = choice
       option.setAttribute('aria-pressed', choice === current)
-      if (setting === 'mode') option.innerHTML = icon(modes[index][0])
+      if (setting !== 'times')
+        option.innerHTML = '<span class="optionIcon" aria-hidden="true">' + settingIcon(setting, choice) + '</span>'
       option.append(name)
       if (choice === current) option.insertAdjacentHTML('beforeend', icon('check'))
       option.onclick = () => {
@@ -122,10 +141,6 @@ const deermaLayers = (() => {
 
     const fields = profile().controls.roomFields
     const current = fields.read(room)
-    const icons = {
-      mode: modes[current.mode - 1]?.[0] ?? 'layers-2', fan: 'fan', water: 'droplet',
-      times: 'refresh-cw', route: 'route',
-    }
     const quick = document.createElement('div')
     quick.className = 'roomQuick'
     quick.setAttribute('role', 'group')
@@ -141,8 +156,8 @@ const deermaLayers = (() => {
       button.setAttribute('aria-haspopup', 'dialog')
       button.setAttribute('aria-label', title + ' · ' + description)
       button.classList.toggle('mutedSetting', inactive || choice == null)
-      if (setting === 'times' && choice) button.textContent = choice
-      else button.innerHTML = icon(icons[setting])
+      const level = inactive ? 0 : choice == null ? null : current[setting]
+      button.innerHTML = settingIcon(setting, level)
       hint.className = 'roomHint'
       hint.setAttribute('aria-hidden', 'true')
       hint.hidden = true

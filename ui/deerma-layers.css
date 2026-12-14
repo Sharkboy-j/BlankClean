@@ -76,6 +76,61 @@
   width: 15px;
   height: 15px;
 }
+.roomQuick .fanLevel, .optionIcon .fanLevel {
+  flex: none;
+  transform: scale(0.72);
+}
+.roomQuick .mutedSetting .fanLevel::after {
+  content: '';
+  position: absolute;
+  width: 100%;
+  height: 2px;
+  top: 50%;
+  background: currentColor;
+  transform: rotate(38deg);
+}
+.waterLevel, .optionIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.optionIcon {
+  width: 22px;
+}
+.roomQuick .waterLevel, .optionIcon .waterLevel {
+  color: var(--accent);
+}
+.roomTag.chosen .roomQuick button:not(:hover, :focus-visible) .waterLevel {
+  color: inherit;
+}
+:is(.roomQuick, #roomPickerOptions) .waterLevel .ico {
+  width: 11px;
+  height: 13px;
+  fill: currentColor;
+  stroke-width: 1;
+}
+.waterLevel .ico + .ico {
+  margin-left: -2px;
+}
+.waterLevel:has(:nth-child(3)) {
+  display: grid;
+  grid-template-columns: repeat(2, 8px);
+  justify-items: center;
+}
+.waterLevel:has(:nth-child(3)) .ico:first-child {
+  grid-column: span 2;
+  margin-bottom: -2px;
+}
+:is(.roomQuick, #roomPickerOptions) .waterLevel:has(:nth-child(3)) .ico {
+  width: 9px;
+  height: 9px;
+  margin-left: 0;
+}
+.roomQuick .routeLines {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2;
+}
 .roomQuick .mutedSetting:not(:hover, :focus-visible) {
   color: var(--soft);
 }
@@ -156,7 +211,7 @@
   color: var(--accent);
   font-weight: 600;
 }
-#roomPickerOptions button[aria-pressed=true] .ico:last-child {
+#roomPickerOptions button[aria-pressed=true] > .ico:last-child {
   margin-left: auto;
 }
 #roomPickerOptions .ico {

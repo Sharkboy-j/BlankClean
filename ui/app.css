@@ -709,12 +709,12 @@ body:not([data-screen='overview']) #target {
   min-height: 29px;
   padding: 0 14px;
 }
-#fan button span {
+.fanLevel {
   display: inline-flex;
   gap: 3px;
   align-items: flex-end;
 }
-#fan b {
+.fanLevel b {
   width: 3.5px;
   background: currentColor;
   border-radius: 3px;

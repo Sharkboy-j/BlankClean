@@ -303,6 +303,7 @@ const { pathToFileURL } = require('node:url')
       await click('#markingClose')
       assert(await p.locator('#map:not(.marking) #arena').isVisible())
       const missingFan = p.locator('#sceneLabels [data-room="3"] [data-setting=fan]')
+      assert.equal(await missingFan.locator('.fanLevel').count(), 0)
       await missingFan.hover()
       assert.equal(await missingFan.locator('.roomHint').textContent(), ru ? 'Мощность · Нет данных' : 'Suction · No data')
       await click('#visual')
@@ -528,12 +529,22 @@ const { pathToFileURL } = require('node:url')
       assert(await p.evaluate(() => sent.length === 7))
       await p.evaluate(async () => { x90.status = 9; await poll(); await refreshMap(true) })
       await click('[data-page=map]')
+      const checkLevels = async (controls, power, drops, passes) => {
+        const bars = controls.locator('.fanLevel b')
+        assert.equal(await bars.count(), 4)
+        assert.deepEqual(await bars.evaluateAll(nodes => nodes.map(bar => getComputedStyle(bar).opacity === '1')),
+          [1, 2, 3, 4].map(level => level <= power))
+        assert.equal(await controls.locator('.waterLevel .ico').count(), drops)
+        assert.equal(await controls.nth(3).evaluate(button => button.firstChild.textContent), passes)
+      }
       const quickSettings = async (container) => {
         const controls = p.locator(container + ' [data-room="7"] .roomQuick button')
         const captions = ru
           ? ['Режим уборки · Сухая + влажная', 'Мощность · Стандарт', 'Подача воды · Средняя', 'Проходы · 1×', 'Маршрут · Обычный']
           : ['Cleaning mode · Vacuum + mop', 'Suction · Standard', 'Water flow · Medium', 'Passes · 1×', 'Route · Standard']
         assert.equal(await controls.count(), captions.length)
+        await checkLevels(controls, 2, 2, '1×')
+        await checkLevels(p.locator(container + ' [data-room="8"] .roomQuick button'), 1, 0, '2×')
         for (const [i, caption] of captions.entries()) {
           const control = controls.nth(i)
           await control.hover()
@@ -543,6 +554,10 @@ const { pathToFileURL } = require('node:url')
         }
         await controls.last().click()
         assert.equal(await p.textContent('#roomPickerName'), 'Left')
+        const routes = await p.locator('#roomPickerOptions .routeLines path').evaluateAll(paths =>
+          paths.map(path => path.getAttribute('d')))
+        assert.equal(new Set(routes).size, 3)
+        assert.equal(await controls.last().locator('.routeLines path').getAttribute('d'), routes[1])
         assert.equal(await p.getAttribute('#roomPickerOptions [aria-pressed=true]', 'data-value'), '2')
         assert(await p.locator('#markingPanel').isHidden())
         await p.keyboard.press('Escape')
@@ -650,6 +665,7 @@ const { pathToFileURL } = require('node:url')
         assert(await p.locator(container + ' [data-room="7"] .roomQuick').isVisible())
         assert(await p.locator('#markingPanel').isHidden())
       }
+      await checkLevels(p.locator('#sceneLabels [data-room="7"] .roomQuick button'), 3, 3, '2×')
       await p.evaluate(async () => { delete splitRooms[1].drag; await refreshMap(true) })
       await chooseSetting('#sceneLabels', 'times', 1)
       assert.match(await p.textContent('#confirmBody'), /Right/)

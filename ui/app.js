@@ -77,6 +77,12 @@ const modes = [
   ['layers-2', tr('Сухая + влажная')],
   ['waves', tr('По очереди')],
 ]
+function levelIcon(setting, level) {
+  if (setting === 'water') return level ? icon('droplet').repeat(level) : icon('droplet-off')
+  const bars = [0, 1, 2, 3].map(index =>
+    '<b style="height:' + (7 + index * 3) + 'px;opacity:' + (index < level ? 1 : 0.24) + '"></b>')
+  return '<span class="fanLevel">' + bars.join('') + '</span>'
+}
 function settings() {
   $('#mode').innerHTML = modes
     .map(([g, name], i) => '<button data-value="' + (i + 1) + '">' + icon(g) + name + '</button>')
@@ -93,17 +99,7 @@ function settings() {
             '" data-value="' +
             i +
             '">' +
-            (k === 'fan'
-              ? '<span>' +
-                [0, 1, 2, 3]
-                  .map(
-                    (j) => '<b style="height:' + (7 + j * 3) + 'px;opacity:' + (j < i ? 1 : 0.24) + '"></b>',
-                  )
-                  .join('') +
-                '</span>'
-              : i
-                ? icon('droplet').repeat(i)
-                : icon('droplet-off')) +
+            levelIcon(k, i) +
             '</button>'
           : '',
       )

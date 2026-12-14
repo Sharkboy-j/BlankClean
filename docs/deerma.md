@@ -12,7 +12,9 @@ This experimental profile targets `deerma.vacuum.a2505`. It builds on [Sharkboy-
 
 ### Map and rooms
 
-Hover over an icon below a room name on the 2D or 3D map to see the cleaning mode, suction, water level, passes or route. Select the icon and choose a new value to save it directly on the map. A checkmark shows the current value. If any room settings are missing, BlankClean asks before filling the gaps by room type. To hide or restore the icons, use **Map style → Cleaning order and settings**.
+On the 2D and 3D maps, the icons below each room name show the cleaning mode, suction (1–4 bars), water level (1–3 drops), passes (1× or 2×) and route. An arrow means fast, two turns mean standard and four turns mean thorough. A slash means the current mode turns that function off.
+
+Hover over an icon to see its exact setting. Select the icon and choose a new value to save it directly on the map. A checkmark shows the current value. If any room settings are missing, BlankClean asks before filling the gaps by room type. To hide or restore the icons, use **Map style → Cleaning order and settings**.
 
 Open **Map → Edit map**. Saving requires the current saved Xiaomi Home map and an idle robot. Select adjoining rooms to merge them or draw a line across a room to split it.
 
@@ -49,7 +51,9 @@ For an initial check, open the panels without confirming actions. If the floor, 
 
 ### Карта и комнаты
 
-На карте в 2D и 3D наведите указатель на значок под названием комнаты, чтобы увидеть режим уборки, мощность, подачу воды, число проходов или маршрут. Нажмите на значок и выберите новое значение. Оно сохранится сразу. Галочка отмечает текущее значение. Если робот передал неполные настройки, BlankClean спросит, заполнить ли пропуски по типу комнат. Скрыть или вернуть значки можно в меню **Вид → Порядок и параметры уборки**.
+На картах в 2D и 3D значки под названием комнаты показывают режим уборки, мощность (1–4 полоски), подачу воды (1–3 капли), число проходов (1× или 2×) и маршрут. Стрелка обозначает быстрый маршрут, два поворота — обычный, четыре — тщательный. Перечёркнутый значок означает, что функция выключена в этом режиме.
+
+Наведите указатель на значок, чтобы увидеть точное значение. Нажмите на значок и выберите новое значение. Оно сохранится сразу. Галочка отмечает текущее значение. Если робот передал неполные настройки, BlankClean спросит, заполнить ли пропуски по типу комнат. Скрыть или вернуть значки можно в меню **Вид → Порядок и параметры уборки**.
 
 Откройте **Карта → Редактор**. Для записи нужна текущая сохранённая карта Xiaomi Home и свободный робот. Выберите соседние комнаты для объединения или проведите линию через комнату для разделения.
 
