@@ -31,6 +31,7 @@ const markings = (() => {
   const flat = svg('svg', { class: 'floorMarkings', 'aria-hidden': true })
   let source, unit, epoch, floor, key, items, selectedIndex, adding, drag, saving = false
   let rooms, geometry, chosen, pan
+  let pending = false, retriesLeft = 0
   const history = []
   const title = t('Редактор карты', 'Map editor')
   el('markingTitle').textContent = launcher.title = title
@@ -351,7 +352,7 @@ const markings = (() => {
     return pts
   }
   canvas.onpointerdown = (event) => {
-    if (event.button !== 0 || drag || saving) return
+    if (event.button !== 0 || drag || saving || pending) return
     if (pan || event.shiftKey) return
     event.stopPropagation()
     if (roomMode() && (key === 'mergeRooms' || chosen.length === 0)) {
@@ -417,7 +418,7 @@ const markings = (() => {
     if (active() && source) draw()
   }).observe(canvas)
 
-  const discard = () => dirty() === false || confirmAction(
+  const discard = () => pending || dirty() === false || confirmAction(
     t('Отменить изменения?', 'Discard changes?'), names[key])
   async function leave() {
     if (saving || drag || await discard() === false) return false
@@ -438,28 +439,19 @@ const markings = (() => {
     el('map').classList.remove('marking')
     canvas.remove()
     canvas.replaceChildren()
-    toolsRow.inert = el('carpetSettings').inert = false
+    pending = layer.inert = toolsRow.inert = el('carpetSettings').inert = false
     source = items = drag = geometry = rooms = chosen = null
     roomList.replaceChildren()
     history.length = 0
     flat.replaceChildren()
     flat.remove()
   }
-  function open(preferred) {
-    const scene = atlas.floorPlan
-    if (active()) return
-    if (demo || mapSrc === '' || atlas.showingHistory || atlas.editing || scene?.offline || scene?.blocks == null || data.floorSaved !== true || scene.stamp !== data.mapStamp ||
-        data.cloud === false || offline.active || scene.floor !== data.floor) return toast(tr('Карта изменилась.'))
-    if (mapBusy || busy || saving || armed || awaiting || authBusy || data.dockTask || data.pausedJob || online === false || [1, 2, 9].includes(data.status) === false) {
-      return toast(t('Дождитесь обновления карты и окончания работы робота.', 'Wait for the map to load and the robot to finish.'))
-    }
+  function availableTools(scene) {
     const layers = Object.keys(colors).filter(k => scene.editable?.includes(k) && supports(action(k)))
-    const tools = [...roomTools(scene), ...layers]
-    if (tools.length === 0 || (preferred && tools.includes(preferred) === false)) return toast(tr('Карта изменилась.'))
+    return [...roomTools(scene), ...layers]
+  }
+  function loadScene(scene, tools, preferred) {
     source = scene
-    epoch = version
-    unit = data.unit
-    floor = data.floor
     rooms = roomSnapshot()
     geometry = profile().controls?.roomEditor?.(scene, rooms)
     roomList.replaceChildren()
@@ -484,16 +476,56 @@ const markings = (() => {
       }
       layer.append(button)
     }
+    canvas.setAttribute('viewBox', viewBox(scene))
+    loadLayer(tools.includes(preferred) ? preferred : tools[0])
+  }
+  function receive(scene) {
+    if (pending === false || epoch !== version || unit !== data.unit || scene?.offline || offline.active || demo ||
+        scene?.blocks == null || floor !== data.floor || scene.floor !== floor || data.floorSaved !== true ||
+        data.mapStamp == null || scene.stamp !== data.mapStamp) return false
+    // Xiaomi Home может ещё несколько раз вернуть старую карту с новой меткой кадра.
+    if (roomMode()) {
+      const expected = key === 'mergeRooms' ? rooms.length - chosen.length + 1 : rooms.length + 1
+      if (data.rooms?.length !== expected || same(scene.blocks, source.blocks)) return false
+    } else if (scene.editable?.includes(key) !== true || same(scene[key], source[key])) return false
+    const tools = availableTools(scene)
+    if (tools.length === 0) return false
+    pending = layer.inert = toolsRow.inert = el('carpetSettings').inert = false
+    loadScene(scene, tools, key)
+    return true
+  }
+  function retryDelay() {
+    if (pending === false) return
+    if (retriesLeft > 0) {
+      retriesLeft--
+      return 1800
+    }
+    note.textContent = t('Новая карта пока не получена. Обновите карту без повторной отправки команды.',
+      'The updated map is not available yet. Refresh without sending the command again.')
+    save.disabled = false
+  }
+  function open(preferred) {
+    const scene = atlas.floorPlan
+    if (active()) return
+    if (demo || mapSrc === '' || atlas.showingHistory || atlas.editing || scene?.offline || scene?.blocks == null || data.floorSaved !== true || scene.stamp !== data.mapStamp ||
+        data.cloud === false || offline.active || scene.floor !== data.floor) return toast(tr('Карта изменилась.'))
+    if (mapBusy || busy || saving || armed || awaiting || authBusy || data.dockTask || data.pausedJob || online === false || [1, 2, 9].includes(data.status) === false) {
+      return toast(t('Дождитесь обновления карты и окончания работы робота.', 'Wait for the map to load and the robot to finish.'))
+    }
+    const tools = availableTools(scene)
+    if (tools.length === 0 || (preferred && tools.includes(preferred) === false)) return toast(tr('Карта изменилась.'))
+    epoch = version
+    unit = data.unit
+    floor = data.floor
     el('advancedPanel').close()
     window.worldUI?.close()
     if (current !== 'map') tabTo('map')
     flat.remove()
-    canvas.setAttribute('viewBox', viewBox(scene))
     el('plane').append(canvas)
     panel.hidden = el('markingPan').hidden = false
     el('map').classList.add('marking')
     layer.scrollLeft = roomList.scrollLeft = 0
-    loadLayer(preferred || tools[0])
+    loadScene(scene, tools, preferred)
     transform()
     layer.querySelector('[aria-pressed="true"]').focus({ preventScroll: true })
   }
@@ -504,7 +536,16 @@ const markings = (() => {
       [1, 2, 9].includes(data.status) && floor === data.floor && supports(action(key))
   }
   save.onclick = async () => {
-    if (saving || drag || ready() === false) return
+    if (saving || drag) return
+    if (pending) {
+      if (mapBusy === false && busy === false) {
+        save.disabled = true
+        await refreshMap(true)
+        if (pending) save.disabled = false
+      }
+      return
+    }
+    if (ready() === false) return
     const msg = roomMode() ? roomNames() : items.length
       ? t('Заменить слой на роботе? Объектов после записи — ', 'Replace this layer on the robot? Final item count — ') + items.length
       : t('Удалить все объекты этого слоя с карты робота?', 'Delete all items in this layer from the robot map?')
@@ -545,23 +586,26 @@ const markings = (() => {
       if (valid() === false) return
       engineering.ack(action(key), [], true)
       note.textContent = t('Жду ответа робота…', 'Waiting for the robot…')
-      const status = roomMode() && response?.timestamp
+      const result = roomMode() && response?.timestamp
         ? await profile().controls.roomResult(key, response.timestamp, call, valid)
-        : tr('Команда принята. Проверьте состояние пылесоса.')
+        : { message: tr('Команда принята. Проверьте состояние пылесоса.') }
       if (valid() === false) return
-      delete data.mapStamp
-      reset()
+      if (result.rejected) {
+        note.textContent = result.message
+        return
+      }
       if (roomMode()) {
         selected = []
         some = false
-        data.rooms = []
-        atlas.reset()
-        offline.reset()
-        mapSrc = ''
       }
-      mapView()
-      toast(status)
-      setTimeout(() => version === session && refreshMap(true), 1200)
+      delete data.mapStamp
+      pending = layer.inert = toolsRow.inert = el('carpetSettings').inert = true
+      retriesLeft = 2
+      save.disabled = true
+      save.textContent = tr('Обновить карту')
+      note.textContent = t('Жду обновлённую карту Xiaomi Home…', 'Waiting for the updated Xiaomi Home map…')
+      toast(result.message)
+      scheduleMap(1200)
     } catch (error) {
       if (version === session && active()) {
         engineering.ack(action(key), [], false)
@@ -576,7 +620,7 @@ const markings = (() => {
     }
   }
   return {
-    sync, reset, colors, isLine, open, leave, roomTools,
+    sync, reset, colors, isLine, open, leave, roomTools, receive, retryDelay,
     get active() { return active() },
     get panning() { return active() && pan },
   }

@@ -134,7 +134,7 @@ function flatProjection(w, h) {
 }
 function mapView() {
   const plane = $('#plane')
-  if (markings.active) {
+  if (markings.active && markings.receive(atlas.floorPlan) === false) {
     transform()
     return
   }
@@ -145,7 +145,8 @@ function mapView() {
     const img = new Image()
     img.src = mapSrc
     img.alt = offline.active ? tr('План с Mac') : mapLabel('Карта из Xiaomi Home')
-    plane.replaceChildren(img)
+    if (markings.active) plane.querySelector('img').replaceWith(img)
+    else plane.replaceChildren(img)
   } else plane.replaceChildren()
   $('#empty').hidden = !!(demo || mapSrc)
   $('.mapbar').hidden = !$('#empty').hidden
@@ -877,8 +878,10 @@ async function refreshMap(manual = false) {
       mapMessage(msg)
       window.worldUI?.checkRoom()
       window.rrPanelUI?.paint()
+      const retry = markings.retryDelay()
+      if (retry != null) scheduleMap(retry)
       // When the map supplies the robot position, count download time toward the polling interval.
-      if (running() && interval && !msg) scheduleMap(Math.max(1000, interval - (performance.now() - started)))
+      else if (running() && interval && !msg) scheduleMap(Math.max(1000, interval - (performance.now() - started)))
       else scheduleMap(running() && mapSrc ? 18000 : 65000)
     }
   }

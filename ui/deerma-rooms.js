@@ -69,20 +69,21 @@
     const unknown = t('Команда отправлена. Результат не подтверждён, проверьте карту.', 'Command sent. Result unconfirmed, check the map.')
     for (const delay of [500, 1000, 1800]) {
       await new Promise(resolve => setTimeout(resolve, delay))
-      if (valid() === false) return unknown
+      if (valid() === false) return { message: unknown }
       const code = await call('roomResult', { op, timestamp }).catch(() => null)
       if (code == null) continue
-      if (code === 0) return t('Робот подтвердил изменение комнат.', 'Room edit confirmed by the robot.')
-      if (op === 'mergeRooms') return code === 5
-        ? t('Время объединения истекло. Проверьте карту.', 'Merge timed out. Check the map.') : unknown
-      return ({
+      if (code === 0) return { message: t('Робот подтвердил изменение комнат.', 'Room edit confirmed by the robot.') }
+      if (op === 'mergeRooms') return { message: code === 5
+        ? t('Время объединения истекло. Проверьте карту.', 'Merge timed out. Check the map.') : unknown }
+      const error = {
         1: t('Достигнут лимит комнат.', 'Room limit reached.'),
         2: t('После разделения комнаты будут слишком малы.', 'The resulting rooms would be too small.'),
         3: t('Линия должна пересекать всю комнату.', 'The line must cross the whole room.'),
         4: t('Выберите другую линию разделения.', 'Choose another dividing line.'),
-      })[code] || unknown
+      }[code]
+      return { message: error || unknown, rejected: error != null }
     }
-    return unknown
+    return { message: unknown }
   }
 
   function categories(node, initial, element) {

@@ -588,7 +588,7 @@
         engineering.ack(op, [], true)
         if (version !== epoch || data.unit !== unit) return
         const status = response?.timestamp
-          ? await deermaRooms.result(op, response.timestamp, call, valid)
+          ? (await deermaRooms.result(op, response.timestamp, call, valid)).message
           : tr('Команда принята. Проверьте состояние пылесоса.')
         if (version !== epoch || data.unit !== unit) return
         msg.textContent = status

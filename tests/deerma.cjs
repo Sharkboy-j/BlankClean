@@ -60,6 +60,8 @@ const { pathToFileURL } = require('node:url')
         window.floorId = 1
         window.ticket = 120
         window.sent = []
+        window.editedLayers = {}
+        window.staleFrames = 0
         window.__TAURI__ = {
           event: { listen: async () => {} },
           core: {
@@ -67,10 +69,14 @@ const { pathToFileURL } = require('node:url')
               if (op === 'discover') return []
               if (op === 'pair' || (op === 'device' && args.op === 'poll')) return structuredClone(mock)
               if (op === 'fetch_map') {
+                if (window.staleFrames > 0) window.staleFrames--
+                else if (window.nextRooms) window.layout = window.nextRooms
+                const merged = window.layout === 'merged'
+                const split = window.layout === 'split'
                 const c = document.createElement('canvas')
                 c.width = 108
                 c.height = 88
-                c.getContext('2d').fillRect(4, 4, 100, 80)
+                c.getContext('2d').fillRect(4, 4, merged ? 96 : 100, 80)
                 return {
                   scene: {
                     floor: floorId,
@@ -80,7 +86,9 @@ const { pathToFileURL } = require('node:url')
                     width: 100,
                     height: 80,
                     pngPadding: 4,
-                    blocks: [
+                    blocks: merged ? [[4, 4, 92, 72, 7]] : split ? [
+                      [4, 4, 32, 72, 7], [36, 4, 60, 72, 8],
+                    ] : [
                       [4, 4, 46, 72, 3],
                       [50, 4, 46, 72, 4],
                     ],
@@ -111,6 +119,7 @@ const { pathToFileURL } = require('node:url')
                     path: [],
                     restricted: [],
                     dry: [],
+                    ...structuredClone(editedLayers),
                     zones: [],
                     bot: [20, 30, 1],
                     dock: [10, 10, 1],
@@ -119,13 +128,15 @@ const { pathToFileURL } = require('node:url')
                   png: c.toDataURL().split(',')[1],
                   floor: floorId,
                   saved: true,
-                  rooms: [
+                  rooms: merged ? [{ id: 7, name: 'Living room', neighbors: [] }] : split ? [
+                    { id: 7, name: 'Left', neighbors: [8] }, { id: 8, name: 'Right', neighbors: [7] },
+                  ] : [
                     { id: 3, neighbors: window.separated ? [] : [4], name: ru ? 'Кухня' : 'Studio' },
                     { id: 4, neighbors: window.separated ? [] : [3], name: '', number: 2 },
                   ],
                 }
               }
-              if (op === 'deerma_tool' && args.op === 'roomResult') return 0
+              if (op === 'deerma_tool' && args.op === 'roomResult') return window.roomError ?? 0
               if (op === 'deerma_tool' && args.op === 'serial') return window.mockSerial ?? null
               if (op === 'deerma_tool' && args.op === 'details')
                 return {
@@ -139,7 +150,13 @@ const { pathToFileURL } = require('node:url')
                   ],
                 }
               if (['device', 'deerma_tool', 'clean_zone'].includes(op)) sent.push({ op, ...args })
-              if (args.op === 'mergeRooms' || args.op === 'splitRoom') return { timestamp: '123' }
+              if (args.op === 'markings') editedLayers[args.args.layer] = structuredClone(args.args.items)
+              if (args.op === 'mergeRooms' || args.op === 'splitRoom') {
+                if (window.roomError) return { timestamp: '123' }
+                window.nextRooms = args.op === 'mergeRooms' ? 'merged' : 'split'
+                window.staleFrames = args.op === 'mergeRooms' ? 1 : 3
+                return { timestamp: '123' }
+              }
             },
           },
         }
@@ -363,7 +380,12 @@ const { pathToFileURL } = require('node:url')
       await p.selectOption('#carpetMode', '2')
       await click('#markingSave')
       await click('#doAction')
-      await p.waitForFunction(() => !busy && $('#markingPanel').hidden && data.mapStamp != null)
+      const waitForEdit = async () => {
+        await p.waitForFunction(() => !busy && !mapBusy && markings.active && !$('#markingLayer').inert &&
+          $('#markingSave').disabled && $('#markingUndo').disabled && data.mapStamp != null)
+      }
+      await waitForEdit()
+      assert.equal(await p.inputValue('#carpetMode'), '2')
       assert.deepEqual(
         await p.evaluate(() => [
           sent[2].op,
@@ -390,9 +412,8 @@ const { pathToFileURL } = require('node:url')
       const applyEdit = async () => {
         await click('#markingSave')
         await click('#doAction')
-        await p.waitForFunction(() => !busy && !mapBusy && $('#markingPanel').hidden && data.mapStamp != null)
+        await waitForEdit()
       }
-      await click('#editMarkings')
       for (const layer of ['carpets', 'restricted', 'dry', 'walls']) {
         await click('[data-layer=' + layer + ']')
         await click('#markingAdd')
@@ -406,7 +427,8 @@ const { pathToFileURL } = require('node:url')
       await stroke(16, 20, 32, 20)
       await applyEdit()
       assert.deepEqual(await p.evaluate(() => sent[3].args.items[1]), [[16, 20], [32, 20], [32, 20], [16, 20]])
-      await click('#editMarkings')
+      assert.equal(await p.getAttribute('[data-layer=thresholds]', 'aria-pressed'), 'true')
+      await click('[data-layer=mergeRooms]')
       await click('#markingCanvas [data-room="3"]')
       assert(await p.isDisabled('#markingSave'))
       await click('#markingCanvas [data-room="4"]')
@@ -432,12 +454,23 @@ const { pathToFileURL } = require('node:url')
       await click('#editMarkings')
       await click('#markingCanvas [data-room="3"]')
       await click('#markingCanvas [data-room="4"]')
-      await applyEdit()
+      const beforeMerge = await p.locator('#plane img').getAttribute('src')
+      await click('[data-zoom=in]')
+      await click('#markingSave')
+      await click('#doAction')
+      await p.waitForFunction(() => window.nextRooms && staleFrames === 0 && $('#markingLayer').inert)
+      assert(await p.locator('#map.marking #markingCanvas').isVisible())
+      assert(await p.isDisabled('#markingSave'))
+      assert.equal(await p.locator('#markingRooms button').count(), 2)
+      await waitForEdit()
       assert.deepEqual(await p.evaluate(() => [sent[4].op, sent[4].args]), ['mergeRooms', { floor: 2, rooms: [3, 4] }])
-      await click('#editMarkings')
-      await click('[data-layer=splitRoom]')
-      await click('#markingCanvas [data-room="3"]')
-      await stroke(70, 18, 70, 53)
+      assert.notEqual(await p.locator('#plane img').getAttribute('src'), beforeMerge)
+      assert.equal(await p.evaluate(() => zoom), 1.2)
+      await click('#center')
+      assert.equal(await p.locator('#markingRooms button').count(), 1)
+      assert.equal(await p.getAttribute('[data-layer=splitRoom]', 'aria-pressed'), 'true')
+      await click('#markingCanvas [data-room="7"]')
+      await stroke(2, 18, 2, 53)
       assert(await p.isDisabled('#markingSave'))
       await click('#markingUndo')
       await p.evaluate(() => rotateFlat())
@@ -445,9 +478,23 @@ const { pathToFileURL } = require('node:url')
       await stroke(36, 31, 36, 48)
       await click('#center')
       await shot('split')
-      await applyEdit()
-      assert.deepEqual(await p.evaluate(() => [sent[5].op, sent[5].args]),
-        ['splitRoom', { floor: 2, room: 3, points: [[36, 3], [36, 76]] }])
+      await p.evaluate(() => { window.roomError = 3 })
+      await click('#markingSave')
+      await click('#doAction')
+      await p.waitForFunction(() => !busy && /пересекать всю комнату|cross the whole room/.test($('#markingNote').textContent))
+      assert.equal(await p.locator('#markingCanvas [data-handle]').count(), 2)
+      await p.evaluate(() => { window.roomError = 0 })
+      await click('#markingSave')
+      await click('#doAction')
+      await p.waitForFunction(() => $('#markingLayer').inert && !$('#markingSave').disabled, null, { timeout: 9500 })
+      assert(await p.evaluate(() => $('#markingSave').textContent === tr('Обновить карту')))
+      await click('#markingSave')
+      await waitForEdit()
+      assert.deepEqual(await p.evaluate(() => [sent[6].op, sent[6].args]),
+        ['splitRoom', { floor: 2, room: 7, points: [[36, 3], [36, 76]] }])
+      assert.equal(await p.locator('#markingRooms button').count(), 2)
+      assert.equal(await p.locator('#markingRooms [aria-pressed=true]').count(), 0)
+      assert(await p.locator('#markingCanvas [data-room="8"]').isVisible())
       // Verify that the X90 can refresh in the background without any motion command.
       await click('[data-page=overview]')
       const before = await p.evaluate(async () => {
@@ -456,7 +503,7 @@ const { pathToFileURL } = require('node:url')
         return ticket
       })
       await p.waitForFunction((old) => ticket >= old + 2, before, { timeout: 9500 })
-      assert(await p.evaluate(() => sent.length === 6))
+      assert(await p.evaluate(() => sent.length === 7))
       assert.deepEqual(errors, [])
       await p.close()
       console.log(
