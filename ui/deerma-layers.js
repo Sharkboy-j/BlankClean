@@ -1,7 +1,7 @@
 const deermaLayers = (() => {
   const t = (ru, en) => (bcLanguage === 'ru' ? ru : en)
   const key = 'bc5.deermaLayers'
-  const visible = { names: true, settings: false, ground: true, obstacles: true }
+  const visible = { names: true, settings: true, ground: true, obstacles: true }
   try {
     const saved = JSON.parse(localStorage.getItem(key))
     for (const layer of Object.keys(visible))
@@ -35,36 +35,72 @@ const deermaLayers = (() => {
     panel.append(row)
   }
 
-  function roomTag(button, room) {
-    const caption = []
-    if (visible.names) {
-      const title = document.createElement('span')
-      title.textContent = deermaRooms.roomLabel(room.name, room.category)
-      button.append(title)
+  function showHint(button, hint) {
+    hint.textContent = button.getAttribute('aria-label')
+    hint.hidden = false
+    const bounds = button.closest('#arena, #viewport').getBoundingClientRect()
+    const anchor = button.getBoundingClientRect()
+    const width = hint.offsetWidth
+    const center = anchor.left + anchor.width / 2
+    const left = Math.max(bounds.left + 4, Math.min(center - width / 2, bounds.right - width - 4))
+    hint.style.left = left - center + button.offsetWidth / 2 + 'px'
+    hint.classList.toggle('above', anchor.top - 30 - hint.offsetHeight >= bounds.top)
+  }
+
+  function roomTag(room) {
+    const tag = document.createElement('div')
+    tag.className = 'roomTag'
+    const order = visible.settings && room.order > 0 ? '№' + room.order : ''
+    if (visible.names || order) {
+      const title = document.createElement('button')
+      title.className = 'roomTitle'
+      const name = visible.names ? deermaRooms.roomLabel(room.name, room.category) : ''
+      title.textContent = [order, name].filter(Boolean).join(' ')
+      title.setAttribute('aria-label', [room.name, order].filter(Boolean).join(' · '))
+      tag.append(title)
     }
-    if (visible.settings) {
-      const prefs = document.createElement('small')
-      const add = (glyph, number, description) => {
-        const part = document.createElement('span')
-        if (glyph) part.innerHTML = icon(glyph)
-        part.append(String(number))
-        prefs.append(part)
-        caption.push(description)
+    if (visible.settings === false) return tag
+
+    const fields = profile().controls.roomFields
+    const current = fields.read(room)
+    const icons = {
+      mode: modes[current.mode - 1]?.[0] ?? 'layers-2', fan: 'fan', water: 'droplet',
+      times: 'refresh-cw', route: 'route',
+    }
+    const quick = document.createElement('div')
+    quick.className = 'roomQuick'
+    quick.setAttribute('role', 'group')
+    quick.setAttribute('aria-label', room.name)
+    for (const [setting, label, options] of fields.options()) {
+      const button = document.createElement('button')
+      const hint = document.createElement('span')
+      const choice = options[current[setting] - 1]
+      const inactive = (setting === 'fan' && current.mode === 2) || (setting === 'water' && current.mode === 1)
+      const title = setting === 'mode' ? tr('Режим уборки') : label
+      const description = inactive ? tr('Выкл.') : choice ?? tr('Нет данных')
+      button.dataset.setting = setting
+      button.setAttribute('aria-label', title + ' · ' + description)
+      button.classList.toggle('mutedSetting', inactive || choice == null)
+      if (setting === 'times' && choice) button.textContent = choice
+      else button.innerHTML = icon(icons[setting])
+      hint.className = 'roomHint'
+      hint.setAttribute('aria-hidden', 'true')
+      hint.hidden = true
+      button.append(hint)
+      button.onpointerenter = button.onfocus = () => showHint(button, hint)
+      button.onpointerleave = button.onblur = () => { hint.hidden = true }
+      button.onkeydown = event => {
+        if (event.key === 'Escape') hint.hidden = true
       }
-      if (room.order > 0) add(null, '№' + room.order, t('Порядок ', 'Order ') + room.order)
-      const mode = modes[room.mode - 1]
-      if (mode) add(mode[0], '', mode[1])
-      if (room.mode !== 2 && levels.fan[room.wind + 1])
-        add('fan', room.wind + 1, tr('Мощность') + ' · ' + levels.fan[room.wind + 1])
-      if (room.mode !== 1 && levels.water[room.water])
-        add('droplet', room.water, tr('Подача воды') + ' · ' + levels.water[room.water])
-      if (room.count > 0) add(null, room.count + '×', t('Проходы · ', 'Passes · ') + room.count)
-      const route = [null, tr('Быстрый'), tr('Обычный'), tr('Тщательный')][room.drag]
-      if (route) add('route', room.drag, tr('Маршрут') + ' · ' + route)
-      if (caption.length) button.append(prefs)
+      button.onclick = event => {
+        event.stopPropagation()
+        hint.hidden = true
+        markings.open('roomSettings', room.id, setting)
+      }
+      quick.append(button)
     }
-    button.title = [room.name, ...caption].join(' · ')
-    button.setAttribute('aria-label', button.title)
+    tag.append(quick)
+    return tag
   }
 
   const cables = t('Уберите провода с пола, чтобы они не намотались на щётку.',

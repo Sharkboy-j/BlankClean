@@ -211,17 +211,18 @@
     return node
   }
   const clock = (h, m) => [h, m].map(n => String(n).padStart(2, '0')).join(':')
+  const roomOptions = () => [
+    ['mode', t('Режим', 'Mode'), modes.map(m => m[1])],
+    ['fan', tr('Мощность'), levels.fan.slice(1)],
+    ['water', tr('Подача воды'), levels.water.slice(1)],
+    ['times', t('Проходы', 'Passes'), ['1×', '2×']],
+    ['route', tr('Маршрут'), [tr('Быстрый'), tr('Обычный'), tr('Тщательный')]],
+  ]
   function preferences(parent, preset) {
     const grid = element('div')
     grid.className = 'serviceChoices'
     const fields = {}, setters = {}
-    for (const [key, title, options] of [
-      ['mode', t('Режим', 'Mode'), modes.map(m => m[1])],
-      ['fan', tr('Мощность'), levels.fan.slice(1)],
-      ['water', tr('Подача воды'), levels.water.slice(1)],
-      ['times', t('Проходы', 'Passes'), ['1×', '2×']],
-      ['route', tr('Маршрут'), [tr('Быстрый'), tr('Обычный'), tr('Тщательный')]],
-    ]) {
+    for (const [key, title, options] of roomOptions()) {
       const row = element('div')
       row.className = 'seg'
       row.setAttribute('role', 'group')
@@ -659,7 +660,7 @@
   const controls = {
     roomLabel: deermaRooms.roomLabel, targets: deermaRooms.targets,
     roomEditor: deermaRooms.editor, roomResult: deermaRooms.result,
-    roomFields: { identity: roomIdentity, preferences, read: roomPreferences, recommended: deermaRooms.recommended },
+    roomFields: { identity: roomIdentity, preferences, options: roomOptions, read: roomPreferences, recommended: deermaRooms.recommended },
     layers: deermaLayers, quickScenes: true,
     reading: deermaService.reading,
     refreshService: () => $('#robotService .serviceStatus')?.dispatchEvent(new Event('refresh')),

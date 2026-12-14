@@ -12,6 +12,8 @@ This experimental profile targets `deerma.vacuum.a2505`. It builds on [Sharkboy-
 
 ### Map and rooms
 
+Hover over an icon below a room name on the 2D or 3D map to see the cleaning mode, suction, water level, passes or route. Select an icon to open that setting in the editor. Changes require confirmation. To hide or restore the icons, use **Map style → Cleaning order and settings**.
+
 Open **Map → Edit map**. Saving requires the current saved Xiaomi Home map and an idle robot. Select adjoining rooms to merge them or draw a line across a room to split it.
 
 - **Room settings**. Select a room on the map. Under **Cleaning**, set the mode, suction, water level, passes and route. Switch rooms and save the changes together. If the robot returned incomplete settings, fill in the gaps manually or by room type. Under **Name and type**, save the selected room’s name and icon separately.
@@ -46,6 +48,8 @@ For an initial check, open the panels without confirming actions. If the floor, 
 3. В разделе **Станция** можно посмотреть состояние баков, мешка и поддона. В разделе **Расширенное управление → Сервис** доступны расписание, тихие часы, этажи и ресурс расходников. Набор функций зависит от прошивки и показаний робота.
 
 ### Карта и комнаты
+
+На карте в 2D и 3D наведите указатель на значок под названием комнаты, чтобы увидеть режим уборки, мощность, подачу воды, число проходов или маршрут. Нажмите на значок, чтобы открыть этот параметр в редакторе. Изменения требуют подтверждения. Скрыть или вернуть значки можно в меню **Вид → Порядок и параметры уборки**.
 
 Откройте **Карта → Редактор**. Для записи нужна текущая сохранённая карта Xiaomi Home и свободный робот. Выберите соседние комнаты для объединения или проведите линию через комнату для разделения.
 

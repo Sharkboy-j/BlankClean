@@ -343,11 +343,11 @@ const atlas = (() => {
         const { id, name, category } = room
         const anchor = frame.sample ? rooms.find((a) => a[0] === id)?.slice(3, 5) : centers.get(id)
         if (!anchor) continue
-        const b = document.createElement('button')
-        if (options) options.roomTag(b, room)
-        else b.textContent = profile()?.controls?.roomLabel?.(name, category) ?? name
+        const b = options?.roomTag(room) ?? document.createElement('button')
+        if (options == null) b.textContent = profile()?.controls?.roomLabel?.(name, category) ?? name
         b.dataset.room = id
-        b.className = 'mapTag' + (some && selected.includes(id) ? ' chosen' : '')
+        b.classList.add('mapTag')
+        b.classList.toggle('chosen', some && selected.includes(id))
         b.anchor = new T.Vector3(anchor[0], 26 * u, anchor[1])
         labels.append(b)
       }
@@ -624,8 +624,7 @@ const atlas = (() => {
       }
       for (const room of data.rooms) {
         if (!centers.has(room.id)) continue
-        const tag = document.createElement('button')
-        options.roomTag(tag, room)
+        const tag = options.roomTag(room)
         if (!tag.childElementCount) continue
         tag.dataset.room = room.id
         tag.classList.toggle('chosen', some && selected.includes(room.id))
@@ -644,20 +643,54 @@ const atlas = (() => {
     const scale = flatScale(w, h)
     flatRooms.style.setProperty('--room-angle', -flatAngle + 'deg')
     flatRooms.style.setProperty('--room-scale', 1 / (zoom * fit))
+    const project = (x, y) => [
+      w / 2 + dx + zoom * fit * (x * Math.cos(rad) - y * Math.sin(rad)),
+      h / 2 + dy + zoom * fit * (x * Math.sin(rad) + y * Math.cos(rad)),
+    ]
+    const obstacles = roomObstacles((x, y) => project((x - real.width / 2) * scale, (y - real.height / 2) * scale))
     for (const tag of flatRooms.children) {
       const x = (tag.anchor.x - real.width / 2) * scale, y = (tag.anchor.y - real.height / 2) * scale
       tag.style.left = w / 2 + x + 'px'
       tag.style.top = h / 2 + y + 'px'
-      const px = w / 2 + dx + zoom * fit * (x * Math.cos(rad) - y * Math.sin(rad))
-      const py = h / 2 + dy + zoom * fit * (x * Math.sin(rad) + y * Math.cos(rad))
-      tag.hidden = px < 0 || px > w || py < 0 || py > h || tagOverlap(tag, px, py, shown)
-      if (!tag.hidden) shown.push([px, py])
+      const [px, py] = project(x, y)
+      tag.hidden = px < 0 || px > w || py < 0 || py > h || placeTag(tag, px, py, shown, obstacles, w, h) === false
     }
     return shown
   }
-  function tagOverlap(tag, x, y, shown) {
-    const details = tag.lastElementChild?.tagName === 'SMALL'
-    return shown.some(([px, py]) => Math.abs(px - x) < (details ? 160 : 88) && Math.abs(py - y) < (details ? 45 : 29))
+  const compactTags = matchMedia('(max-width: 360px)')
+  function roomObstacles(project) {
+    const visible = layers()?.visible
+    if (visible?.settings !== true || visible.obstacles === false) return []
+    return (real?.obstacles ?? []).map(item => project(item.x, item.y))
+  }
+  function placeTag(tag, x, y, shown, obstacles, w, h) {
+    if (tag.lastElementChild?.classList.contains('roomQuick') !== true) {
+      if (shown.some(([px, py]) => Math.abs(px - x) < 88 && Math.abs(py - y) < 29)) return false
+      shown.push([x, y])
+      return true
+    }
+    // Метки препятствий остаются в координатах карты. Сдвигаем только подписи комнат в экранных пикселях.
+    const width = compactTags.matches ? 112 : 132
+    const height = tag.childElementCount > 1 ? 56 : 30
+    const half = width / 2
+    const maxShift = 44
+    const center = Math.max(half, Math.min(w - half, x))
+    const offsets = [0, -12, 12, -24, 24, -34, 34, -maxShift, maxShift]
+    for (const dy of offsets) {
+      const top = y + dy
+      if (top < height / 2 || top > h - height / 2) continue
+      for (const dx of [0, -12, 12, -24, 24]) {
+        const left = center + dx
+        if (left < half || left > w - half || Math.abs(left - x) > maxShift) continue
+        if (obstacles.some(([px, py]) => Math.abs(px - left) < half + 12 && Math.abs(py - top) < height / 2 + 13)) continue
+        if (shown.some(([px, py]) => Math.abs(px - left) < width && Math.abs(py - top) < height)) continue
+        tag.style.setProperty('--shift-x', (left - x) + 'px')
+        tag.style.setProperty('--shift-y', dy + 'px')
+        shown.push([left, top])
+        return true
+      }
+    }
+    return false
   }
   function centerObstacle(item, pin) {
     obstacleDialog.close()
@@ -764,6 +797,7 @@ const atlas = (() => {
       }
       return show ? [x, y] : [w / 2 + (x - w / 2) * zoom + dx, h / 2 + (y - h / 2) * zoom + dy]
     })
+    const labelClearance = layers()?.visible.settings ? 43 : 28
     positions.forEach(([x, y], index) => {
       const pin = pins.children[index]
       pin.hidden = x < 0 || x > w || y < 0 || y > h
@@ -772,7 +806,7 @@ const atlas = (() => {
       pin.classList.toggle('left', left)
       pin.firstElementChild.hidden = center < 78 || center > w - 78 ||
         positions.some(([px, py], i) => i !== index && Math.abs(px - center) < 90 && Math.abs(py - y) < 28) ||
-        shown.some(([px, py]) => Math.abs(px - center) < 156 && Math.abs(py - y) < 28)
+        shown.some(([px, py]) => Math.abs(px - center) < 156 && Math.abs(py - y) < labelClearance)
       if (pin.hidden === false && pin.firstElementChild.hidden === false) shown.push([center, y])
     })
   }
@@ -854,6 +888,10 @@ const atlas = (() => {
     if (camera === perspective) camera.updateProjectionMatrix()
     renderer.render(scene, camera)
     const shown = []
+    const obstacles = roomObstacles((x, y) => {
+      const point = new T.Vector3(x, 0, y).project(camera)
+      return [w * (1 + point.x) / 2, h * (1 - point.y) / 2]
+    })
     for (const tag of labels.children) {
       const v = tag.anchor.clone().project(camera),
         x = (w * (1 + v.x)) / 2,
@@ -865,8 +903,7 @@ const atlas = (() => {
         window.worldUI?.moving ||
         mode === 'zone' ||
         mode === 'replay' ||
-        !tag.hasChildNodes() || tagOverlap(tag, x, y, shown)
-      if (!tag.hidden) shown.push([x, y])
+        !tag.hasChildNodes() || placeTag(tag, x, y, shown, obstacles, w, h) === false
     }
     if (pins.isConnected) {
       pins.hidden = following() || window.worldUI?.moving === true

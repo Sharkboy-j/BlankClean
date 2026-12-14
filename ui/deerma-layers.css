@@ -14,53 +14,108 @@
   inset: 0;
   pointer-events: none;
 }
-#flatRooms button {
+#flatRooms .roomTag {
   position: absolute;
+  transform: translate(-50%, -50%) rotate(var(--room-angle)) scale(var(--room-scale)) translate(var(--shift-x, 0px), var(--shift-y, 0px));
+}
+#sceneLabels .mapTag.roomTag {
+  transform: translate(-50%, -50%) translate(var(--shift-x, 0px), var(--shift-y, 0px));
+}
+#map :is(#flatRooms, #sceneLabels) .roomTag {
+  width: max-content;
+  max-width: 128px;
   pointer-events: auto;
-  transform: translate(-50%, -50%) rotate(var(--room-angle)) scale(var(--room-scale));
+  display: grid;
+  justify-items: center;
+  overflow: visible;
   background: var(--panel);
   border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0;
   box-shadow: var(--smallShadow);
-  min-height: 25px;
-  padding: 4px 9px;
+  color: var(--ink);
   font-size: 12px;
-  display: block;
+}
+#map .roomTag:is(:hover, :focus-within) {
+  z-index: 1;
+}
+#map :is(#flatRooms, #sceneLabels) .roomTag.chosen {
+  background: var(--blue);
+  color: white;
+}
+.roomTag button {
+  min-height: 24px;
+  background: transparent;
+  font-size: inherit;
+  font-weight: 600;
+  padding: 0;
   transition: none;
 }
-#flatRooms button:is(:hover, .chosen) {
-  color: white;
-  background: var(--blue);
-}
-:is(#flatRooms, #sceneLabels) button > span {
+.roomTag .roomTitle {
   display: block;
-  max-width: 128px;
+  max-width: 126px;
+  padding: 3px 9px;
   overflow: hidden;
-  white-space: nowrap;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
-#map :is(#flatRooms, #sceneLabels) button:has(small) {
-  max-width: 174px;
-  padding: 5px 8px;
-  border-radius: 12px;
-}
-:is(#flatRooms, #sceneLabels) button > span + small {
-  margin-top: 3px;
-}
-:is(#flatRooms, #sceneLabels) small,
-:is(#flatRooms, #sceneLabels) small span {
+.roomQuick {
   display: flex;
-  align-items: center;
-  font-size: 10px;
-  justify-content: center;
-  gap: 2px;
+  padding: 0 3px 2px;
+}
+.roomQuick:only-child {
+  padding-top: 2px;
+}
+.roomQuick button {
+  position: relative;
+  width: 24px;
+  border-radius: 7px;
   font-variant-numeric: tabular-nums;
 }
-:is(#flatRooms, #sceneLabels) small {
-  gap: 5px;
+.roomQuick .ico {
+  width: 15px;
+  height: 15px;
 }
-:is(#flatRooms, #sceneLabels) small .ico {
-  width: 12px;
-  height: 12px;
+.roomQuick .mutedSetting:not(:hover, :focus-visible) {
+  color: var(--soft);
+}
+.roomTag.chosen .mutedSetting:not(:hover, :focus-visible) {
+  color: #fffb;
+}
+.roomTag button:is(:hover, :focus-visible):enabled {
+  background-color: var(--select);
+  color: var(--accent);
+}
+.roomQuick .roomHint {
+  position: absolute;
+  top: calc(100% + 7px);
+  width: max-content;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--smallShadow);
+  border-radius: 9px;
+  padding: 6px 9px;
+  white-space: nowrap;
+  font-weight: 500;
+  z-index: 1;
+}
+.roomQuick .roomHint.above {
+  top: auto;
+  bottom: calc(100% + 28px);
+}
+#markingFields .seg[data-setting]:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (max-width: 360px) {
+  .roomTag .roomTitle {
+    max-width: 106px;
+    padding-inline: 3px;
+    font-size: 11px;
+  }
+  .roomQuick button {
+    width: 20px;
+  }
 }
 #obstacleRows button small {
   display: block;

@@ -665,7 +665,7 @@ const markings = (() => {
       'The updated map is not available yet. Refresh without sending the command again.')
     save.disabled = false
   }
-  function open(preferred, roomId) {
+  function open(preferred, roomId, setting) {
     const scene = atlas.floorPlan
     if (active()) return
     if (demo || mapSrc === '' || atlas.showingHistory || atlas.editing || scene?.offline || scene?.blocks == null || data.floorSaved !== true || scene.stamp !== data.mapStamp ||
@@ -688,8 +688,16 @@ const markings = (() => {
     layer.scrollLeft = roomList.scrollLeft = 0
     loadScene(scene, tools, preferred, roomId)
     transform()
-    const focus = layer.hidden ? back : layer.querySelector('[aria-pressed="true"]')
-    focus.focus({ preventScroll: true })
+    const row = setting && fields.querySelector('[data-setting="' + setting + '"]')
+    if (row) {
+      fields.scrollTop += row.getBoundingClientRect().top - fields.getBoundingClientRect().top -
+        (fields.clientHeight - row.offsetHeight) / 2
+      const option = row.querySelector('[aria-pressed="true"]') ?? row.firstElementChild
+      option.focus({ preventScroll: true })
+    } else {
+      const focus = layer.hidden ? back : layer.querySelector('[aria-pressed="true"]')
+      focus.focus({ preventScroll: true })
+    }
   }
   launcher.onclick = () => open()
   function available() {
