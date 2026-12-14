@@ -650,6 +650,11 @@ window.brain = (() => {
       )
     }
   }
+  function refreshHealth() {
+    if (lens !== 'health') return
+    drawKey = ''
+    update()
+  }
   function update() {
     reset()
     if (current !== 'insights') return
@@ -734,5 +739,5 @@ window.brain = (() => {
         read: () => storeMap(scope + '.' + row.id, 'get'),
       }))
   }
-  return { sample, update, track, diagnose, storeMap, lastPlan, routes, importRoborock }
+  return { sample, update, refreshHealth, track, diagnose, storeMap, lastPlan, routes, importRoborock }
 })()

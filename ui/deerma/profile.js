@@ -196,6 +196,35 @@
     filterScreen: t('Сетка фильтра', 'Filter screen'), engineSensor: t('Датчики', 'Sensors'),
     baseStationOutlet: t('Выход станции', 'Dock outlet'),
   }
+  const supplyIcons = {
+    sideBrush: 'fan', rollBrush: 'brush-cleaning', filter: 'wind', mop: 'droplets', dustbag: 'trash-2',
+    mopCleaningTrough: 'waves', filterScreen: 'list-filter', engineSensor: 'radar', baseStationOutlet: 'house',
+  }
+  let supplySnapshot
+  function updateSupplies(parts) {
+    const items = Object.entries(parts ?? {})
+      .filter(([key, pct]) => Object.hasOwn(supplies, key) && Number.isInteger(pct) && pct >= 0 && pct <= 100)
+      .sort((a, b) => a[1] - b[1])
+      .map(([k, pct]) => ({ k, pct, g: supplyIcons[k], n: supplies[k] }))
+    supplySnapshot = { unit: data.unit, version, items, at: Date.now() }
+    window.brain?.refreshHealth()
+  }
+  function supplyReadings() {
+    const unit = data.unit
+    if (supplySnapshot?.unit !== unit || supplySnapshot?.version !== version)
+      supplySnapshot = { unit, version, items: [], at: 0 }
+    const snapshot = supplySnapshot
+    const interval = snapshot.items.length ? 60000 : 8000
+    if (demo || online === false || snapshot.pending || Date.now() - snapshot.at < interval) return snapshot
+    snapshot.pending = true
+    const valid = () => supplySnapshot === snapshot && snapshot.version === version && unit === data.unit
+    invoke('deerma_tool', { unit, op: 'parts', args: {} }).then(parts => {
+      if (valid()) updateSupplies(parts)
+    }).catch(() => {
+      if (valid()) updateSupplies({})
+    })
+    return snapshot
+  }
   function element(tag, text = '') {
     const node = document.createElement(tag)
     node.textContent = text
@@ -615,6 +644,7 @@
         if (version !== epoch || data.unit !== unit) return
         msg.textContent = result?.message ?? tr('Команда принята. Проверьте состояние пылесоса.')
         if (result?.rejected) return
+        if (op === 'resetPart') supplySnapshot = null
         if (op === 'downloadVoice') return valid()
         if (op === 'switchFloor' || (map && op !== 'schedule')) {
           delete data.mapStamp
@@ -647,6 +677,7 @@
     try {
       const result = await call('details', {})
       if (!valid()) return
+      updateSupplies(result.parts)
       const { section, go, start } = deermaService.browser(root, { element, button })
       const box = section(root, t('Состояние', 'Status'), 'status', 'activity')
       box.querySelector('h3').textContent = profile().name
@@ -670,7 +701,7 @@
     roomEditor: deermaRooms.editor, roomResult: deermaRooms.result,
     roomFields: { identity: roomIdentity, preferences, options: roomOptions, read: roomPreferences, recommended: deermaRooms.recommended },
     layers: deermaLayers, quickScenes: true,
-    reading: deermaService.reading,
+    reading: deermaService.reading, supplyReadings,
     refreshService: () => $('#robotService .serviceStatus')?.dispatchEvent(new Event('refresh')),
     groups, labels, jobs, tools, service, obstacleName, zoneLimit: 5, alerts: deermaAlerts,
     values: { ...tankStates, job: { 12: jobs.carpetClean }, carpet: { 3: t('Только проход', 'Pass through only') } },

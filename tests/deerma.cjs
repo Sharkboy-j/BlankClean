@@ -66,6 +66,8 @@ const { pathToFileURL } = require('node:url')
           { id: 8, name: 'Right', neighbors: [7], category: 2, count: 2, mode: 1, wind: 0, water: 1, drag: 3, order: 2 },
         ]
         window.staleFrames = 0
+        window.partReads = 0
+        window.remainingParts = { rollBrush: 99, sideBrush: 99, filter: 99, dustbag: 96, engineSensor: 97, mopCleaningTrough: 98 }
         window.__TAURI__ = {
           event: { listen: async () => {} },
           core: {
@@ -143,12 +145,16 @@ const { pathToFileURL } = require('node:url')
               }
               if (op === 'deerma_tool' && args.op === 'roomResult') return window.roomError ?? 0
               if (op === 'deerma_tool' && args.op === 'serial') return window.mockSerial ?? null
+              if (op === 'deerma_tool' && args.op === 'parts') {
+                window.partReads++
+                return structuredClone(remainingParts)
+              }
               if (op === 'deerma_tool' && args.op === 'details')
                 return {
                   quiet: { startHour: 21, startMin: 0, endHour: 8, endMin: 0, notDust: true, notDry: false },
                   schedules: [],
                   zone: 180,
-                  parts: { sideBrush: 67 },
+                  parts: structuredClone(remainingParts),
                   floors: [
                     { id: 1, name: 'Main' },
                     { id: 2, name: ru ? 'Второй этаж' : 'Upper' },
@@ -184,6 +190,20 @@ const { pathToFileURL } = require('node:url')
       }
       await p.goto(pathToFileURL('ui/index.html').href)
       await p.waitForFunction(() => !demo && online && !mapBusy && data.mapStamp === 121)
+      await click('[data-page=insights]')
+      await click('[data-lens=health]')
+      await p.waitForSelector('#items [data-part=dustbag]')
+      assert.equal(await p.textContent('#lifeDial strong'), '98%')
+      assert.deepEqual(await p.locator('#items strong').allTextContents(), ['96%', '97%', '98%', '99%', '99%', '99%'])
+      assert.equal(await p.locator('#items .ring svg:empty').count(), 0)
+      assert.match(await p.textContent('#healthText p'), /Мешок для пыли|Dust bag/)
+      await shot('health')
+      await p.evaluate(async () => {
+        await poll()
+        window.remainingParts = { sideBrush: 67, filter: 0 }
+      })
+      assert.equal(await p.evaluate(() => partReads), 1)
+      await click('[data-page=overview]')
       await click('#station')
       const readings = p.locator('#dockReadings dd')
       const ru = locale === 'ru-RU'
@@ -315,6 +335,11 @@ const { pathToFileURL } = require('node:url')
       await click('.roomLayers [name=settings]')
       await click('#visual')
       assert.deepEqual(await p.evaluate(() => sent), [])
+      await click('[data-page=insights]')
+      await click('[data-lens=health]')
+      assert.deepEqual(await p.locator('#items strong').allTextContents(), ['0%', '67%'])
+      assert.match(await p.textContent('#healthText p'), /Фильтр|Filter/)
+      assert.equal(await p.evaluate(() => partReads), 1)
       await click('[data-page=map]')
       await click('#tilt')
       await click('#rotate')

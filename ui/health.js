@@ -39,7 +39,8 @@ window.healthUI = (() => {
     }
   }
   function paint(rows) {
-    const visible = parts
+    const supplies = profile().controls?.supplyReadings?.()
+    const visible = supplies?.items ?? parts
       .filter(([k]) => k in profile().read || k + 'Hours' in profile().read)
       .map(([k, g, n]) => ({ k, g, n, pct: value(data[k], 100), hours: value(data[k + 'Hours']) }))
       .filter((v) => demo || !isAccount(data.provider) || v.pct != null || v.hours != null)
@@ -80,7 +81,9 @@ window.healthUI = (() => {
           ? t('До замены ≈ ', 'Replacement in ≈ ') + left + t(' дн.', ' days')
           : read.length
             ? t('Ресурс расходников', 'Remaining life')
-            : t('Нет показаний ресурса', 'No supply readings')
+            : supplies?.pending
+              ? t('Читаю ресурс расходников…', 'Reading consumable life…')
+              : t('Нет показаний ресурса', 'No supply readings')
     headline.style.color = issue ? 'var(--red)' : low.length ? 'var(--warn)' : 'var(--ink)'
     const first = next || [...read].sort((a, b) => a.pct - b.pct)[0]
     $('#healthText p').textContent = issue
@@ -94,12 +97,14 @@ window.healthUI = (() => {
             ' · ' +
             (first.hours != null ? first.hours + tr(' ч') : first.pct + '%') +
             t(' до замены', ' left')
-          : visible.length
+          : visible.length || supplies?.pending
             ? t('Дождитесь следующего опроса.', 'Waiting for the next poll.')
-            : t(
-                'Эта модель не передаёт ресурс в BlankClean.',
-                'No supply counters for this model in BlankClean.',
-              )
+            : supplies
+              ? t('Робот не передал данные о расходниках.', 'No consumable readings received.')
+              : t(
+                  'Эта модель не передаёт ресурс в BlankClean.',
+                  'No supply counters for this model in BlankClean.',
+                )
     $('#healthText small').textContent = read.length
       ? t('Кольцо показывает средний остаток ресурса.', 'Ring shows average remaining life.') +
         (!issue && !low.length && left != null && left <= 3650
