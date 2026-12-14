@@ -81,6 +81,7 @@ const normalize = (s) =>
     .toLowerCase()
     .replace(/роборок/g, 'roborock')
     .replace(/сяоми|ксяоми|ксиаоми/g, 'xiaomi')
+    .replace(/дирма|деерма/g, 'deerma')
     .replace(/дрими|дрим/g, 'dreame')
     .replace(/мова/g, 'mova')
     .replace(/трувер|тровер/g, 'trouver')
@@ -181,6 +182,15 @@ function renderResults() {
     groups.get(key).ids.push(e.id)
   }
   for (const e of groups.values()) {
+    if (e.ids.includes('deerma.vacuum.a2505')) {
+      row(
+        e.name + ' · ' + beta,
+        e.ids.join(' · ') + t(' · Local Wi-Fi controls', ' · Управление по Wi-Fi'),
+        t('Maps via Xiaomi Home', 'Карты через Xiaomi Home'),
+        one('#deerma').href,
+      )
+      continue
+    }
     const cloud = { dreame: 'Dreamehome', mova: 'MOVAhome', trouver: 'TROUVER' }[e.type]
     const details =
       (e.basic ? t('Basic controls only · ', 'Только базовые команды · ') : '') + e.ids.join(' · ')

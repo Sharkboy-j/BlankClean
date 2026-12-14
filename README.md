@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.5.1/BlankClean-macOS-arm64.zip"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/mac-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/mac-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/mac-dark.png"><img src="docs/art/mac-light.png" width="31.3%" alt="Download for macOS · Apple silicon"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.5.1/BlankClean_1.5.1_x64-setup.exe"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/win-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/win-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/win-dark.png"><img src="docs/art/win-light.png" width="31.3%" alt="Download for Windows · x64"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.5.1/BlankClean_1.5.1_amd64.AppImage"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/linux-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/linux-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/linux-dark.png"><img src="docs/art/linux-light.png" width="31.3%" alt="Download for Linux · AppImage"></picture></a>
+  <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.5.2/BlankClean-macOS-arm64.zip"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/mac-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/mac-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/mac-dark.png"><img src="docs/art/mac-light.png" width="31.3%" alt="Download for macOS · Apple silicon"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.5.2/BlankClean_1.5.2_x64-setup.exe"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/win-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/win-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/win-dark.png"><img src="docs/art/win-light.png" width="31.3%" alt="Download for Windows · x64"></picture></a>&nbsp; <a href="https://github.com/tbhworld/BlankClean/releases/download/v1.5.2/BlankClean_1.5.2_amd64.AppImage"><picture><source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/art/readme/linux-dark-mobile.png"><source media="(max-width: 700px)" srcset="docs/art/readme/linux-light-mobile.png"><source media="(prefers-color-scheme: dark)" srcset="docs/art/linux-dark.png"><img src="docs/art/linux-light.png" width="31.3%" alt="Download for Linux · AppImage"></picture></a>
 </p>
 
 <p align="center">
@@ -65,6 +65,8 @@
 | [**Eufy Clean**](docs/accounts.md) · Beta | Email and password | Control robots using the newer MQTT protocol |
 | [**Smart Life / Tuya**](docs/accounts.md) · Beta | User code and QR code | Use commands reported by your selected vacuum |
 
+**DEERMA X90 Ultra · Beta.** [Connect through Xiaomi Home](docs/deerma.md) for maps. Local controls also work with an IP address and miIO token.
+
 **Dreame L50s Pro Ultra.** An owner reported an unexpected docking route. Until the cause is confirmed, use Dreamehome or the robot’s own dock button and supervise the return. [Details](docs/dreamehome.md#maps-and-remote-control-in-151)
 
 **1,004 profiles** include 268 local, 560 Dreamehome, 149 MOVAhome and 27 TROUVER entries. Regional IDs count separately. 202 profiles offer basic controls only. Roborock, ECOVACS, Eufy and Tuya cloud compatibility is checked after sign-in.
@@ -82,15 +84,17 @@ Use the monitor icon to change the language. **Local network only** disables clo
 ## More details
 
 <details>
-<summary><strong>What’s new in 1.5.1</strong></summary>
+<summary><strong>What’s new in 1.5.2</strong></summary>
 
-**Maps.** Save a shared rotation for 2D, 3D and Zone. Pan with Shift + drag or the middle mouse button. You can adjust cleaning settings after drawing a zone. The start button updates when the robot is ready.
+**DEERMA X90 Ultra.** View rooms, routes and reported obstacles. Draw a cleaning zone, adjust carpets and thresholds, and edit virtual walls, no-go and no-mop zones. BlankClean checks the current map before saving a layer.
 
-**Dreame L50s remote.** Hold a direction for up to 15 seconds. Follow the robot on the 3D map or switch to the free camera. Cloud commands and positions may lag. Keep the robot in sight.
+**Dock and service.** Check tank and bag readings, start pad washing and drying, and manage schedules and quiet hours.
 
-**Updating from 1.4.3 or 1.5.0?** Open **Settings → Updates**. BlankClean checks GitHub at launch and every 30 minutes while open. You confirm installation. On 1.3 or earlier, download and install once. [How updates work](docs/updates.md)
+Thanks to [Sharkboy-j](https://github.com/tbhworld/BlankClean/pull/3) for X90 support. The integrated build was tested with a simulator. Hardware verification is pending.
 
-[Full release notes and downloads](https://github.com/tbhworld/BlankClean/releases/tag/v1.5.1)
+**Running 1.4.3 or later?** Open **Settings → Updates**. BlankClean checks GitHub at launch and every 30 minutes while open. You confirm installation. On 1.3 or earlier, download and install once. [How updates work](docs/updates.md)
+
+[Full release notes and downloads](https://github.com/tbhworld/BlankClean/releases/tag/v1.5.2)
 
 </details>
 
@@ -99,9 +103,9 @@ Use the monitor icon to change the language. **Local network only** disables clo
 
 | System | Package | Credential storage |
 | --- | --- | --- |
-| macOS 14+ · Apple silicon | [ZIP](https://github.com/tbhworld/BlankClean/releases/download/v1.5.1/BlankClean-macOS-arm64.zip) | Keychain |
-| Windows x64 · WebView2 | [EXE](https://github.com/tbhworld/BlankClean/releases/download/v1.5.1/BlankClean_1.5.1_x64-setup.exe) or [MSI](https://github.com/tbhworld/BlankClean/releases/download/v1.5.1/BlankClean_1.5.1_x64_en-US.msi) | Credential Manager |
-| Linux x86-64 | [AppImage](https://github.com/tbhworld/BlankClean/releases/download/v1.5.1/BlankClean_1.5.1_amd64.AppImage), [DEB](https://github.com/tbhworld/BlankClean/releases/download/v1.5.1/BlankClean_1.5.1_amd64.deb) or [RPM](https://github.com/tbhworld/BlankClean/releases/download/v1.5.1/BlankClean-1.5.1-1.x86_64.rpm) | Secret Service |
+| macOS 14+ · Apple silicon | [ZIP](https://github.com/tbhworld/BlankClean/releases/download/v1.5.2/BlankClean-macOS-arm64.zip) | Keychain |
+| Windows x64 · WebView2 | [EXE](https://github.com/tbhworld/BlankClean/releases/download/v1.5.2/BlankClean_1.5.2_x64-setup.exe) or [MSI](https://github.com/tbhworld/BlankClean/releases/download/v1.5.2/BlankClean_1.5.2_x64_en-US.msi) | Credential Manager |
+| Linux x86-64 | [AppImage](https://github.com/tbhworld/BlankClean/releases/download/v1.5.2/BlankClean_1.5.2_amd64.AppImage), [DEB](https://github.com/tbhworld/BlankClean/releases/download/v1.5.2/BlankClean_1.5.2_amd64.deb) or [RPM](https://github.com/tbhworld/BlankClean/releases/download/v1.5.2/BlankClean-1.5.2-1.x86_64.rpm) | Secret Service |
 
 The macOS build has an ad hoc signature and is not notarized. Windows installers have no publisher signature. On Linux, unlock Secret Service to save credentials. If storage is unavailable, you can still connect for this session.
 
@@ -156,6 +160,27 @@ Service includes a setup guide, room presets and maintenance tips. Review sugges
 BIT is for technicians attending the robot. Wheels, brushes or the pump may start. Calibration requires the service instructions and equipment. Confirm entry and one operation separately. Keep the app open until BIT exits. The app requests exit 20 seconds after the command. Check the robot if the connection drops. A missing result does not indicate success.
 
 Xiaomi Home events are experimental. QR sign-in continues to support polling. If you have authorized Xiaomi OAuth access with event subscriptions, create a private JSON file at `~/.config/blankclean/xiaomi-events.json` with `did`, `region`, `app_id` and `access_token`. Restrict access to the process owner and reconnect the robot. Never publish this file or substitute the local miIO token. Renew expired credentials in the file. Check subscription status in the history section. Xiaomi Home handles firmware installation and device sharing.
+
+## Contributors & special thanks
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="275">
+      <a href="https://github.com/tbhworld"><img src="docs/art/readme/tbhworld.svg" width="64" alt=""><br><sub><strong>tbhworld</strong></sub></a><br>
+      <sub>Project creator<br>and main&shy;tainer</sub>
+    </td>
+    <td align="center" valign="top" width="322">
+      <a href="https://github.com/Sharkboy-j"><img src="docs/art/readme/Sharkboy-j.svg" width="64" alt=""><br><sub><strong>Sharkboy-j</strong></sub></a><br>
+      <sub><a href="https://github.com/tbhworld/BlankClean/pull/3">DEERMA X90 Ultra</a><br>Map editor and dock controls</sub>
+    </td>
+    <td align="center" valign="top" width="275">
+      <a href="https://github.com/BuTema"><img src="docs/art/readme/BuTema.svg" width="64" alt=""><br><sub><strong>BuTema</strong></sub></a><br>
+      <sub><a href="https://github.com/tbhworld/BlankClean/issues/2">Dreame L50s Pro Ultra</a><br>Testing, bug reports and ideas</sub>
+    </td>
+  </tr>
+</table>
+
+Thank you to everyone who tests BlankClean on their robots, reports issues and contributes code.
 
 ## Development
 
