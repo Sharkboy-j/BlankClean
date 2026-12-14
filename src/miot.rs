@@ -11,9 +11,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[path = "deerma.rs"]
+#[path = "deerma/commands.rs"]
 mod deerma;
-#[path = "deerma_bit.rs"]
+#[path = "deerma/bit.rs"]
 mod deerma_bit;
 #[path = "diagnostics.rs"]
 mod diagnostics;

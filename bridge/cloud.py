@@ -174,7 +174,7 @@ def fetch(c, req):
 
 
 def archive(c, req):
-    import deerma_cloud
+    from deerma import cloud as deerma_cloud
     if req.get("model") != "deerma.vacuum.a2505" or req.get("map") != "deerma":
         return output(error="Нет поддержки этой модели.")
     c.restore_session(**req["session"])
@@ -222,10 +222,10 @@ def map_file(req, url, model):
             return output(error="Карта пока недоступна в Xiaomi Home.")
         data = response.raw.read(16 * 1024 * 1024, decode_content=True)
     if req.get("request") == "floors":
-        import deerma_cloud
+        from deerma import cloud as deerma_cloud
         return output(floors=deerma_cloud.floors(data))
     if req.get("map") == "deerma":
-        from deerma_map import decode
+        from deerma.map import decode
         try:
             floor_map, floor, settings, saved, obstacles, layers = decode(data)
         except (ValueError, KeyError, TypeError, RuntimeError, OverflowError):
@@ -267,7 +267,7 @@ def main():
     metered(connector._session)
     try:
         if req.get("op") == "deerma_events":
-            from deerma_events import serve
+            from deerma.events import serve
             return serve(req, output)
         if req.get("op") == "login":
             pair(connector,req["region"])

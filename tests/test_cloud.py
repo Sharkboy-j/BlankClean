@@ -61,7 +61,7 @@ print('PASS · offline HTTP request count and privacy')
 
 # X90 obtains the current map reference via Xiaomi Home and decodes a cropped LZ4 grid.
 from lz4.block import compress as lz4_compress
-import deerma_map
+from deerma.map import decode as decode_deerma
 
 
 def b64(data):
@@ -103,7 +103,7 @@ with patch.object(cloud, "output") as write, patch.object(cloud.requests, "Sessi
     frame = write.call_args.kwargs
     assert frame["floor"] == 1 and frame["saved"] == 1
     assert frame["scene"]["vectorMarkings"] and frame["scene"]["walls"] and frame["scene"]["restricted"]
-    plain = deerma_map.decode(json.dumps(dict(x90, unSweepWalls="", unSweepAreas="")))[0]
+    plain = decode_deerma(json.dumps(dict(x90, unSweepWalls="", unSweepAreas="")))[0]
     assert frame["png"] == cloud.image(cloud.render_data(plain).png)
     assert base64.b64decode(frame["png"]).startswith(b"\x89PNG")
     assert [r["id"] for r in frame["rooms"]] == [3, 4]
@@ -125,10 +125,9 @@ with patch.object(cloud, "output") as write, patch.object(cloud.requests, "Sessi
     for changes in ({"currentMap":[2,1]}, {"model":cloud.MODEL}):
         assert cloud.current_map_object(client, {**req, **changes}) is None
     assert client.call_action.call_count == 3
-assert not deerma_map.decode(json.dumps({**x90, "mapExt":dict(mapId=1, saved=0)}))[0].segments
+assert not decode_deerma(json.dumps({**x90, "mapExt":dict(mapId=1, saved=0)}))[0].segments
 print("PASS · X90 Xiaomi Home map, room IDs, path, obstacles, invalid bounds and device isolation")
 
-from deerma_map import decode as decode_deerma
 from lz4.block import compress
 
 grid = dict(width=160, height=100, resolution=5, xMin=400, yMax=200,
@@ -154,7 +153,7 @@ assert decode_deerma(json.dumps(partial))[-1]["editable"] == ["walls", "dry"]
 print("X90 carpet policies, thresholds and partial map layers OK")
 
 # Синтетические события MIoT. Имя карты и сообщения других роботов не выдаются интерфейсу.
-from deerma_events import Events
+from deerma.events import Events
 
 def emit(stream, path, **params):
     stream.receive(path, json.dumps({"params": params}).encode())

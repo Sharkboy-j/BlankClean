@@ -1,5 +1,6 @@
-"""Check the installed adapter layout offline using an invalid region."""
+"""Check the installed adapter layout offline."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -17,6 +18,19 @@ result = subprocess.run(
 )
 assert json.loads(result.stdout) == {"error": "Проверьте регион Xiaomi Home."}
 print("PASS · packaged helper runs without credentials or network access")
+
+for operation, expected in {
+    "deerma_cloud": {"error": "Нет поддержки этой модели."},
+    "deerma_events": {"state": "off"},
+}.items():
+    result = subprocess.run(
+        [str(exe)], input=json.dumps({"op": operation, "region": "ru", "model": "test-invalid"}).encode() + b"\n",
+        env={**os.environ, "BC_XIAOMI_EVENTS": str(root)},
+        capture_output=True, timeout=30, check=True,
+    )
+    assert json.loads(result.stdout) == expected, (operation, result.stdout)
+    assert b"BC_REQUEST" not in result.stderr
+    print(f"PASS · {operation} loaded offline")
 
 result = subprocess.run(
     [str(exe)], input=b'{"op":"dreame","region":"test-invalid"}\n',

@@ -9,6 +9,7 @@ mod mac;
 #[path = "desktop.rs"]
 mod mac;
 mod miot;
+#[path = "deerma/events.rs"]
 mod deerma_events;
 mod privacy;
 mod profiles;
