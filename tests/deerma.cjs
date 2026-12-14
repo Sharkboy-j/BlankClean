@@ -190,7 +190,31 @@ const { pathToFileURL } = require('node:url')
       }
       await p.goto(pathToFileURL('ui/index.html').href)
       await p.waitForFunction(() => !demo && online && !mapBusy && data.mapStamp === 121)
+      const forecast = await p.evaluate(() => {
+        const now = new Date()
+        const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000
+        window.wearKey = 'bc6.wear.' + modelId() + '.' + data.unit
+        localStorage.setItem(wearKey, JSON.stringify({
+          dustbag: [[today - 7, 100], [today - 4, 98]],
+          engineSensor: [[today - 14, 30], [today - 7, 20]],
+          mopCleaningTrough: [[today - 6, 100], [today - 3, 99]],
+          filter: [[today - 31, 100], [today - 1, 99]],
+          rollBrush: [[today - 10, 100], [today - 8, 99]],
+        }))
+        return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + 168))
+          .toLocaleDateString(bcLocale, { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })
+      })
       await click('[data-page=insights]')
+      await click('[data-lens=summary]')
+      await p.waitForSelector('#wear [data-part=dustbag]')
+      assert.equal(await p.locator('#wear .wearRow').count(), 6)
+      assert.equal(await p.locator('#wear small').count(), 1)
+      assert.equal(await p.textContent('#wear [data-part=dustbag] small'), '≈ ' + forecast)
+      assert.deepEqual(await p.evaluate(() => {
+        const history = JSON.parse(localStorage.getItem(wearKey))
+        return [history.engineSensor.length, history.filter.length, history.dustbag.length]
+      }), [1, 2, 3])
+      await shot('wear')
       await click('[data-lens=health]')
       await p.waitForSelector('#items [data-part=dustbag]')
       assert.equal(await p.textContent('#lifeDial strong'), '98%')
@@ -340,6 +364,10 @@ const { pathToFileURL } = require('node:url')
       assert.deepEqual(await p.locator('#items strong').allTextContents(), ['0%', '67%'])
       assert.match(await p.textContent('#healthText p'), /Фильтр|Filter/)
       assert.equal(await p.evaluate(() => partReads), 1)
+      await click('[data-lens=summary]')
+      assert.equal(await p.textContent('#wear .low strong'), '0%')
+      assert.match(await p.textContent('#wear .low small'), /Пора обслужить|Service due/)
+      assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem(wearKey)).filter.length), 2)
       await click('[data-page=map]')
       await click('#tilt')
       await click('#rotate')
@@ -738,7 +766,7 @@ const { pathToFileURL } = require('node:url')
       console.log(
         'PASS · X90',
         locale,
-        'dock, service, rotated obstacles, rooms, zone renewal, floor change, map editor and command history',
+        'dock, service, wear forecasts, rotated obstacles, rooms, zone renewal, floor change, map editor and command history',
       )
     }
   } finally {

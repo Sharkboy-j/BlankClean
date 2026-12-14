@@ -1174,6 +1174,7 @@ $('#forget').onclick = async () => {
   try {
     await invoke('forget', { slot: fleet.bots.get(data.unit)?.slot || null })
     engineering.forget()
+    window.brain?.clearWear()
     fleet.offline(true)
     $('#forget').hidden = true
     setAuto(false)

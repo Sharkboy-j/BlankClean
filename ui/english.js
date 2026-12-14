@@ -174,7 +174,7 @@ const english = {
   "Расчёт на Mac · только записанные сеансы": "Calculated locally · Recorded runs only",
   "Нет связи · последние показания": "Offline · Last readings",
   "Очистить историю?": "Clear history?",
-  "Сводки и маршруты этого устройства будут удалены. Отдельно сохранённый план останется на Mac. Это действие необратимо.": "This permanently deletes summaries and routes for this robot. Your separately saved plan will remain on this computer.",
+  "Сводки, маршруты и история износа этого устройства будут удалены. Отдельно сохранённый план останется на Mac. Это действие необратимо.": "This permanently deletes summaries, routes and consumable history for this robot. Your separately saved plan will remain on this computer.",
   "Маршрут": "Route",
   "Быстрый": "Quick",
   "Обычный": "Standard",

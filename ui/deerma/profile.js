@@ -207,15 +207,15 @@
       .sort((a, b) => a[1] - b[1])
       .map(([k, pct]) => ({ k, pct, g: supplyIcons[k], n: supplies[k] }))
     supplySnapshot = { unit: data.unit, version, items, at: Date.now() }
-    window.brain?.refreshHealth()
+    window.brain?.refreshHealth(supplySnapshot)
   }
-  function supplyReadings() {
+  function supplyReadings({ refresh = false } = {}) {
     const unit = data.unit
     if (supplySnapshot?.unit !== unit || supplySnapshot?.version !== version)
       supplySnapshot = { unit, version, items: [], at: 0 }
     const snapshot = supplySnapshot
     const interval = snapshot.items.length ? 60000 : 8000
-    if (demo || online === false || snapshot.pending || Date.now() - snapshot.at < interval) return snapshot
+    if (demo || online === false || snapshot.pending || (refresh === false && Date.now() - snapshot.at < interval)) return snapshot
     snapshot.pending = true
     const valid = () => supplySnapshot === snapshot && snapshot.version === version && unit === data.unit
     invoke('deerma_tool', { unit, op: 'parts', args: {} }).then(parts => {
@@ -644,7 +644,10 @@
         if (version !== epoch || data.unit !== unit) return
         msg.textContent = result?.message ?? tr('Команда принята. Проверьте состояние пылесоса.')
         if (result?.rejected) return
-        if (op === 'resetPart') supplySnapshot = null
+        if (op === 'resetPart') {
+          supplySnapshot = null
+          window.brain?.clearWear(args)
+        }
         if (op === 'downloadVoice') return valid()
         if (op === 'switchFloor' || (map && op !== 'schedule')) {
           delete data.mapStamp
